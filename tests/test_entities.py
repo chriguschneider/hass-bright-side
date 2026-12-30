@@ -85,6 +85,28 @@ async def test_panels(hass: HomeAssistant, sunny_plant: MockConfigEntry) -> None
     )
 
 
+async def test_surface_without_panels_is_one_panel(
+    hass: HomeAssistant, sunny_plant: MockConfigEntry
+) -> None:
+    shading = hass.states.get("sensor.back_roof_shading")
+    assert float(shading.state) == 0
+    assert shading.attributes["learned"] is False
+    assert hass.states.get("sensor.roof_shading") is None
+    unique_ids = {
+        e.unique_id
+        for e in er.async_entries_for_config_entry(
+            er.async_get(hass), sunny_plant.entry_id
+        )
+        if e.unique_id.startswith("back_")
+    }
+    assert unique_ids == {
+        "back_surface_irradiance",
+        "back_expected_power",
+        "back_performance",
+        "back_shading",
+    }
+
+
 async def test_shaded_panel_shows_up(
     hass: HomeAssistant, sunny_plant: MockConfigEntry, freezer: FrozenDateTimeFactory
 ) -> None:

@@ -265,3 +265,42 @@ def test_weak_panel_is_told_apart_from_a_shaded_one() -> None:
             weak.learn(Sun(azimuth, 40), day, 0.9)
     assert weak.gain == pytest.approx(0.9)
     assert weak.transmission(Sun(150, 40)) == pytest.approx(1)
+
+
+# --- a surface without panel readings is one panel -------------------------
+
+FLAT_ROOF = Surface(
+    id="flat", azimuth=180, tilt=10, peak_power=1000, used_for_light=False
+)
+
+
+def flat_roof_readings(where, transmission: float) -> Readings:
+    values = dict(powers(THREE, where, 700, 90))
+    values["flat"] = power(FLAT_ROOF, where, 700, 90, transmission)
+    return Readings(surfaces=values, ambient=AMBIENT)
+
+
+def test_surface_without_panels_learns_its_shading() -> None:
+    plant = Plant((*THREE, FLAT_ROOF))
+    where = sun(NOON)
+    before = plant.evaluate(where, flat_roof_readings(where, 0.25), "day-0")
+    assert before.panels["flat"].shading == 0
+    assert not before.panels["flat"].learned
+    assert before.surfaces["flat"].performance < 0.6
+
+    for number in range(4):
+        start = MORNING + timedelta(days=number, hours=-3)
+        for step in range(25):
+            moment = sun(start + timedelta(minutes=30 * step))
+            share = 0.25 if 160 < moment.azimuth < 200 else 1.0
+            plant.evaluate(moment, flat_roof_readings(moment, share), f"day-{number}")
+    after = plant.evaluate(where, flat_roof_readings(where, 0.25), "day-4")
+    assert after.panels["flat"].learned
+    assert after.panels["flat"].shading == pytest.approx(0.75, abs=0.05)
+    assert after.surfaces["flat"].performance == pytest.approx(1, abs=0.05)
+    assert after.surfaces["flat"].expected_power == pytest.approx(
+        after.panels["flat"].expected_power
+    )
+    # The learned shade does not touch the light (ADR-0004).
+    assert after.light.dni == pytest.approx(700, abs=0.5)
+    assert set(plant.shading) == {"south", "north", "wall", "flat"}

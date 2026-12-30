@@ -179,7 +179,8 @@ docs/validation.md       # how good the method is, measured
 - **Efficiency is never fitted together with the light**, and facades get the
   direct beam only (ADR-0003).
 - **Every panel is calculated on its own**, surfaces and the plant are sums of
-  panels; a surface without panel readings is the fallback (ADR-0004).
+  panels; a surface without panel readings is calculated as one panel
+  (ADR-0004).
 - **Learned shading never feeds back into the light** (ADR-0004).
 - **No network access without an opt-in**: the only host is the one in
   ADR-0006, only after the user chose that source. A further source needs its

@@ -49,7 +49,8 @@ async def test_learned_data_is_saved_while_running(
         freezer.move_to(NOON + timedelta(minutes=minute))
         async_fire_time_changed(hass)
         await hass.async_block_till_done(wait_background_tasks=True)
-    assert set(hass_storage[key]["data"]["shading"]) == set(PANELS)
+    # Surfaces without panel readings learn as one panel under their own ID.
+    assert set(hass_storage[key]["data"]["shading"]) == {*PANELS, "back", "wall"}
 
 
 async def test_empty_plant_loads(hass: HomeAssistant) -> None:

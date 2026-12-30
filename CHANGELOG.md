@@ -17,7 +17,8 @@ release notes.
   with separate thresholds for summer and winter.
 - Surfaces with one power sensor or one per panel. With single panels, Solar
   Twin learns which panel is shaded at which position of the sun and shows how
-  each one performs against what it should deliver.
+  each one performs against what it should deliver. A surface with one sensor
+  is calculated as one large panel and learns its shading too.
 - A check that says when the light cannot be trusted, and why: missing data, a
   throttled plant, or a sun position that does not allow it.
 

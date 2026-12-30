@@ -75,7 +75,8 @@ Copy `custom_components/solar_twin/` into your Home Assistant
    from winter.
 2. **Add panel surface**, once per orientation: direction, tilt and rated power,
    plus the power sensors of all its panels. Every panel is then calculated on
-   its own. Without a reading per panel, choose one sensor for the surface.
+   its own. Without a reading per panel, choose one sensor for the surface: it
+   is then calculated as one large panel and learns its shading as a whole.
 3. **Add facade**, once per wall or roof window that interests you.
 
 The **horizon** of a surface describes what stands in front of it: one line per
@@ -100,6 +101,7 @@ point, direction and height in degrees.
 | Facade | Direct sun | Sunlight on it without the light of the sky, in W/m² |
 | | Shade | On while the sun calls for shading |
 | Surface | Irradiance, Expected power, Performance | Measured, calculated, and one against the other |
+| | Shading | Only with one sensor for the surface: share of the sun blocked right now |
 | Panel | Shading, Performance | Share of the sun blocked right now, and measured against expected |
 
 ### Closing a blind

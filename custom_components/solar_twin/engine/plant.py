@@ -1,8 +1,8 @@
 """The digital twin: from panel readings to light, facades and expectations.
 
 The panel is the smallest unit, a surface is a group of panels with the same
-orientation (ADR-0004). A plant without a reading per panel works the same
-way with one reading per surface; only the per-panel answers are missing.
+orientation (ADR-0004). A surface without a reading per panel is calculated
+as one panel under the surface's ID: it learns its shading the same way.
 """
 
 from __future__ import annotations
@@ -68,9 +68,14 @@ class Surface:
     used_for_light: bool = True
 
     @property
+    def units(self) -> tuple[str, ...]:
+        """What is calculated on its own: the panels, or the whole surface."""
+        return self.panels or (self.id,)
+
+    @property
     def panel_peak(self) -> float:
-        """Rated power of one panel."""
-        return self.peak_power / max(len(self.panels), 1)
+        """Rated power of one unit."""
+        return self.peak_power / len(self.units)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -198,7 +203,7 @@ class Plant:
         self.facades = tuple(facades)
         known = shading or {}
         self.shading = {
-            p: known.get(p, ShadingMap()) for s in self.surfaces for p in s.panels
+            p: known.get(p, ShadingMap()) for s in self.surfaces for p in s.units
         }
 
     def evaluate(self, sun: Sun, readings: Readings, day: str) -> PlantState:
@@ -226,6 +231,8 @@ class Plant:
                     panels[p] = _to_irradiance(
                         power, surface.panel_peak, surface.efficiency, ambient
                     )
+            if not surface.panels and surface.id in measured:
+                panels[surface.id] = measured[surface.id]
 
         light, reason, error = self._solve(sun, measured, readings.curtailed)
         seen = {s: SurfaceState(irradiance=v) for s, v in measured.items()}
@@ -305,26 +312,17 @@ class Plant:
         ambient: float,
         day: str,
     ) -> SurfaceState:
-        if surface.panels:
-            for p in surface.panels:
-                states[p] = self._panel(surface, p, sun, light, panels.get(p), ambient)
-                self._learn(surface, p, sun, light, panels.get(p), day)
-            expected_power = sum(states[p].expected_power or 0 for p in surface.panels)
-            known = [p for p in surface.panels if p in panels]
-            total = [self._expected(surface, p, sun, light) for p in known]
-            performance = None
-            if known:
-                performance = _ratio(
-                    sum(panels[p] for p in known) / len(known), sum(total) / len(total)
-                )
-        else:
-            beam, diffuse = self._weights(surface, sun)
-            expected = beam * light.dni + diffuse * light.dhi
-            expected_power = _to_power(
-                expected, surface.peak_power, surface.efficiency, ambient
+        for p in surface.units:
+            states[p] = self._panel(surface, p, sun, light, panels.get(p), ambient)
+            self._learn(surface, p, sun, light, panels.get(p), day)
+        expected_power = sum(states[p].expected_power or 0 for p in surface.units)
+        known = [p for p in surface.units if p in panels]
+        total = [self._expected(surface, p, sun, light) for p in known]
+        performance = None
+        if known:
+            performance = _ratio(
+                sum(panels[p] for p in known) / len(known), sum(total) / len(total)
             )
-            own = measured.get(surface.id)
-            performance = None if own is None else _ratio(own, expected)
         return SurfaceState(measured.get(surface.id), expected_power, performance)
 
     def _expected(self, surface: Surface, panel: str, sun: Sun, light: Light) -> float:

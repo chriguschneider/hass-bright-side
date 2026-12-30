@@ -164,6 +164,22 @@ def _panel_sensors(panel: str, label: str) -> tuple[TwinSensorDescription, ...]:
     )
 
 
+def _whole_surface_sensors(surface: str) -> tuple[TwinSensorDescription, ...]:
+    """A surface without panel readings is calculated as one panel."""
+
+    def read(d: TwinData) -> PanelState:
+        return d.plant.panels.get(surface, PanelState())
+
+    return (
+        _percent(
+            "shading",
+            translation_key="surface_shading",
+            value=lambda d: _share(read(d).shading),
+            attributes=lambda d: {"learned": read(d).learned},
+        ),
+    )
+
+
 def panel_labels(panels: Sequence[str]) -> dict[str, str]:
     """Name the panels by the part of their entity ID that differs.
 
@@ -209,7 +225,10 @@ def _descriptions(subentry: ConfigSubentry) -> list[TwinSensorDescription]:
     if subentry.subentry_type != SUBENTRY_SURFACE:
         return list(_facade_sensors(subentry.subentry_id))
     result = list(_surface_sensors(subentry.subentry_id))
-    for panel, label in panel_labels(subentry.data.get(CONF_PANELS, ())).items():
+    panels = subentry.data.get(CONF_PANELS, ())
+    if not panels:
+        result.extend(_whole_surface_sensors(subentry.subentry_id))
+    for panel, label in panel_labels(panels).items():
         result.extend(_panel_sensors(panel, label))
     return result
 

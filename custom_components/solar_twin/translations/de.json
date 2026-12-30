@@ -241,6 +241,14 @@
       "performance": {
         "name": "Leistung gegenüber Erwartung"
       },
+      "surface_shading": {
+        "name": "Verschattung",
+        "state_attributes": {
+          "learned": {
+            "name": "Gelernt"
+          }
+        }
+      },
       "panel_shading": {
         "name": "Panel {panel} Verschattung",
         "state_attributes": {
