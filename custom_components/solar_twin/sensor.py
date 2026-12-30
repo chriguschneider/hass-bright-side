@@ -1,4 +1,7 @@
-"""Sensors: the light, the facades, the surfaces, every panel and the forecast."""
+"""Sensors: the light, the facades, the surfaces, every panel and the forecast.
+
+With a weather source, also how well the forecast fared (ADR-0009).
+"""
 
 from __future__ import annotations
 
@@ -34,6 +37,7 @@ from .coordinator import (
 from .engine.forecast import Energy
 from .engine.light import Light
 from .engine.plant import PanelState, SurfaceState
+from .engine.score import Error, HitRate
 from .entity import TwinEntity
 
 PARALLEL_UPDATES = 0
@@ -184,6 +188,71 @@ def _surface_forecast_sensors(
     )
 
 
+def _error_sensors(
+    read: Callable[[TwinData], Error | None], plant: bool = False
+) -> tuple[TwinSensorDescription, ...]:
+    """Error of the forecast yield, yesterday and over the last 30 days."""
+
+    def yesterday_attributes(d: TwinData) -> dict[str, Any]:
+        return {"left_out": d.score.yesterday_left_out if d.score else None}
+
+    def window_attributes(d: TwinData) -> dict[str, Any]:
+        error = read(d)
+        attributes: dict[str, Any] = {
+            "bias": None if error is None else _share(error.bias)
+        }
+        if plant:
+            score = d.score
+            attributes |= {
+                "days": score.days if score else 0,
+                "curtailed_days": score.curtailed if score else 0,
+                "missing_days": score.missing if score else 0,
+            }
+        return attributes
+
+    return (
+        _percent(
+            "forecast_error_yesterday",
+            value=lambda d: None if (e := read(d)) is None else _share(e.yesterday),
+            attributes=yesterday_attributes if plant else None,
+        ),
+        _percent(
+            "forecast_error_30_days",
+            value=lambda d: None if (e := read(d)) is None else _share(e.window),
+            attributes=window_attributes,
+        ),
+    )
+
+
+PLANT_SCORE_SENSORS = _error_sensors(
+    lambda d: d.score.plant if d.score else None, plant=True
+)
+
+
+def _surface_score_sensors(surface: str) -> tuple[TwinSensorDescription, ...]:
+    return _error_sensors(
+        lambda d: d.score.surfaces.get(surface) if d.score else None
+    )
+
+
+def _facade_score_sensors(facade: str) -> tuple[TwinSensorDescription, ...]:
+    def read(d: TwinData) -> HitRate:
+        return (d.score.facades.get(facade) if d.score else None) or HitRate()
+
+    return (
+        _percent(
+            "sun_forecast_hit_rate",
+            value=lambda d: _share(read(d).rate),
+            attributes=lambda d: {
+                "hits": read(d).hits,
+                "missed": read(d).missed,
+                "in_vain": read(d).in_vain,
+                "quiet": read(d).quiet,
+            },
+        ),
+    )
+
+
 def _facade_sensors(facade: str) -> tuple[TwinSensorDescription, ...]:
     return (
         _irradiance("facade_irradiance", value=lambda d: d.plant.facades.get(facade)),
@@ -286,7 +355,9 @@ async def async_setup_entry(
     """Set up the sensors."""
     coordinator = entry.runtime_data.coordinator
     with_forecast = coordinator.forecast is not None
-    plant = PLANT_SENSORS + (PLANT_FORECAST_SENSORS if with_forecast else ())
+    plant = PLANT_SENSORS + (
+        PLANT_FORECAST_SENSORS + PLANT_SCORE_SENSORS if with_forecast else ()
+    )
     async_add_entities(TwinSensor(coordinator, d) for d in plant)
     for subentry in entry.subentries.values():
         descriptions = _descriptions(subentry, with_forecast)
@@ -300,12 +371,16 @@ def _descriptions(
     subentry: ConfigSubentry, with_forecast: bool
 ) -> list[TwinSensorDescription]:
     if subentry.subentry_type != SUBENTRY_SURFACE:
-        return list(_facade_sensors(subentry.subentry_id))
+        result = list(_facade_sensors(subentry.subentry_id))
+        if with_forecast:
+            result.extend(_facade_score_sensors(subentry.subentry_id))
+        return result
     result = list(_surface_sensors(subentry.subentry_id))
     panels = subentry.data.get(CONF_PANELS, ())
     labels = panel_labels(panels)
     if with_forecast:
         result.extend(_surface_forecast_sensors(subentry.subentry_id, labels))
+        result.extend(_surface_score_sensors(subentry.subentry_id))
     if not panels:
         result.extend(_whole_surface_sensors(subentry.subentry_id))
     for panel, label in labels.items():

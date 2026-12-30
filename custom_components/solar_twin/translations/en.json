@@ -293,6 +293,52 @@
             "name": "Panels"
           }
         }
+      },
+      "forecast_error_yesterday": {
+        "name": "Forecast error yesterday",
+        "state_attributes": {
+          "left_out": {
+            "name": "Left out",
+            "state": {
+              "curtailed": "Plant throttled",
+              "missing": "Missing data"
+            }
+          }
+        }
+      },
+      "forecast_error_30_days": {
+        "name": "Forecast error 30 days",
+        "state_attributes": {
+          "bias": {
+            "name": "Bias"
+          },
+          "days": {
+            "name": "Days compared"
+          },
+          "curtailed_days": {
+            "name": "Throttled days"
+          },
+          "missing_days": {
+            "name": "Days with missing data"
+          }
+        }
+      },
+      "sun_forecast_hit_rate": {
+        "name": "Sun forecast hit rate",
+        "state_attributes": {
+          "hits": {
+            "name": "Announced correctly"
+          },
+          "missed": {
+            "name": "Missed"
+          },
+          "in_vain": {
+            "name": "Announced in vain"
+          },
+          "quiet": {
+            "name": "No sun, none announced"
+          }
+        }
       }
     }
   },

@@ -2,7 +2,8 @@
 
 One coordinator per config entry reads the configured sensors, runs the
 calculation core and keeps what must survive a restart: the learned shading,
-today's sunshine, the shading thresholds and the running shading demand.
+today's sunshine, the shading thresholds, the running shading demand and the
+hit rate of the forecast.
 """
 
 from __future__ import annotations
@@ -75,7 +76,16 @@ from .engine.demand import shading_demand
 from .engine.forecast import Energy, Step, energy, hourly
 from .engine.forecast import forecast as forecast_steps
 from .engine.horizon import parse_horizon
-from .engine.plant import Facade, Plant, PlantState, Readings, Surface
+from .engine.plant import (
+    BLACKOUT_ELEVATION,
+    Facade,
+    Plant,
+    PlantState,
+    Readings,
+    Reason,
+    Surface,
+)
+from .engine.score import Score, Scorecard, predict
 from .engine.shading import ShadingMap
 from .engine.sun import sun_position
 from .sources import Interval, SourceError, SourceRateLimited, open_meteo
@@ -124,6 +134,8 @@ class TwinData:
     forecast_age: int | None = None
     # None while there is no forecast that has not run out.
     forecast_energy: ForecastEnergy | None = None
+    # How the forecasts of the last days fared; None without a weather source.
+    score: Score | None = None
 
 
 @dataclass(frozen=True)
@@ -332,6 +344,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         self._last_update: datetime | None = None
         self._save_due: datetime | None = None
         self._steps: list[Step] = []
+        self.scorecard = Scorecard([], [])
         source = entry.options.get(CONF_FORECAST_SOURCE, SOURCE_NONE)
         self.forecast = (
             None
@@ -352,6 +365,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
                 config.latitude,
                 config.longitude,
             )
+            self._predict_tomorrow(dt_util.utcnow())
         if self.data is not None:
             self.async_set_updated_data(
                 replace(self.data, **self._forecast_status(dt_util.utcnow()))
@@ -365,7 +379,25 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             "forecast_source": self.forecast.source,
             "forecast_age": None if age is None else int(age.total_seconds() // 60),
             "forecast_energy": None if age is None else self._forecast_energy(now),
+            "score": self.scorecard.score(dt_util.as_local(now).date().isoformat()),
         }
+
+    def _predict_tomorrow(self, now: datetime) -> None:
+        """Keep the forecast of tomorrow; the last one before midnight counts."""
+        today = dt_util.as_local(now).date()
+        tomorrow = today + timedelta(days=1)
+        config = self.hass.config
+        prediction = predict(
+            self._steps,
+            dt_util.start_of_local_day(tomorrow),
+            dt_util.start_of_local_day(tomorrow + timedelta(days=1)),
+            config.latitude,
+            config.longitude,
+        )
+        if prediction is not None:
+            self.scorecard.predict(
+                tomorrow.isoformat(), prediction, today.isoformat()
+            )
 
     def _forecast_energy(self, now: datetime) -> ForecastEnergy:
         """Energy of today, of the rest of today and of tomorrow, local days."""
@@ -404,6 +436,10 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             },
         )
         self.plant.monitor.restore(saved.get("monitor", {}))
+        self.scorecard = Scorecard(
+            [s.id for s in self.plant.surfaces], [f.id for f in self.plant.facades]
+        )
+        self.scorecard.restore(saved.get("score", {}))
         self.config_entry.async_on_unload(
             async_track_state_change_event(
                 self.hass, self._power_entities(), self._async_source_changed
@@ -429,11 +465,22 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         config = self.hass.config
         sun = sun_position(now, config.latitude, config.longitude)
         curtailed = self._curtailed()
-        state = self.plant.evaluate(sun, self._readings(curtailed), day)
+        readings = self._readings(curtailed)
+        state = self.plant.evaluate(sun, readings, day)
 
         self._count_sunshine(now, day)
         self._sunshine = bool(state.light and state.light.dni > SUNSHINE_DNI)
         threshold = self._threshold(dt_util.as_local(now))
+        if self.forecast is not None:
+            self.scorecard.observe(
+                now,
+                day,
+                sun.elevation > 0,
+                self._yields(readings, state.reason, sun.elevation),
+                state.facades,
+                curtailed,
+                threshold,
+            )
         self._demand = {
             facade.id: shading_demand(
                 state.facades.get(facade.id),
@@ -463,6 +510,31 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             if step <= _MAX_SUNSHINE_STEP:
                 self._sunshine_today += step
         self._last_update = now
+
+    def _yields(
+        self, readings: Readings, reason: Reason, elevation: float
+    ) -> dict[str, float | None]:
+        """Measured power per surface, the sum of its panels (ADR-0004).
+
+        A surface sensor steps in while a panel is silent. Daylight without any
+        power is missing data, not a dark day (docs/upstream.md).
+        """
+        result: dict[str, float | None] = {}
+        for surface in self.plant.surfaces:
+            if reason is Reason.BLACKOUT:
+                result[surface.id] = None
+                continue
+            panels = [readings.panels.get(p) for p in surface.panels]
+            if panels and None not in panels:
+                value = sum(p for p in panels if p is not None)
+            else:
+                value = readings.surfaces.get(surface.id)
+            if value is None and elevation <= BLACKOUT_ELEVATION:
+                # Inverters and optimizers wake up after sunrise and sleep
+                # before sunset; this low, silence is next to no yield.
+                value = sum(p for p in panels if p is not None)
+            result[surface.id] = value
+        return result
 
     def _number(self, entity_id: str | None) -> tuple[float, str | None] | None:
         """Return a sensor's value and unit, None when it has nothing to say."""
@@ -572,6 +644,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             "sunshine_seconds": round(self._sunshine_today.total_seconds()),
             "shading": {p: m.as_dict() for p, m in self.plant.shading.items()},
             "monitor": self.plant.monitor.as_dict(),
+            "score": self.scorecard.as_dict(),
         }
 
     async def async_save(self) -> None:
