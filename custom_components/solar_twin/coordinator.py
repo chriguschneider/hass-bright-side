@@ -3,8 +3,8 @@
 One coordinator per config entry reads the configured sensors, runs the
 calculation core and keeps what must survive a restart: the learned shading,
 today's sunshine, the shading thresholds, the running shading demand, the
-hit rate of the forecast, the clear hours behind the suggested efficiency and
-the hours compared with a weather station.
+hit rate of the forecast, the clear hours behind the suggested efficiency, the
+hours compared with a weather station and the forecast of the last day.
 """
 
 from __future__ import annotations
@@ -290,6 +290,40 @@ class ForecastUpdater:
             return None
         return now - self.updated
 
+    def as_dict(self, now: datetime) -> dict[str, Any]:
+        """The intervals of the last day and after, to survive a restart."""
+        return {
+            "source": self.source,
+            "intervals": [
+                [i.start.isoformat(), i.end.isoformat(), i.global_, i.diffuse]
+                for i in self._intervals
+                if i.end > now - _KEEP_PAST
+            ],
+        }
+
+    def restore(self, saved: dict[str, Any], now: datetime) -> None:
+        """Take back the stored intervals of this source, before the first fetch.
+
+        A source that starts at the running hour cannot deliver the morning
+        again. ``updated`` stays None: what was stored is no fresh forecast.
+        """
+        if saved.get("source") != self.source:
+            return
+        try:
+            intervals = [
+                Interval(
+                    datetime.fromisoformat(start),
+                    datetime.fromisoformat(end),
+                    float(global_),
+                    float(diffuse),
+                )
+                for start, end, global_, diffuse in saved.get("intervals", [])
+            ]
+        except (TypeError, ValueError):
+            _LOGGER.debug("Stored forecast not readable, starting without it")
+            return
+        self._intervals = [i for i in intervals if i.end > now - _KEEP_PAST]
+
 
 def _keep_past(old: list[Interval], new: list[Interval]) -> list[Interval]:
     """Add the last day of the old forecast that the new one no longer has.
@@ -557,6 +591,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             )
         )
         if self.forecast is not None:
+            self.forecast.restore(saved.get("forecast", {}), dt_util.utcnow())
             self.forecast.async_start(self.config_entry)
         if self.station is not None:
             self.station.restore(saved.get("station", {}))
@@ -811,6 +846,9 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             "calibration": self.plant.calibration.as_dict(),
             "score": self.scorecard.as_dict(),
             "station": self.station.as_dict() if self.station else {},
+            "forecast": (
+                self.forecast.as_dict(dt_util.utcnow()) if self.forecast else {}
+            ),
         }
 
     async def async_save(self) -> None:
