@@ -157,6 +157,8 @@ async def test_failure_keeps_the_forecast_and_the_measurement(
     fetch.side_effect = SourceUnavailable("Open-Meteo answered HTTP 503")
 
     failed = forecast.next_refresh
+    # The slot depends on the random entry id: keep the sun and the panels in step.
+    shine(hass, failed, 700, 90)
     await move(hass, freezer, failed)
 
     assert forecast.failures == 1
