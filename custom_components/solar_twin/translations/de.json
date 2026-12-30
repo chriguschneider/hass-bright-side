@@ -293,6 +293,52 @@
             "name": "Panels"
           }
         }
+      },
+      "forecast_error_yesterday": {
+        "name": "Prognosefehler gestern",
+        "state_attributes": {
+          "left_out": {
+            "name": "Ausgelassen",
+            "state": {
+              "curtailed": "Anlage abgeregelt",
+              "missing": "Fehlende Daten"
+            }
+          }
+        }
+      },
+      "forecast_error_30_days": {
+        "name": "Prognosefehler 30 Tage",
+        "state_attributes": {
+          "bias": {
+            "name": "Tendenz"
+          },
+          "days": {
+            "name": "Verglichene Tage"
+          },
+          "curtailed_days": {
+            "name": "Abgeregelte Tage"
+          },
+          "missing_days": {
+            "name": "Tage mit fehlenden Daten"
+          }
+        }
+      },
+      "sun_forecast_hit_rate": {
+        "name": "Trefferquote Sonnenprognose",
+        "state_attributes": {
+          "hits": {
+            "name": "Richtig angekündigt"
+          },
+          "missed": {
+            "name": "Verpasst"
+          },
+          "in_vain": {
+            "name": "Vergeblich angekündigt"
+          },
+          "quiet": {
+            "name": "Keine Sonne, keine angekündigt"
+          }
+        }
       }
     }
   },

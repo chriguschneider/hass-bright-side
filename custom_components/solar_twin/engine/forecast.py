@@ -9,9 +9,10 @@ measurement; surfaces and the plant are sums of panels (ADR-0004).
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
+from .geometry import beam_on_plane
 from .light import light_from_horizontal
 from .plant import DEFAULT_AMBIENT, Plant
 from .sun import sun_position
@@ -28,6 +29,8 @@ class Step:
     end: datetime
     panels: dict[str, float]
     surfaces: dict[str, float]
+    # Mean direct sun on every facade in W/m², the beam only (ADR-0003).
+    facades: dict[str, float] = field(default_factory=dict)
 
     @property
     def total(self) -> float:
@@ -58,11 +61,16 @@ def forecast(
         sun = sun_position(start + (end - start) / 2, latitude, longitude)
         if sun.elevation <= 0:
             panels = {p: 0.0 for s in plant.surfaces for p in s.units}
+            facades = {f.id: 0.0 for f in plant.facades}
         else:
             light = light_from_horizontal(sun, ghi, dhi)
             panels = plant.expected_powers(sun, light, ambient)
+            facades = {
+                f.id: beam_on_plane(light.dni, sun, f.azimuth, f.tilt)
+                for f in plant.facades
+            }
         surfaces = {s.id: sum(panels[p] for p in s.units) for s in plant.surfaces}
-        steps.append(Step(start, end, panels, surfaces))
+        steps.append(Step(start, end, panels, surfaces, facades))
     return steps
 
 
