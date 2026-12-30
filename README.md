@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/chriguschneider/hass-solar-twin/master/docs/images/icon.svg" alt="Solar Twin icon: a solar panel and its digital twin under the sun" width="120" />
+</p>
+
 <h1 align="center">Solar Twin</h1>
 
 <p align="center"><strong>Digital twin of a solar plant for Home Assistant: turns every panel into a light sensor and derives direct and diffuse sunlight, radiation per facade, shading demand and a PV forecast.</strong></p>
