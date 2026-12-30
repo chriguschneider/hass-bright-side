@@ -171,7 +171,8 @@ docs/validation.md       # how good the method is, measured
   horizon files or recorded readings, anywhere, including issues and commit
   messages (ADR-0002). Tests use `tests/synthetic.py`.
 - **Read only**: no calls to services of other integrations, no actuators
-  (ADR-0002).
+  (ADR-0002). The one exception is `weather.get_forecasts` for the source in
+  ADR-0007.
 - **`engine/` imports the standard library and itself, nothing else**; the
   manifest has no `requirements` (ADR-0002).
 - **No GPL code** copied or translated (Helios, Swiss Solar Forecast)
