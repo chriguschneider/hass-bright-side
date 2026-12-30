@@ -28,6 +28,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import (
     CALLBACK_TYPE,
+    CoreState,
     Event,
     EventStateChangedData,
     HomeAssistant,
@@ -216,6 +217,7 @@ class ForecastUpdater:
         self.source = source
         self._module = _SOURCES[source]
         self.attribution: str = self._module.ATTRIBUTION
+        self._entry = entry
         self._entity: str | None = entry.options.get(CONF_WEATHER_ENTITY)
         self._on_update = on_update
         self._offset = _slot_offset(entry.entry_id)
@@ -225,6 +227,10 @@ class ForecastUpdater:
         self.last_error: str | None = None
         self.next_refresh: datetime | None = None
         self._unsub: CALLBACK_TYPE | None = None
+        # Listens for the weather entity after it was missing (ADR-0007).
+        self._unwatch: CALLBACK_TYPE | None = None
+        # Whether the current run of failures has been logged as a warning.
+        self._warned = False
         self._stopped = False
 
     @callback
@@ -237,15 +243,19 @@ class ForecastUpdater:
 
     @callback
     def async_stop(self) -> None:
-        """Cancel the next refresh."""
+        """Cancel the next refresh and stop waiting for the weather entity."""
         self._stopped = True
         if self._unsub is not None:
             self._unsub()
             self._unsub = None
+        self._stop_watching()
 
     async def async_refresh(self, _now: datetime | None = None) -> None:
         """Fetch the forecast once and schedule the next refresh."""
         self._unsub = None
+        # A state arriving during this fetch must not start a second one; a
+        # failure below listens again.
+        self._stop_watching()
         config = self.hass.config
         try:
             intervals = await self._fetch()
@@ -253,8 +263,13 @@ class ForecastUpdater:
             now = dt_util.utcnow()
             self.failures += 1
             self.last_error = str(err)
+            missing = self._entity_missing()
+            # Integrations set up in any order: while Home Assistant starts, a
+            # missing weather entity is expected and not worth a warning.
+            expected = missing and self.hass.state is not CoreState.running
+            log = _LOGGER.debug if self._warned or expected else _LOGGER.warning
+            self._warned = self._warned or not expected
             # The message carries neither the URL nor the location (ADR-0006).
-            log = _LOGGER.warning if self.failures == 1 else _LOGGER.debug
             log("Forecast not updated, keeping the last one: %s", err)
             if isinstance(err, SourceRateLimited):
                 due = now + FORECAST_INTERVAL
@@ -272,6 +287,7 @@ class ForecastUpdater:
             self._intervals = _keep_past(self._intervals, quarters)
             self.updated = now
             self.failures, self.last_error = 0, None
+            self._warned = missing = False
             due = self._next_slot(now)
         if self._stopped:
             # A refresh fired by the timer is no entry task, so unload does
@@ -279,7 +295,44 @@ class ForecastUpdater:
             return
         self.next_refresh = due
         self._unsub = async_track_point_in_utc_time(self.hass, self.async_refresh, due)
+        if missing:
+            # The retry stays as the fallback; the entity may come sooner.
+            self._unwatch = async_track_state_change_event(
+                self.hass, self._entity, self._entity_changed
+            )
         self._on_update()
+
+    def _entity_missing(self) -> bool:
+        """Whether the MeteoSwiss entity has no state or is unavailable."""
+        if self._module is not meteoswiss or not self._entity:
+            return False
+        state = self.hass.states.get(self._entity)
+        return state is None or state.state == STATE_UNAVAILABLE
+
+    @callback
+    def _entity_changed(self, event: Event[EventStateChangedData]) -> None:
+        """Fetch once, right away, when the weather entity has a state."""
+        state = event.data["new_state"]
+        if (
+            self._stopped
+            or state is None
+            or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+        ):
+            return
+        self._stop_watching()
+        # This fetch replaces the pending retry and schedules the next one.
+        if self._unsub is not None:
+            self._unsub()
+            self._unsub = None
+        self._entry.async_create_background_task(
+            self.hass, self.async_refresh(), f"{DOMAIN} forecast"
+        )
+
+    @callback
+    def _stop_watching(self) -> None:
+        if self._unwatch is not None:
+            self._unwatch()
+            self._unwatch = None
 
     async def _fetch(self) -> list[Interval]:
         if self._module is meteoswiss:
