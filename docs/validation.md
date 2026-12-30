@@ -54,6 +54,35 @@ The quantile that separates a weak panel from a shaded one was chosen on the
 same data: 0.5, 0.65 and 0.8 give 8.0, 7.2 and 8.0 % on the partly shaded roof
 in November and December. These figures are therefore a little optimistic.
 
+### A darker sky opposite the sun
+
+While the sun stands behind a plane, the plane misses the bright sky around
+the sun. The expected power of panels and surfaces (not the light, ADR-0003)
+takes that out of the sky it sees, with `c` the cosine of the angle between
+the sun and the plane's normal, negative behind the plane:
+
+    behind = min(max(-c / 0.1, 0), 1)
+    sky    = sky_view(tilt) * (1 - min(dni / 1361, 1) * behind)
+    diffuse weight = sky + albedo * (1 - sky_view(tilt))
+
+`dni / 1361` is the anisotropy index of Hay & Davies (1980), 1361 W/m² the
+solar constant. The ramp over the first 6° behind the plane avoids a jump
+when the sun leaves it.
+
+Measured 2026-12-30, error of the expected power of one panel per hour, same
+plant, 148 days, bias in brackets:
+
+| Surface | August to October, before | after | November and December, before | after |
+|---|---|---|---|---|
+| Roof facing away from the sun | 8.6 % (+5) | 7.6 % (+4) | 22.2 % (+19) | 13.8 % (+10) |
+| Wall | 7.7 % (-1) | 7.8 % (-1) | 11.9 % (+1) | 11.9 % (+1) |
+| Partly shaded roof | 5.0 % (+1) | 5.0 % (+1) | 7.0 % (+3) | 7.0 % (+3) |
+| Almost flat, heavily shaded | 18.8 % (0) | 18.8 % (0) | 22.7 % (+20) | 22.7 % (+20) |
+
+The full Hay-Davies model, which also adds light on planes facing the sun,
+was worse there (wall in winter 11.9 to 17.1 %, partly shaded roof 7.0 to
+12.6 %) and is not used.
+
 ## The weather forecast
 
 Global radiation from Open-Meteo against a public weather station in
@@ -78,8 +107,11 @@ not checked: the station does not publish it.
 
 ## Known limits
 
-- **A roof facing away from the sun is expected too high in winter** (+22 %).
-  The model assumes an evenly bright sky; the real one is darker opposite the
-  sun.
+- **A roof facing away from the sun is still expected too high in winter**
+  (+10 %, down from +19 %). Its expected power uses a darker sky opposite the
+  sun; the light itself is still solved under an evenly bright sky
+  (ADR-0003).
+- **The almost flat, heavily shaded surface is expected 20 % too high in
+  November and December**; the darker sky does not change it.
 - **Snow** on the panels is not detected yet, unless every surface is covered.
 - **One plant.** Nobody has measured this on a second one.

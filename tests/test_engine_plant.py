@@ -3,17 +3,26 @@
 from __future__ import annotations
 
 import json
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from custom_components.solar_twin.engine.geometry import (
+    ALBEDO,
+    cos_incidence,
+    expected_diffuse_weight,
+    facing,
+    sky_view,
+)
 from custom_components.solar_twin.engine.horizon import parse_horizon
+from custom_components.solar_twin.engine.light import coefficients
 from custom_components.solar_twin.engine.plant import (
     Facade,
     Plant,
     Readings,
     Reason,
     Surface,
+    _to_power,
 )
 from custom_components.solar_twin.engine.shading import KEEP_DAYS, ShadingMap
 from custom_components.solar_twin.engine.sun import Sun
@@ -304,3 +313,64 @@ def test_surface_without_panels_learns_its_shading() -> None:
     # The learned shade does not touch the light (ADR-0004).
     assert after.light.dni == pytest.approx(700, abs=0.5)
     assert set(plant.shading) == {"south", "north", "wall", "flat"}
+
+
+# --- a darker sky opposite the sun -----------------------------------------
+
+WINTER_NOON = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
+
+
+def test_sky_is_darker_behind_a_plane() -> None:
+    where = sun(WINTER_NOON)
+    state = Plant(THREE).evaluate(where, readings(THREE, where, 400, 200), DAY)
+    # The solver stays isotropic and finds the invented light again (ADR-0003).
+    assert state.light.dni == pytest.approx(400, abs=0.5)
+    assert state.light.dhi == pytest.approx(200, abs=0.5)
+
+    dni, dhi = state.light.dni, state.light.dhi
+    assert facing(where, NORTH.azimuth, NORTH.tilt) < -0.1
+    assert cos_incidence(where, NORTH.azimuth, NORTH.tilt) == 0
+    beam, _ = coefficients(where, 0.0, NORTH.tilt)
+    sky = sky_view(NORTH.tilt) * (1 - dni / 1361)
+    diffuse = sky + ALBEDO * (1 - sky_view(NORTH.tilt))
+    expected = _to_power(
+        beam * dni + diffuse * dhi, NORTH.peak_power, NORTH.efficiency, AMBIENT
+    )
+    north = state.surfaces["north"]
+    assert north.expected_power == pytest.approx(expected, rel=1e-12)
+    assert north.expected_power == state.panels["north"].expected_power
+    # The invented readings come from an even sky, so north beats the rule.
+    assert north.performance > 1.05
+
+
+@pytest.mark.parametrize("when", [WINTER_NOON, MORNING, NOON])
+def test_plane_facing_the_sun_is_unchanged(when: datetime) -> None:
+    where = sun(when)
+    state = Plant(THREE).evaluate(where, readings(THREE, where, 400, 120), DAY)
+    dni, dhi = state.light.dni, state.light.dhi
+    for surface in THREE:
+        if facing(where, surface.azimuth, surface.tilt) < 0:
+            continue
+        assert state.surfaces[surface.id].expected_power == power(
+            surface, where, dni, dhi
+        )
+
+
+def test_no_jump_when_the_sun_crosses_the_plane() -> None:
+    # A south wall; the sun passes behind it at azimuth 270.
+    suns = [Sun(azimuth=260 + step / 100, elevation=10) for step in range(2001)]
+    weights = [expected_diffuse_weight(s, 180, 90, 800) for s in suns]
+    steps = [a - b for a, b in zip(weights, weights[1:], strict=False)]
+    assert max(steps) < 1e-3
+    assert min(steps) >= 0
+    assert weights[0] == sky_view(90) + ALBEDO * (1 - sky_view(90))
+    assert weights[-1] == pytest.approx(
+        sky_view(90) * (1 - 800 / 1361) + ALBEDO * (1 - sky_view(90))
+    )
+
+
+def test_bright_beam_darkens_no_more_than_the_whole_sky() -> None:
+    behind = Sun(azimuth=0, elevation=10)
+    assert expected_diffuse_weight(behind, 180, 90, 2000) == pytest.approx(
+        ALBEDO * (1 - sky_view(90))
+    )

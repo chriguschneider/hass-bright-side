@@ -11,7 +11,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from .geometry import angle_between, beam_on_plane, cos_incidence
+from .geometry import (
+    angle_between,
+    beam_on_plane,
+    cos_incidence,
+    expected_diffuse_weight,
+)
 from .horizon import FLAT, Horizon
 from .light import Light, Row, coefficients, make_light, solve_light
 from .shading import ShadingMap
@@ -327,7 +332,9 @@ class Plant:
 
     def _expected(self, surface: Surface, panel: str, sun: Sun, light: Light) -> float:
         shading = self.shading[panel]
-        beam, diffuse = self._weights(surface, sun, shading.transmission(sun))
+        beam, _ = self._weights(surface, sun, shading.transmission(sun))
+        # Darker sky opposite the sun; the light itself was solved isotropic.
+        diffuse = expected_diffuse_weight(sun, surface.azimuth, surface.tilt, light.dni)
         return shading.gain * (beam * light.dni + diffuse * light.dhi)
 
     def _panel(
