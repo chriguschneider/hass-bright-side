@@ -14,7 +14,7 @@ import logging
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -79,6 +79,8 @@ from .const import (
     SUNSHINE_DNI,
 )
 from .engine.calibration import Suggestion
+from .engine.caution import Hindsight, Outcome, cautious_share, hindsight
+from .engine.clearsky import clear_sky_day
 from .engine.demand import shading_demand
 from .engine.forecast import (
     Energy,
@@ -103,7 +105,7 @@ from .engine.plant import (
     Reason,
     Surface,
 )
-from .engine.score import Score, Scorecard, predict
+from .engine.score import Day, Score, Scorecard, predict
 from .engine.shading import ShadingMap
 from .engine.station import Difference, StationComparison
 from .engine.sun import sun_position
@@ -189,6 +191,11 @@ class ForecastEnergy:
     # Quarter hour -> W per surface; quarters with a gap are left out.
     today_curve: dict[datetime, dict[str, float]] = field(default_factory=dict)
     tomorrow_curve: dict[datetime, dict[str, float]] = field(default_factory=dict)
+    # Cautious energy in Wh per surface, None as key for the plant (ADR-0008).
+    today_cautious: dict[str | None, float | None] = field(default_factory=dict)
+    tomorrow_cautious: dict[str | None, float | None] = field(default_factory=dict)
+    # How often such values held on past days, by the same keys.
+    hindsight: dict[str | None, Hindsight] = field(default_factory=dict)
 
 
 class ForecastUpdater:
@@ -440,6 +447,14 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         self._steps: list[Step] = []
         self.nowcast = Nowcast()
         self.scorecard = Scorecard([], [])
+        self._past: (
+            tuple[
+                tuple[date, dict[str, Day]],
+                dict[str | None, list[Outcome]],
+                dict[str | None, Hindsight],
+            ]
+            | None
+        ) = None
         source = entry.options.get(CONF_FORECAST_SOURCE, SOURCE_NONE)
         self.forecast = (
             None
@@ -570,13 +585,47 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
                 self._steps, start, end, config.latitude, config.longitude
             )
 
+        past, held = self._past_days(today)
+
+        def cautious(day: date, expected: Energy | None) -> dict[str | None, Any]:
+            """The cautious part of the forecast, by days before today."""
+            if expected is None:
+                return {}
+            clear = clear_sky_day(day, config.latitude, config.longitude)
+            values: dict[str | None, float | None] = {}
+            for key, outcomes in past.items():
+                wh = expected.total if key is None else expected.surfaces.get(key, 0.0)
+                share = cautious_share(outcomes, today, wh / clear if clear else 0.0)
+                values[key] = None if share is None else share * wh
+            return values
+
+        whole_day = between(dt_util.start_of_local_day(today), midnight)
+        next_day = between(midnight, after)
         return ForecastEnergy(
-            today=between(dt_util.start_of_local_day(today), midnight),
+            today=whole_day,
             remaining_today=between(now, midnight),
-            tomorrow=between(midnight, after),
+            tomorrow=next_day,
+            today_cautious=cautious(today, whole_day),
+            tomorrow_cautious=cautious(today + timedelta(days=1), next_day),
+            hindsight=held,
             today_curve=curve(dt_util.start_of_local_day(today), midnight),
             tomorrow_curve=curve(midnight, after),
         )
+
+    def _past_days(
+        self, today: date
+    ) -> tuple[dict[str | None, list[Outcome]], dict[str | None, Hindsight]]:
+        """Finished days and how the cautious value did on them, once a day."""
+        days = self.scorecard.days
+        if self._past is None or self._past[0] != (today, days):
+            config = self.hass.config
+            past = {
+                key: self.scorecard.outcomes(key, config.latitude, config.longitude)
+                for key in (None, *(s.id for s in self.plant.surfaces))
+            }
+            held = {key: hindsight(outcomes, today) for key, outcomes in past.items()}
+            self._past = (today, days), past, held
+        return self._past[1], self._past[2]
 
     def forecast_hours(self) -> dict[datetime, float] | None:
         """Expected energy of the plant in Wh per hour, None without forecast."""

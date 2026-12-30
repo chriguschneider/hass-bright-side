@@ -336,7 +336,7 @@ def history(days: int, ratios: list[float]) -> dict:
     }
 
 
-async def test_the_cautious_value_follows_the_spread_of_past_days(
+async def test_the_cautious_value_follows_similar_past_days(
     hass: HomeAssistant, forecast_plant: MockConfigEntry
 ) -> None:
     coordinator = forecast_plant.runtime_data.coordinator
@@ -344,28 +344,26 @@ async def test_the_cautious_value_follows_the_spread_of_past_days(
     # A fresh plant has no past days to judge by.
     assert state.attributes["cautious"] is None
     assert state.attributes["cautious_reached"] is None
+    assert state.attributes["cautious_days"] == 0
 
-    # Nine days are too few: the cut would be the worst of them.
-    ratios = [1.1, 0.95, 0.6, 1.0, 0.9, 0.8, 1.05, 0.85, 0.7]
-    coordinator.scorecard.restore(history(9, ratios))
+    coordinator.scorecard.restore(history(19, [0.9] * 19))
     await coordinator.async_refresh()
     assert hass.states.get(PLANT.format("tomorrow")).attributes["cautious"] is None
 
-    ratios += [0.75, 1.2, 0.98, 0.92, 0.5, 0.88, 0.97, 1.02, 0.93, 0.83, 0.65]
-    coordinator.scorecard.restore(history(20, ratios))
+    # Forty days promised 10 kWh and brought 90 % of it, the oldest only 40 %.
+    # It is not among the fifteen most similar ones.
+    ratios = [0.4, *([0.9] * 39)]
+    coordinator.scorecard.restore(history(40, ratios))
     await coordinator.async_refresh()
-    # Of 20 days, all but two (0.5 and 0.6) reached 0.65 of the forecast.
     for day in ("today", "tomorrow"):
-        state = hass.states.get(PLANT.format(day))
-        assert state.attributes["cautious"] == pytest.approx(
-            0.65 * float(state.state), abs=0.002
-        )
-        assert state.attributes["cautious_reached"] == 90.0
-        roof = hass.states.get(surface("roof", day))
-        assert roof.attributes["cautious"] == pytest.approx(
-            0.65 * float(roof.state), abs=0.002
-        )
-        assert roof.attributes["cautious_reached"] == 90.0
+        for entity_id in (PLANT.format(day), surface("roof", day)):
+            state = hass.states.get(entity_id)
+            assert state.attributes["cautious"] == pytest.approx(
+                0.9 * float(state.state), abs=0.002
+            )
+            # Judged are the days with twenty known ones before the evening.
+            assert state.attributes["cautious_days"] == 19
+            assert state.attributes["cautious_reached"] == 100.0
 
 
 async def test_no_source_no_forecast_entities(

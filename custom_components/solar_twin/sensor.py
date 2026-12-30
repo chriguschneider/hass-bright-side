@@ -184,11 +184,6 @@ def _forecast_energy(
     def value(d: TwinData) -> float | None:
         return None if (e := energy(d)) is None else part(e.surfaces) / 1000
 
-    def error(d: TwinData) -> Error | None:
-        if d.score is None:
-            return None
-        return d.score.plant if surface is None else d.score.surfaces.get(surface)
-
     def attributes(d: TwinData) -> dict[str, Any]:
         result: dict[str, Any] = {}
         e = energy(d)
@@ -206,16 +201,11 @@ def _forecast_energy(
                 dt_util.as_local(at).isoformat(): round(part(power))
                 for at, power in curve.items()
             }
-            err = error(d)
-            factor = None if err is None else err.cautious
-            result["cautious"] = (
-                None
-                if e is None or factor is None
-                else round(part(e.surfaces) * factor / 1000, 3)
-            )
-            result["cautious_reached"] = (
-                None if factor is None or err is None else _share(err.reached)
-            )
+            wh = None if days is None else getattr(days, f"{key}_cautious").get(surface)
+            result["cautious"] = None if wh is None else round(wh / 1000, 3)
+            held = None if days is None else days.hindsight.get(surface)
+            result["cautious_reached"] = None if held is None else _share(held.reached)
+            result["cautious_days"] = 0 if held is None else held.days
         return result
 
     return TwinSensorDescription(

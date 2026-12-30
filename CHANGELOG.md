@@ -56,9 +56,9 @@ release notes.
   power curve as the attribute `watts`, in 15-minute steps keyed by local time
   with offset, the way other solar forecasts offer it, so a battery automation
   only needs a new entity. The curve stays out of the recorder. Next to it, a
-  cautious value (`cautious`, kWh) that the yield reached on nine of ten past
-  days, and how often it did (`cautious_reached`); unknown until ten days are
-  scored.
+  cautious value (`cautious`, kWh): the forecast cut down to what the worst of
+  the 15 past days with a similar forecast brought. `cautious_reached` says how
+  often that held on your plant. Unknown until 20 days are scored.
 - A suggested efficiency per surface, so it no longer has to be guessed: from
   hours that are clear and free of shade, Solar Twin works out what the surface
   really delivers against a cloudless sky. It is unknown until 20 such hours

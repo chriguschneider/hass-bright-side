@@ -73,12 +73,15 @@ calculated once per update in the coordinator, from the corrected steps, and is
 excluded from the recorder: about a hundred values rewritten at every update
 would only fill the database.
 
-**Cautious value.** The same two sensors carry `cautious` in kWh: the forecast
-of the day times the ratio of measured to forecast yield that all but one in
-ten of the scored days of the ADR-0009 window reached (`SHORT_ONE_IN = 10` in
-`engine/score.py`), and `cautious_reached`, the share of those days that
-reached it. With fewer than ten scored days it is unknown, because the cut
-would be the worst day. The ratio is not capped at 1: a forecast that
-promises too little gets a cautious value above it. The "one in ten" is a
-choice of how much hope is too much, not a measured constant. Decided by:
-pending owner confirmation (#12).
+**Cautious value.** The same two sensors carry `cautious` in kWh, a share of
+the forecast of that day: of the 15 days out of the last 60 whose forecast was
+as bright, the worst one decides (`engine/caution.py`). How bright a forecast
+is, is its yield against the clear-sky light of its date. One share for all days
+was tried first and rejected by the owner: it promised nine days in ten and held
+on 84 %, and on 75 % when the weather turned worse (docs/validation.md). The
+share is not capped at 1. Below 20 scored days it is unknown.
+
+`cautious_reached` is how often the value would have held on the last 60 days,
+`cautious_days` how many could be judged. Each day is judged only by what was
+known the evening before, from the days ADR-0009 stores anyway; it is unknown
+below ten judged days. Decided by: owner (#12, 2026-12-30).
