@@ -96,7 +96,7 @@ PLANT_SENSORS = (
         "global_horizontal_irradiance",
         value=_light(lambda x: x.ghi),
         # The forecast is of global and diffuse light; its age sits next to
-        # the measured value until there are forecast sensors.
+        # the measured value.
         attributes=lambda d: (
             {"forecast_age": d.forecast_age} if d.forecast_source else {}
         ),

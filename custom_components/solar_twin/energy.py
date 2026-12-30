@@ -28,7 +28,5 @@ async def async_get_solar_forecast(
     if hours is None:
         return None
     return {
-        "wh_hours": {
-            start.isoformat(): round(wh, 1) for start, wh in hours.items()
-        }
+        "wh_hours": {start.isoformat(): round(wh, 1) for start, wh in hours.items()}
     }

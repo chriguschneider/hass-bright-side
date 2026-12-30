@@ -101,6 +101,12 @@ that measures keeps working without it.
   Twin tries again after 5, 10, 20 and 40 minutes, then hourly. The attribute
   `forecast_age` of *Global horizontal irradiance* says how many minutes old
   the forecast is.
+- **What you get:** the expected energy of today, of the rest of today and of
+  tomorrow, for the plant and for every surface, in kWh. The surface sensors
+  break it down per panel in the attribute `panels`. A day the forecast does
+  not fully cover in daylight is *unknown*, not 0.
+- **Energy dashboard:** under Settings → Dashboards → Energy → Solar panels,
+  choose *Solar Twin* as the forecast of production.
 - Weather data by [Open-Meteo.com](https://open-meteo.com/), licensed under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The free service is
   for **non-commercial use only** ([terms](https://open-meteo.com/en/terms)).
@@ -115,10 +121,12 @@ that measures keeps working without it.
 | | Irradiance valid | Off while the light cannot be trusted; `reason` says why |
 | | Model error | How well the surfaces agree with each other |
 | | Shading threshold summer / winter | From how much sun a facade should be shaded |
+| | Forecast energy today, remaining today, tomorrow | Only with a weather forecast: expected yield in kWh |
 | Facade | Direct sun | Sunlight on it without the light of the sky, in W/m² |
 | | Shade | On while the sun calls for shading |
 | Surface | Irradiance, Expected power, Performance | Measured, calculated, and one against the other |
 | | Shading | Only with one sensor for the surface: share of the sun blocked right now |
+| | Forecast energy today, remaining today, tomorrow | As for the plant; `panels` holds the value of every panel |
 | Panel | Shading, Performance | Share of the sun blocked right now, and measured against expected |
 
 ### Closing a blind
