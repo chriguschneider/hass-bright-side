@@ -153,10 +153,13 @@ async def test_failure_keeps_the_forecast_and_the_measurement(
 ) -> None:
     coordinator = forecast_plant.runtime_data.coordinator
     forecast = updater(forecast_plant)
-    dni = float(hass.states.get(DNI).state)
     fetch.side_effect = SourceUnavailable("Open-Meteo answered HTTP 503")
 
     failed = forecast.next_refresh
+    # The sensors report the light of the new time: whether the measurement
+    # recalculates before or after the failed refresh depends on the order of
+    # timers, not on this code.
+    shine(hass, failed, 700, 90)
     await move(hass, freezer, failed)
 
     assert forecast.failures == 1
@@ -165,7 +168,7 @@ async def test_failure_keeps_the_forecast_and_the_measurement(
     assert forecast_age(hass) == int((failed - NOON).total_seconds() // 60)
     # The measurement goes on as before.
     assert coordinator.last_update_success
-    assert float(hass.states.get(DNI).state) == pytest.approx(dni, abs=5)
+    assert float(hass.states.get(DNI).state) == pytest.approx(700, abs=5)
     assert hass.states.get("binary_sensor.solar_twin_irradiance_valid").state == "on"
 
 

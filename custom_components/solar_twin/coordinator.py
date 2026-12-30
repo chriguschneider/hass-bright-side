@@ -72,6 +72,8 @@ from .const import (
     SUNSHINE_DNI,
 )
 from .engine.demand import shading_demand
+from .engine.forecast import Energy, Step, energy, hourly
+from .engine.forecast import forecast as forecast_steps
 from .engine.horizon import parse_horizon
 from .engine.plant import Facade, Plant, PlantState, Readings, Surface
 from .engine.shading import ShadingMap
@@ -90,6 +92,8 @@ FORECAST_RETRIES = tuple(timedelta(minutes=m) for m in (5, 10, 20, 40))
 # The refresh at setup moves the next one to a slot at least this far away,
 # so a restart a minute before the slot does not cost a second request.
 _FORECAST_MIN_GAP = timedelta(minutes=30)
+# Past intervals kept from an older forecast: enough for the whole local day.
+_KEEP_PAST = timedelta(days=1)
 
 STORAGE_VERSION = 1
 _SAVE_INTERVAL = timedelta(minutes=15)
@@ -118,6 +122,17 @@ class TwinData:
     forecast_source: str | None = None
     # Minutes since the forecast was fetched; None while there is none.
     forecast_age: int | None = None
+    # None while there is no forecast that has not run out.
+    forecast_energy: ForecastEnergy | None = None
+
+
+@dataclass(frozen=True)
+class ForecastEnergy:
+    """Expected energy of the local days; None where the forecast has a gap."""
+
+    today: Energy | None
+    remaining_today: Energy | None
+    tomorrow: Energy | None
 
 
 class ForecastUpdater:
@@ -137,6 +152,7 @@ class ForecastUpdater:
         self.hass = hass
         self.source = source
         self._module = _SOURCES[source]
+        self.attribution: str = self._module.ATTRIBUTION
         self._on_update = on_update
         self._offset = _slot_offset(entry.entry_id)
         self._intervals: list[Interval] = []
@@ -186,7 +202,8 @@ class ForecastUpdater:
                 due = self._next_slot(now)
         else:
             now = dt_util.utcnow()
-            self._intervals, self.updated = intervals, now
+            self._intervals = _keep_past(self._intervals, intervals)
+            self.updated = now
             self.failures, self.last_error = 0, None
             due = self._next_slot(now)
         if self._stopped:
@@ -203,8 +220,10 @@ class ForecastUpdater:
             slot += FORECAST_INTERVAL
         return slot
 
-    def intervals(self, now: datetime) -> list[Interval]:
-        """The intervals that have not ended yet."""
+    def intervals(self, now: datetime | None = None) -> list[Interval]:
+        """The intervals that have not ended yet; all of them without ``now``."""
+        if now is None:
+            return list(self._intervals)
         return [interval for interval in self._intervals if interval.end > now]
 
     def age(self, now: datetime) -> timedelta | None:
@@ -212,6 +231,19 @@ class ForecastUpdater:
         if self.updated is None or not self.intervals(now):
             return None
         return now - self.updated
+
+
+def _keep_past(old: list[Interval], new: list[Interval]) -> list[Interval]:
+    """Add the last day of the old forecast that the new one no longer has.
+
+    A source may start its forecast at midnight UTC, which is not midnight
+    everywhere; without this, the morning of the local day would be lost.
+    """
+    if not new:
+        return new
+    first = new[0].start
+    kept = [i for i in old if first - _KEEP_PAST < i.end <= first]
+    return kept + new
 
 
 def _slot_offset(entry_id: str) -> timedelta:
@@ -299,6 +331,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         self._sunshine_day = ""
         self._last_update: datetime | None = None
         self._save_due: datetime | None = None
+        self._steps: list[Step] = []
         source = entry.options.get(CONF_FORECAST_SOURCE, SOURCE_NONE)
         self.forecast = (
             None
@@ -308,7 +341,17 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
 
     @callback
     def _forecast_updated(self) -> None:
-        """Show the new age without calculating the light again."""
+        """Show the new forecast without calculating the light again."""
+        if self.forecast is not None:
+            # Hourly, on the loop: the plant's shading maps are only safe to
+            # read here, where the measurement writes them.
+            config = self.hass.config
+            self._steps = forecast_steps(
+                self.plant,
+                self.forecast.intervals(),
+                config.latitude,
+                config.longitude,
+            )
         if self.data is not None:
             self.async_set_updated_data(
                 replace(self.data, **self._forecast_status(dt_util.utcnow()))
@@ -321,7 +364,30 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         return {
             "forecast_source": self.forecast.source,
             "forecast_age": None if age is None else int(age.total_seconds() // 60),
+            "forecast_energy": None if age is None else self._forecast_energy(now),
         }
+
+    def _forecast_energy(self, now: datetime) -> ForecastEnergy:
+        """Energy of today, of the rest of today and of tomorrow, local days."""
+        today = dt_util.as_local(now).date()
+        midnight = dt_util.start_of_local_day(today + timedelta(days=1))
+        after = dt_util.start_of_local_day(today + timedelta(days=2))
+        config = self.hass.config
+
+        def between(start: datetime, end: datetime) -> Energy | None:
+            return energy(self._steps, start, end, config.latitude, config.longitude)
+
+        return ForecastEnergy(
+            today=between(dt_util.start_of_local_day(today), midnight),
+            remaining_today=between(now, midnight),
+            tomorrow=between(midnight, after),
+        )
+
+    def forecast_hours(self) -> dict[datetime, float] | None:
+        """Expected energy of the plant in Wh per hour, None without forecast."""
+        if self.forecast is None or self.forecast.age(dt_util.utcnow()) is None:
+            return None
+        return hourly(self._steps)
 
     async def _async_setup(self) -> None:
         """Restore what was learned and start listening to the sensors."""

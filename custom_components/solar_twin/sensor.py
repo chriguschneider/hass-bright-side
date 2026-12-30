@@ -1,4 +1,4 @@
-"""Sensors: the light, the facades, the surfaces and every panel."""
+"""Sensors: the light, the facades, the surfaces, every panel and the forecast."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import (
     PERCENTAGE,
     EntityCategory,
+    UnitOfEnergy,
     UnitOfIrradiance,
     UnitOfPower,
     UnitOfTime,
@@ -24,7 +25,13 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import CONF_PANELS, SUBENTRY_SURFACE
-from .coordinator import IntegrationConfigEntry, IntegrationCoordinator, TwinData
+from .coordinator import (
+    ForecastEnergy,
+    IntegrationConfigEntry,
+    IntegrationCoordinator,
+    TwinData,
+)
+from .engine.forecast import Energy
 from .engine.light import Light
 from .engine.plant import PanelState, SurfaceState
 from .entity import TwinEntity
@@ -41,6 +48,8 @@ class TwinSensorDescription(SensorEntityDescription):
     # Keep the last value while there is nothing to compare (night, dull
     # light). "Unknown" every evening would look like a fault.
     hold: bool = False
+    # Shows forecast data, which carries the attribution of its source.
+    forecast: bool = False
 
 
 def _irradiance(key: str, **kwargs: Any) -> TwinSensorDescription:
@@ -118,6 +127,61 @@ PLANT_SENSORS = (
         value=lambda d: round(d.sunshine_today.total_seconds() / 3600, 3),
     ),
 )
+
+
+# Which day of the forecast, by the field of ForecastEnergy.
+FORECAST_DAYS = ("today", "remaining_today", "tomorrow")
+
+
+def _forecast_energy(
+    key: str,
+    read: Callable[[Energy], float],
+    panels: dict[str, str] | None = None,
+) -> TwinSensorDescription:
+    """Expected energy of one day in kWh, from the Wh of the engine."""
+
+    def energy(d: TwinData) -> Energy | None:
+        days: ForecastEnergy | None = d.forecast_energy
+        return None if days is None else getattr(days, key)
+
+    def value(d: TwinData) -> float | None:
+        return None if (e := energy(d)) is None else read(e) / 1000
+
+    def attributes(d: TwinData) -> dict[str, Any]:
+        # Panels get no entities of their own: a surface of twenty panels
+        # would add sixty forecast sensors nobody asked for.
+        e = energy(d)
+        return {
+            "panels": {
+                label: None if e is None else round(e.panels[p] / 1000, 3)
+                for p, label in (panels or {}).items()
+            }
+        }
+
+    return TwinSensorDescription(
+        key=f"forecast_energy_{key}",
+        translation_key=f"forecast_energy_{key}",
+        device_class=SensorDeviceClass.ENERGY,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=2,
+        value=value,
+        attributes=attributes if panels else None,
+        forecast=True,
+    )
+
+
+PLANT_FORECAST_SENSORS = tuple(
+    _forecast_energy(day, lambda e: e.total) for day in FORECAST_DAYS
+)
+
+
+def _surface_forecast_sensors(
+    surface: str, panels: dict[str, str]
+) -> tuple[TwinSensorDescription, ...]:
+    return tuple(
+        _forecast_energy(day, lambda e: e.surfaces[surface], panels)
+        for day in FORECAST_DAYS
+    )
 
 
 def _facade_sensors(facade: str) -> tuple[TwinSensorDescription, ...]:
@@ -221,22 +285,30 @@ async def async_setup_entry(
 ) -> None:
     """Set up the sensors."""
     coordinator = entry.runtime_data.coordinator
-    async_add_entities(TwinSensor(coordinator, d) for d in PLANT_SENSORS)
+    with_forecast = coordinator.forecast is not None
+    plant = PLANT_SENSORS + (PLANT_FORECAST_SENSORS if with_forecast else ())
+    async_add_entities(TwinSensor(coordinator, d) for d in plant)
     for subentry in entry.subentries.values():
+        descriptions = _descriptions(subentry, with_forecast)
         async_add_entities(
-            (TwinSensor(coordinator, d, subentry) for d in _descriptions(subentry)),
+            (TwinSensor(coordinator, d, subentry) for d in descriptions),
             config_subentry_id=subentry.subentry_id,
         )
 
 
-def _descriptions(subentry: ConfigSubentry) -> list[TwinSensorDescription]:
+def _descriptions(
+    subentry: ConfigSubentry, with_forecast: bool
+) -> list[TwinSensorDescription]:
     if subentry.subentry_type != SUBENTRY_SURFACE:
         return list(_facade_sensors(subentry.subentry_id))
     result = list(_surface_sensors(subentry.subentry_id))
     panels = subentry.data.get(CONF_PANELS, ())
+    labels = panel_labels(panels)
+    if with_forecast:
+        result.extend(_surface_forecast_sensors(subentry.subentry_id, labels))
     if not panels:
         result.extend(_whole_surface_sensors(subentry.subentry_id))
-    for panel, label in panel_labels(panels).items():
+    for panel, label in labels.items():
         result.extend(_panel_sensors(panel, label))
     return result
 
@@ -255,6 +327,8 @@ class TwinSensor(TwinEntity, RestoreSensor):
         super().__init__(coordinator, description, subentry)
         if description.translation_placeholders:
             self._attr_translation_placeholders = description.translation_placeholders
+        if description.forecast and coordinator.forecast is not None:
+            self._attr_attribution = coordinator.forecast.attribution
 
     async def async_added_to_hass(self) -> None:
         """Restore a held value, then show the current one."""
