@@ -38,6 +38,10 @@ release notes.
   and of the last 30 days for the plant and every surface, and per facade how
   often sun was announced correctly, missed, or announced in vain. Days on
   which the plant was throttled or data is missing are left out and counted.
+- With a weather forecast chosen: the next hours of the forecast move towards
+  the light the panels measure now, fading back to the weather model within six
+  hours. On a recorded winter, the error of the next hour fell from 38 to 28 %.
+  A throttled plant or missing data corrects nothing.
 
 ## [v0.0.1] — 2026-12-30
 

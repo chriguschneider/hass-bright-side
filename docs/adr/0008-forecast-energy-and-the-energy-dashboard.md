@@ -51,3 +51,12 @@ the measurement.
 - The learned shading enters the forecast with an hour's delay at most.
 - A dashboard that wants a single panel reads the attribute, or a template
   sensor.
+
+## Amendment 2026-12-30 (#13)
+
+The forecast is now corrected by the measurement (`engine/nowcast.py`, figures
+in `docs/validation.md`). The steps of the source are still calculated after
+every refresh; at every update of the measurement, the intervals of the next
+six hours are calculated again from the corrected radiation and replace those
+steps. That is a few dozen steps, on the loop like before. The sensors and the
+Energy dashboard show the corrected forecast. Decided by: owner (#13).

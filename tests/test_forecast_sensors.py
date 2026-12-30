@@ -201,6 +201,33 @@ async def test_the_past_of_the_last_forecast_is_kept(
     assert value(hass, PLANT.format("today")) == pytest.approx(today)
 
 
+async def test_the_next_hours_follow_the_measurement(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    fetch: AsyncMock,
+) -> None:
+    # The source sees grey sky all day, the panels see the sun.
+    fetch.return_value = sky(NIGHT, 4, dni=0, dhi=150)
+    start = NOON - timedelta(minutes=20)
+    await set_up(hass, config_entry, freezer, start)
+    before = await async_get_solar_forecast(hass, config_entry.entry_id)
+    remaining = value(hass, PLANT.format("remaining_today"))
+    tomorrow = value(hass, PLANT.format("tomorrow"))
+
+    for minutes in (5, 10, 15, 20):
+        await move(hass, freezer, start + timedelta(minutes=minutes))
+    after = await async_get_solar_forecast(hass, config_entry.entry_id)
+
+    assert value(hass, PLANT.format("remaining_today")) > remaining
+    next_hour = (NOON + timedelta(hours=1)).isoformat()
+    assert after["wh_hours"][next_hour] > 1.5 * before["wh_hours"][next_hour]
+    later = (NOON + timedelta(hours=7)).isoformat()
+    assert after["wh_hours"][later] == pytest.approx(before["wh_hours"][later])
+    # Tomorrow is the weather source's alone.
+    assert value(hass, PLANT.format("tomorrow")) == pytest.approx(tomorrow)
+
+
 async def test_no_source_no_forecast_entities(
     hass: HomeAssistant, sunny_plant: MockConfigEntry
 ) -> None:
