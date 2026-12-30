@@ -1,4 +1,4 @@
-"""The Solar Twin integration."""
+"""The Bright Side integration."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ PLATFORMS: list[Platform] = [
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: IntegrationConfigEntry) -> bool:
-    """Set up Solar Twin from a config entry."""
+    """Set up Bright Side from a config entry."""
     coordinator = IntegrationCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = IntegrationData(coordinator=coordinator)

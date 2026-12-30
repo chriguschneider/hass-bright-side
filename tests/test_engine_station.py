@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from custom_components.solar_twin.engine.station import KEEP, StationComparison
+from custom_components.bright_side.engine.station import KEEP, StationComparison
 
 DAY = datetime(2026, 6, 21, tzinfo=UTC)
 NEXT_DAY = DAY + timedelta(days=1)

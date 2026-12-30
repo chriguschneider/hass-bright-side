@@ -5,7 +5,7 @@ description: Before any `git commit` in this repo, verify that staged changes do
 
 # Commit Guardian
 
-Pre-commit ADR and convention check for Solar Twin. Runs before any
+Pre-commit ADR and convention check for Bright Side. Runs before any
 `git commit` to catch violations of accepted decisions in `docs/adr/` and
 conventions in [`AGENTS.md`](../../../AGENTS.md).
 
@@ -61,7 +61,7 @@ From the ADRs:
 
 - **ADR-0002** — flag coordinates, addresses, real entity lists, horizon files
   or recorded readings anywhere in the diff. Flag an import in
-  `custom_components/solar_twin/engine/` that is neither stdlib nor inside the
+  `custom_components/bright_side/engine/` that is neither stdlib nor inside the
   package, any `requirements` in the manifest, and any call to a service of
   another integration.
 - **ADR-0003** — flag a facade value that contains diffuse light, a solver

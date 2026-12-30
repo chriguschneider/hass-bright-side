@@ -11,14 +11,14 @@ from pathlib import Path
 import aiohttp
 import pytest
 
-from custom_components.solar_twin.sources import (
+from custom_components.bright_side.sources import (
     Interval,
     SourceError,
     SourceFormatError,
     SourceRateLimited,
     SourceUnavailable,
 )
-from custom_components.solar_twin.sources.open_meteo import (
+from custom_components.bright_side.sources.open_meteo import (
     URL,
     async_fetch,
     parse,

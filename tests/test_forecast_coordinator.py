@@ -16,34 +16,34 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
 )
 
-from custom_components.solar_twin.const import (
+from custom_components.bright_side.const import (
     CONF_FORECAST_SOURCE,
     DOMAIN,
     SOURCE_OPEN_METEO,
 )
-from custom_components.solar_twin.coordinator import (
+from custom_components.bright_side.coordinator import (
     FORECAST_INTERVAL,
     FORECAST_RETRIES,
     ForecastUpdater,
 )
-from custom_components.solar_twin.diagnostics import (
+from custom_components.bright_side.diagnostics import (
     TO_REDACT,
     async_get_config_entry_diagnostics,
 )
-from custom_components.solar_twin.sources import (
+from custom_components.bright_side.sources import (
     Interval,
     SourceFormatError,
     SourceRateLimited,
     SourceUnavailable,
 )
-from custom_components.solar_twin.sources.open_meteo import URL
+from custom_components.bright_side.sources.open_meteo import URL
 
 from .conftest import shine
 from .synthetic import LATITUDE, LONGITUDE, NOON
 
-FETCH = "custom_components.solar_twin.sources.open_meteo.async_fetch"
-GHI = "sensor.solar_twin_global_horizontal_irradiance"
-DNI = "sensor.solar_twin_direct_normal_irradiance"
+FETCH = "custom_components.bright_side.sources.open_meteo.async_fetch"
+GHI = "sensor.bright_side_global_horizontal_irradiance"
+DNI = "sensor.bright_side_direct_normal_irradiance"
 STEP = timedelta(minutes=15)
 
 
@@ -170,7 +170,7 @@ async def test_failure_keeps_the_forecast_and_the_measurement(
     # The measurement goes on as before.
     assert coordinator.last_update_success
     assert float(hass.states.get(DNI).state) == pytest.approx(700, abs=5)
-    assert hass.states.get("binary_sensor.solar_twin_irradiance_valid").state == "on"
+    assert hass.states.get("binary_sensor.bright_side_irradiance_valid").state == "on"
 
 
 async def test_backoff_after_failures_then_hourly(

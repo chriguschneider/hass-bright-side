@@ -1,4 +1,4 @@
-"""Shared base of all Solar Twin entities."""
+"""Shared base of all Bright Side entities."""
 
 from __future__ import annotations
 

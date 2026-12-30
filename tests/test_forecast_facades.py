@@ -10,13 +10,13 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.solar_twin.engine.clearsky import clear_sky_dni, clear_sky_ghi
-from custom_components.solar_twin.engine.forecast import Step, forecast, outlook
-from custom_components.solar_twin.engine.light import make_light
-from custom_components.solar_twin.engine.nowcast import Nowcast, correct
-from custom_components.solar_twin.engine.plant import Facade, Plant
-from custom_components.solar_twin.engine.sun import sun_position
-from custom_components.solar_twin.sources import Interval
+from custom_components.bright_side.engine.clearsky import clear_sky_dni, clear_sky_ghi
+from custom_components.bright_side.engine.forecast import Step, forecast, outlook
+from custom_components.bright_side.engine.light import make_light
+from custom_components.bright_side.engine.nowcast import Nowcast, correct
+from custom_components.bright_side.engine.plant import Facade, Plant
+from custom_components.bright_side.engine.sun import sun_position
+from custom_components.bright_side.sources import Interval
 
 from .synthetic import LATITUDE, LONGITUDE, NOON
 from .test_engine_plant import ROOF

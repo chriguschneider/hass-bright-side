@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from datetime import timedelta
 
-from custom_components.solar_twin.engine.monitor import REPORT_DAYS, PanelMonitor
-from custom_components.solar_twin.engine.plant import Plant, Readings, Surface
+from custom_components.bright_side.engine.monitor import REPORT_DAYS, PanelMonitor
+from custom_components.bright_side.engine.plant import Plant, Readings, Surface
 
 from .synthetic import AMBIENT, MORNING, power, powers, sun
 from .test_engine_plant import NORTH, PANELS, ROOF, WALL

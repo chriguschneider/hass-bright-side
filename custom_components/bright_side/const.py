@@ -1,14 +1,14 @@
-"""Constants for Solar Twin."""
+"""Constants for Bright Side."""
 
 from __future__ import annotations
 
-DOMAIN = "solar_twin"
+DOMAIN = "bright_side"
 # Keep in sync with manifest.json (guarded by tests/test_metadata.py).
 VERSION = "0.0.1"
 
-MANUFACTURER = "Solar Twin"
+MANUFACTURER = "Bright Side"
 
-# Plant options (Settings -> Devices & services -> Solar Twin -> Configure).
+# Plant options (Settings -> Devices & services -> Bright Side -> Configure).
 CONF_UPDATE_INTERVAL = "update_interval"
 CONF_TEMPERATURE = "temperature_entity"
 CONF_BATTERY_SOC = "battery_soc_entity"

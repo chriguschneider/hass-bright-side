@@ -14,8 +14,8 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
 )
 
-from custom_components.solar_twin.engine.calibration import MIN_HOURS
-from custom_components.solar_twin.sensor import panel_labels
+from custom_components.bright_side.engine.calibration import MIN_HOURS
+from custom_components.bright_side.sensor import panel_labels
 
 from .conftest import PANELS, shine
 from .synthetic import MORNING, NOON
@@ -35,15 +35,15 @@ async def tick(hass: HomeAssistant, freezer: FrozenDateTimeFactory, when) -> Non
 
 
 async def test_light(hass: HomeAssistant, sunny_plant: MockConfigEntry) -> None:
-    prefix = "sensor.solar_twin_"
+    prefix = "sensor.bright_side_"
     assert value(hass, prefix + "direct_normal_irradiance") == pytest.approx(700, abs=1)
     assert value(hass, prefix + "diffuse_horizontal_irradiance") == pytest.approx(
         90, abs=1
     )
     assert value(hass, prefix + "clear_sky_index") > 70
     assert value(hass, prefix + "model_error") < 1
-    assert hass.states.get("binary_sensor.solar_twin_sunshine").state == "on"
-    valid = hass.states.get("binary_sensor.solar_twin_irradiance_valid")
+    assert hass.states.get("binary_sensor.bright_side_sunshine").state == "on"
+    valid = hass.states.get("binary_sensor.bright_side_irradiance_valid")
     assert valid.state == "on"
     assert valid.attributes["reason"] == "ok"
 
@@ -125,7 +125,7 @@ async def test_shaded_panel_shows_up(
     assert float(shading.state) == pytest.approx(70, abs=5)
     assert value(hass, "sensor.roof_panel_1_shading") == pytest.approx(0, abs=3)
     # The light did not suffer.
-    assert value(hass, "sensor.solar_twin_direct_normal_irradiance") == pytest.approx(
+    assert value(hass, "sensor.bright_side_direct_normal_irradiance") == pytest.approx(
         700, abs=2
     )
 
@@ -187,12 +187,12 @@ async def test_demand_holds_while_data_is_missing(
     for entity in (*PANELS, "sensor.back_power", "sensor.wall_power"):
         hass.states.async_set(entity, "unavailable")
     await tick(hass, freezer, NOON + timedelta(minutes=3))
-    valid = hass.states.get("binary_sensor.solar_twin_irradiance_valid")
+    valid = hass.states.get("binary_sensor.bright_side_irradiance_valid")
     assert valid.state == "off"
     assert valid.attributes["reason"] == "no_data"
     assert hass.states.get("binary_sensor.south_windows_shade").state == "on"
     assert hass.states.get("sensor.south_windows_direct_sun").state == "unknown"
-    assert hass.states.get("binary_sensor.solar_twin_sunshine").state == "unknown"
+    assert hass.states.get("binary_sensor.bright_side_sunshine").state == "unknown"
     # Diagnosis values keep the last comparison instead.
     assert value(hass, "sensor.roof_performance") == pytest.approx(100, abs=1)
 
@@ -200,12 +200,12 @@ async def test_demand_holds_while_data_is_missing(
 async def test_threshold_applies_at_once_and_survives_a_reload(
     hass: HomeAssistant, sunny_plant: MockConfigEntry
 ) -> None:
-    summer = "number.solar_twin_shading_threshold_summer"
+    summer = "number.bright_side_shading_threshold_summer"
     assert value(hass, summer) == 200
     await hass.services.async_call(
         "number", "set_value", {"entity_id": summer, "value": 600}, blocking=True
     )
-    assert value(hass, "sensor.solar_twin_shading_threshold") == 600
+    assert value(hass, "sensor.bright_side_shading_threshold") == 600
     assert hass.states.get("binary_sensor.south_windows_shade").state == "off"
 
     await hass.config_entries.async_reload(sunny_plant.entry_id)
@@ -228,12 +228,16 @@ async def test_sunshine_is_counted_and_starts_over_at_midnight(
         freezer.move_to(when)
         shine(hass, when, 700, 90)
         await tick(hass, freezer, when)
-    assert value(hass, "sensor.solar_twin_sunshine_today") == pytest.approx(1, abs=0.01)
+    assert value(hass, "sensor.bright_side_sunshine_today") == pytest.approx(
+        1, abs=0.01
+    )
     await hass.config_entries.async_reload(config_entry.entry_id)
     await hass.async_block_till_done()
-    assert value(hass, "sensor.solar_twin_sunshine_today") == pytest.approx(1, abs=0.01)
+    assert value(hass, "sensor.bright_side_sunshine_today") == pytest.approx(
+        1, abs=0.01
+    )
     await tick(hass, freezer, MORNING + timedelta(hours=20))
-    assert value(hass, "sensor.solar_twin_sunshine_today") == 0
+    assert value(hass, "sensor.bright_side_sunshine_today") == 0
 
 
 async def test_curtailment(
@@ -254,13 +258,13 @@ async def test_curtailment(
     shine(hass, NOON, 300, 90)
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
-    assert hass.states.get("binary_sensor.solar_twin_curtailment").state == "on"
-    valid = hass.states.get("binary_sensor.solar_twin_irradiance_valid")
+    assert hass.states.get("binary_sensor.bright_side_curtailment").state == "on"
+    valid = hass.states.get("binary_sensor.bright_side_irradiance_valid")
     assert valid.attributes["reason"] == "curtailed"
 
     hass.states.async_set("sensor.soc", "80", {"unit_of_measurement": "%"})
     await tick(hass, freezer, NOON + timedelta(minutes=3))
-    assert hass.states.get("binary_sensor.solar_twin_curtailment").state == "off"
+    assert hass.states.get("binary_sensor.bright_side_curtailment").state == "off"
 
 
 @pytest.mark.parametrize(
@@ -276,7 +280,7 @@ async def test_season_entity(
     )
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
-    assert value(hass, "sensor.solar_twin_shading_threshold") == threshold
+    assert value(hass, "sensor.bright_side_shading_threshold") == threshold
 
 
 def test_panel_labels() -> None:

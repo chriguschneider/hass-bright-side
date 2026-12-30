@@ -10,10 +10,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import UTC, datetime
 
-from custom_components.solar_twin.engine.geometry import cos_incidence
-from custom_components.solar_twin.engine.light import coefficients
-from custom_components.solar_twin.engine.plant import Surface, _to_power
-from custom_components.solar_twin.engine.sun import Sun, sun_position
+from custom_components.bright_side.engine.geometry import cos_incidence
+from custom_components.bright_side.engine.light import coefficients
+from custom_components.bright_side.engine.plant import Surface, _to_power
+from custom_components.bright_side.engine.sun import Sun, sun_position
 
 # The Royal Observatory: a place, not a home.
 LATITUDE, LONGITUDE = 51.4779, 0.0

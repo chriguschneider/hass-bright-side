@@ -23,5 +23,5 @@ MeteoSwiss is local, elsewhere Open-Meteo offers global and regional models.
 
 ## Consequences
 
-Solar Twin does not download MeteoSwiss data itself; what is missing there
+Bright Side does not download MeteoSwiss data itself; what is missing there
 (diffuse radiation) is added there. Users choose one source, or none.

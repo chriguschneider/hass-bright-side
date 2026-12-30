@@ -14,7 +14,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-COMPONENT = ROOT / "custom_components" / "solar_twin"
+COMPONENT = ROOT / "custom_components" / "bright_side"
 
 
 def _manifest() -> dict:
@@ -68,7 +68,7 @@ def test_manifest_has_required_keys() -> None:
         "iot_class",
     ):
         assert key in manifest, f"manifest.json missing '{key}'"
-    assert manifest["domain"] == "solar_twin"
+    assert manifest["domain"] == "bright_side"
     assert manifest["config_flow"] is True
 
 

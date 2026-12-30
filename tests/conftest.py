@@ -19,8 +19,8 @@ from homeassistant.config_entries import ConfigSubentryDataWithId
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.solar_twin.const import DOMAIN
-from custom_components.solar_twin.engine.plant import Surface
+from custom_components.bright_side.const import DOMAIN
+from custom_components.bright_side.engine.plant import Surface
 
 from .synthetic import AMBIENT, LATITUDE, LONGITUDE, NOON, power, sun
 
@@ -96,7 +96,7 @@ def config_entry(hass: HomeAssistant) -> MockConfigEntry:
         # The minute of the hourly forecast request follows from this id. With
         # a random one, every run would test a different timing.
         entry_id="greenwich",
-        title="Solar Twin",
+        title="Bright Side",
         data={},
         options={"temperature_entity": "sensor.outside"},
         subentries_data=SUBENTRIES,

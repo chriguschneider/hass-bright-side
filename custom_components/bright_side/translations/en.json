@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Solar Twin",
+        "title": "Bright Side",
         "description": "All fields are optional. Add your panel surfaces and facades afterwards on the integration page.",
         "data": {
           "temperature_entity": "Outdoor temperature",
@@ -20,7 +20,7 @@
           "inverter_output_entity": "Power from the inverter to the house and grid.",
           "season_entity": "Decides between the summer and winter shading threshold. Without it, April to September is summer (southern hemisphere: October to March).",
           "summer_states": "For example: on, or Summer.",
-          "station_entity": "Optional. A sensor with the hourly global radiation of a station nearby. Solar Twin compares its own light with it per day; a day that is clearly off points at a wrong efficiency or horizon. Only for comparison, never used for the light."
+          "station_entity": "Optional. A sensor with the hourly global radiation of a station nearby. Bright Side compares its own light with it per day; a day that is clearly off points at a wrong efficiency or horizon. Only for comparison, never used for the light."
         }
       }
     },
@@ -35,7 +35,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Solar Twin options",
+        "title": "Bright Side options",
         "data": {
           "temperature_entity": "Outdoor temperature",
           "battery_soc_entity": "Battery charge",
@@ -54,14 +54,14 @@
           "inverter_output_entity": "Power from the inverter to the house and grid.",
           "season_entity": "Decides between the summer and winter shading threshold. Without it, April to September is summer (southern hemisphere: October to March).",
           "summer_states": "For example: on, or Summer.",
-          "station_entity": "Optional. A sensor with the hourly global radiation of a station nearby. Solar Twin compares its own light with it per day; a day that is clearly off points at a wrong efficiency or horizon. Only for comparison, never used for the light.",
+          "station_entity": "Optional. A sensor with the hourly global radiation of a station nearby. Bright Side compares its own light with it per day; a day that is clearly off points at a wrong efficiency or horizon. Only for comparison, never used for the light.",
           "update_interval": "New panel readings are used at once; this keeps the sun position current in between.",
           "forecast_source": "Off by default. With Open-Meteo, the location of Home Assistant, rounded to about one kilometre, is sent to open-meteo.com once an hour. Weather data by Open-Meteo.com (CC BY 4.0), free for non-commercial use only. MeteoSwiss is read from its integration inside Home Assistant, nothing is sent."
         }
       },
       "meteoswiss": {
         "title": "MeteoSwiss forecast",
-        "description": "Solar Twin reads the hourly forecast of this weather entity once an hour. It needs a version of the MeteoSwiss integration with diffuse radiation, and its hourly forecast turned on.",
+        "description": "Bright Side reads the hourly forecast of this weather entity once an hour. It needs a version of the MeteoSwiss integration with diffuse radiation, and its hourly forecast turned on.",
         "data": {
           "weather_entity": "Weather entity"
         },
@@ -151,7 +151,7 @@
       "step": {
         "user": {
           "title": "Add facade",
-          "description": "A wall, window or roof window without panels. Solar Twin calculates how much direct sun reaches it.",
+          "description": "A wall, window or roof window without panels. Bright Side calculates how much direct sun reaches it.",
           "data": {
             "name": "Name",
             "azimuth": "Azimuth",
@@ -164,7 +164,7 @@
         },
         "reconfigure": {
           "title": "Change facade",
-          "description": "A wall, window or roof window without panels. Solar Twin calculates how much direct sun reaches it.",
+          "description": "A wall, window or roof window without panels. Bright Side calculates how much direct sun reaches it.",
           "data": {
             "name": "Name",
             "azimuth": "Azimuth",

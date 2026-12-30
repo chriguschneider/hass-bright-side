@@ -1,4 +1,4 @@
-"""Diagnostics download for Solar Twin.
+"""Diagnostics download for Bright Side.
 
 Users attach this file to bug reports, and bug reports are public: every
 secret and everything that locates the user is redacted. Add new keys to

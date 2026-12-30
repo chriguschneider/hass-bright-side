@@ -1,4 +1,4 @@
-"""The calculation core of Solar Twin.
+"""The calculation core of Bright Side.
 
 Pure Python, standard library only: nothing in this package imports Home
 Assistant (ADR-0002, guarded by tests/test_engine_is_pure.py). Everything

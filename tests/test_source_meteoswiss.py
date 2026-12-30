@@ -32,24 +32,24 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
     AiohttpClientMocker,
 )
 
-from custom_components.solar_twin.const import (
+from custom_components.bright_side.const import (
     CONF_FORECAST_SOURCE,
     CONF_WEATHER_ENTITY,
     DOMAIN,
     SOURCE_METEOSWISS,
     SOURCE_OPEN_METEO,
 )
-from custom_components.solar_twin.coordinator import FORECAST_RETRIES, STORAGE_VERSION
-from custom_components.solar_twin.diagnostics import (
+from custom_components.bright_side.coordinator import FORECAST_RETRIES, STORAGE_VERSION
+from custom_components.bright_side.diagnostics import (
     TO_REDACT,
     async_get_config_entry_diagnostics,
 )
-from custom_components.solar_twin.sources import (
+from custom_components.bright_side.sources import (
     Interval,
     SourceFormatError,
     SourceUnavailable,
 )
-from custom_components.solar_twin.sources.meteoswiss import (
+from custom_components.bright_side.sources.meteoswiss import (
     ATTRIBUTION,
     async_fetch,
     parse,
@@ -60,17 +60,17 @@ from .synthetic import NOON
 
 ENTITY = "weather.invented_place"
 HOUR = timedelta(hours=1)
-DNI = "sensor.solar_twin_direct_normal_irradiance"
-GHI = "sensor.solar_twin_global_horizontal_irradiance"
+DNI = "sensor.bright_side_direct_normal_irradiance"
+GHI = "sensor.bright_side_global_horizontal_irradiance"
 # The forecast starts at noon: the morning, and so the whole day, is unknown.
-REMAINING = "sensor.solar_twin_forecast_energy_remaining_today"
-TODAY = "sensor.solar_twin_forecast_energy_today"
+REMAINING = "sensor.bright_side_forecast_energy_remaining_today"
+TODAY = "sensor.bright_side_forecast_energy_today"
 # The observatory's own zone: the local day starts at 23:00 UTC in June.
 TIME_ZONE = "Europe/London"
 # 03:00 local, before sunrise: a forecast from here covers the daylight of today.
 MORNING = NOON - timedelta(hours=10)
-OPEN_METEO = "custom_components.solar_twin.sources.open_meteo.async_fetch"
-FETCH = "custom_components.solar_twin.sources.meteoswiss.async_fetch"
+OPEN_METEO = "custom_components.bright_side.sources.open_meteo.async_fetch"
+FETCH = "custom_components.bright_side.sources.meteoswiss.async_fetch"
 
 
 def entries(first_end: datetime, hours: int, **values: Any) -> list[dict]:
