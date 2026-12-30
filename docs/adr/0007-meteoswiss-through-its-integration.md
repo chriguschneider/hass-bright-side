@@ -54,3 +54,18 @@ is not there yet after a start of Home Assistant is a failure like any other.
   time.
 - The forecast is for the place chosen in the MeteoSwiss integration, which may
   be a postal code and not the roof.
+
+## Amendment 2026-12-30 (#52)
+
+Home Assistant sets integrations up in any order, so after a restart the
+weather entity is often not there yet and the forecast stayed unknown until
+the first retry, 5 minutes later. Now a failed fetch while the entity has no
+state or is `unavailable` also listens for the entity: its first state that is
+neither missing, `unavailable` nor `unknown` starts one fetch right away,
+which replaces the pending retry. The retries of ADR-0006 stay as the
+fallback; a refresh in progress stops the listening, so there is never more
+than one scheduled refresh and never two fetches at once. While Home Assistant
+is starting, a missing entity is logged at debug; the first failure after the
+start is a warning. `after_dependencies` alone would not do: it does not cover
+an entity that comes late, or again after a reload of the MeteoSwiss
+integration. Open-Meteo is unchanged. Decided by: owner (#52).

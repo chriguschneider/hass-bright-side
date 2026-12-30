@@ -7,6 +7,7 @@ section MeteoSwiss. No network: the weather action is a fake registered here.
 from __future__ import annotations
 
 import json
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import AsyncMock, patch
@@ -15,7 +16,12 @@ import pytest
 import voluptuous as vol
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.core import (
+    CoreState,
+    HomeAssistant,
+    ServiceCall,
+    SupportsResponse,
+)
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.json import ExtendedJSONEncoder
 from pytest_homeassistant_custom_component.common import (
@@ -304,6 +310,129 @@ async def test_a_missing_entity_is_retried_beside_the_measurement(
     assert forecast.intervals(retry)
     assert hass.states.get(GHI).attributes["forecast_age"] == 0
     assert float(hass.states.get(DNI).state) == pytest.approx(700, abs=5)
+
+
+# --- the entity comes later ---
+
+
+async def move(hass: HomeAssistant, freezer: FrozenDateTimeFactory, when) -> None:
+    shine(hass, when, 700, 90)
+    freezer.move_to(when)
+    async_fire_time_changed(hass, when)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def appear(hass: HomeAssistant, weather: FakeWeather, state: str) -> None:
+    weather.forecasts[ENTITY] = entries(NOON + HOUR, 24)
+    hass.states.async_set(ENTITY, state)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+@pytest.mark.parametrize(
+    "before", [None, "unavailable"], ids=["missing", "unavailable"]
+)
+async def test_the_forecast_follows_the_entity_without_waiting(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    before: str | None,
+) -> None:
+    weather = FakeWeather(hass)
+    if before is not None:
+        hass.states.async_set(ENTITY, before)
+    await set_up(hass, config_entry, freezer)
+    forecast = config_entry.runtime_data.coordinator.forecast
+    assert forecast.failures == 1
+    assert forecast.next_refresh == NOON + FORECAST_RETRIES[0]
+
+    # Not ready yet: no fetch.
+    hass.states.async_set(ENTITY, "unknown")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(weather.calls) == 1
+
+    await appear(hass, weather, "sunny")
+    assert len(weather.calls) == 2
+    assert forecast.failures == 0
+    assert hass.states.get(GHI).attributes["forecast_age"] == 0
+    assert float(hass.states.get(REMAINING).state) > 0
+    # One refresh, at the hourly slot; the retry is gone.
+    slot = forecast.next_refresh
+    assert timedelta(minutes=30) <= slot - NOON < timedelta(minutes=90)
+    await move(hass, freezer, NOON + FORECAST_RETRIES[0])
+    assert len(weather.calls) == 2
+    await move(hass, freezer, slot)
+    assert len(weather.calls) == 3
+
+
+async def test_an_available_entity_is_not_watched(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    weather: FakeWeather,
+) -> None:
+    hass.states.async_set(ENTITY, "sunny")
+    await set_up(hass, config_entry, freezer)
+    hass.states.async_set(ENTITY, "cloudy")
+    hass.states.async_set(ENTITY, "unavailable")
+    hass.states.async_set(ENTITY, "sunny")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(weather.calls) == 1
+
+
+async def test_a_failure_of_an_available_entity_waits_for_the_retry(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    weather: FakeWeather,
+) -> None:
+    for entry in weather.forecasts[ENTITY]:
+        del entry["diffuse_radiation"]
+    hass.states.async_set(ENTITY, "sunny")
+    await set_up(hass, config_entry, freezer)
+    hass.states.async_set(ENTITY, "cloudy")
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(weather.calls) == 1
+    assert config_entry.runtime_data.coordinator.forecast.failures == 1
+
+
+async def test_unload_stops_waiting_for_the_entity(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    weather = FakeWeather(hass)
+    await set_up(hass, config_entry, freezer)
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    await appear(hass, weather, "sunny")
+    await move(hass, freezer, NOON + timedelta(hours=2))
+    assert len(weather.calls) == 1
+
+
+def forecast_logs(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
+    return [r for r in caplog.records if "Forecast not updated" in r.getMessage()]
+
+
+async def test_a_missing_entity_is_no_warning_while_starting(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    FakeWeather(hass)
+    hass.set_state(CoreState.starting)
+    with caplog.at_level(logging.DEBUG):
+        await set_up(hass, config_entry, freezer)
+        hass.set_state(CoreState.running)
+        assert config_entry.runtime_data.coordinator.forecast.failures == 1
+        assert [r.levelno for r in forecast_logs(caplog)] == [logging.DEBUG]
+
+        # After the start the entity is still missing: that is worth a warning.
+        await move(hass, freezer, NOON + FORECAST_RETRIES[0])
+        await move(hass, freezer, NOON + FORECAST_RETRIES[0] + FORECAST_RETRIES[1])
+    levels = [r.levelno for r in forecast_logs(caplog)]
+    assert levels == [logging.DEBUG, logging.WARNING, logging.DEBUG]
 
 
 # --- across a restart ---
