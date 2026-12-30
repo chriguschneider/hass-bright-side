@@ -14,6 +14,7 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
 )
 
+from custom_components.solar_twin.engine.calibration import MIN_HOURS
 from custom_components.solar_twin.sensor import panel_labels
 
 from .conftest import PANELS, shine
@@ -103,6 +104,7 @@ async def test_surface_without_panels_is_one_panel(
         "back_surface_irradiance",
         "back_expected_power",
         "back_performance",
+        "back_suggested_efficiency",
         "back_shading",
     }
 
@@ -145,6 +147,28 @@ async def test_weak_panel_sensor_names_the_panel(
     assert weak.state == "on"
     assert weak.attributes["panels"] == [PANELS[2]]
     assert weak.attributes["loss"] == {PANELS[2]: 80}
+
+
+async def test_suggested_efficiency_is_unknown_until_there_are_enough_hours(
+    hass: HomeAssistant, sunny_plant: MockConfigEntry
+) -> None:
+    entity_id = "sensor.back_roof_suggested_efficiency"
+    assert hass.states.get(entity_id).state == "unknown"
+    assert hass.states.get(entity_id).attributes["clear_hours"] == 0
+    entry = er.async_get(hass).async_get(entity_id)
+    assert entry.entity_category is er.EntityCategory.DIAGNOSTIC
+
+    coordinator = sunny_plant.runtime_data.coordinator
+    coordinator.plant.calibration.restore(
+        {"hours": {"back": [0.86, 0.87, 0.88] * (MIN_HOURS // 3 + 1)}}
+    )
+    await coordinator.async_refresh()
+    state = hass.states.get(entity_id)
+    assert float(state.state) == pytest.approx(87)
+    assert state.attributes["clear_hours"] == 3 * (MIN_HOURS // 3 + 1)
+    # A suggestion only: the surface keeps what the user set.
+    assert sunny_plant.subentries["back"].data["efficiency"] == 90
+    assert hass.states.get("sensor.wall_suggested_efficiency").state == "unknown"
 
 
 async def test_new_reading_is_used_without_waiting_for_the_clock(

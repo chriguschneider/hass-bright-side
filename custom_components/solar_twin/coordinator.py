@@ -3,7 +3,7 @@
 One coordinator per config entry reads the configured sensors, runs the
 calculation core and keeps what must survive a restart: the learned shading,
 today's sunshine, the shading thresholds, the running shading demand and the
-hit rate of the forecast.
+hit rate of the forecast and the clear hours behind the suggested efficiency.
 """
 
 from __future__ import annotations
@@ -72,6 +72,7 @@ from .const import (
     SUBENTRY_SURFACE,
     SUNSHINE_DNI,
 )
+from .engine.calibration import Suggestion
 from .engine.demand import shading_demand
 from .engine.forecast import Energy, Outlook, Step, energy, hourly, outlook
 from .engine.forecast import forecast as forecast_steps
@@ -132,6 +133,8 @@ class TwinData:
     demand: dict[str, bool] = field(default_factory=dict)
     # Per surface with several panels: weak panel -> share of its output missing.
     panel_problems: dict[str, dict[str, float]] = field(default_factory=dict)
+    # Per surface the efficiency its clear hours suggest; nothing applies it.
+    efficiency: dict[str, Suggestion] = field(default_factory=dict)
     # None when no weather source is chosen.
     forecast_source: str | None = None
     # Minutes since the forecast was fetched; None while there is none.
@@ -505,6 +508,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             },
         )
         self.plant.monitor.restore(saved.get("monitor", {}))
+        self.plant.calibration.restore(saved.get("calibration", {}))
         self.scorecard = Scorecard(
             [s.id for s in self.plant.surfaces], [f.id for f in self.plant.facades]
         )
@@ -530,12 +534,13 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
 
     async def _async_update_data(self) -> TwinData:
         now = dt_util.utcnow()
-        day = dt_util.as_local(now).date().isoformat()
+        local = dt_util.as_local(now)
+        day = local.date().isoformat()
         config = self.hass.config
         sun = sun_position(now, config.latitude, config.longitude)
         curtailed = self._curtailed()
         readings = self._readings(curtailed)
-        state = self.plant.evaluate(sun, readings, day)
+        state = self.plant.evaluate(sun, readings, day, local.strftime("%Y-%m-%dT%H"))
 
         self._count_sunshine(now, day)
         self._sunshine = bool(state.light and state.light.dni > SUNSHINE_DNI)
@@ -569,6 +574,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             threshold=threshold,
             demand=dict(self._demand),
             panel_problems=self.plant.monitor.problems(),
+            efficiency=self.plant.calibration.suggestions(),
             **self._forecast_status(now),
         )
 
@@ -715,6 +721,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             "sunshine_seconds": round(self._sunshine_today.total_seconds()),
             "shading": {p: m.as_dict() for p, m in self.plant.shading.items()},
             "monitor": self.plant.monitor.as_dict(),
+            "calibration": self.plant.calibration.as_dict(),
             "score": self.scorecard.as_dict(),
         }
 
