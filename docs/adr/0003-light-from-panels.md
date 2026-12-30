@@ -38,3 +38,12 @@ reading are required. Snow on the panels and a throttled inverter make the
 light unusable; both have to be detected, not averaged away. A surface facing
 away from the sun reads too bright in winter, because the real sky is darker
 on that side (`docs/validation.md`).
+
+## Amendment 2026-12-30 (#18)
+
+The efficiency stays an input. A diagnostic sensor per surface *suggests* one,
+and nothing applies it. It does not fit the efficiency together with the light:
+the beam of the reference comes from the clear-sky model, and from the measured
+light only the ratio of sky to beam in clear hours, which is the same for every
+efficiency as long as all are wrong by the same factor. Method and limits:
+`engine/calibration.py`, `docs/validation.md`. Decided by: owner (issue #18).

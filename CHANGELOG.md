@@ -47,6 +47,11 @@ release notes.
   the light the panels measure now, fading back to the weather model within six
   hours. On a recorded winter, the error of the next hour fell from 38 to 28 %.
   A throttled plant or missing data corrects nothing.
+- A suggested efficiency per surface, so it no longer has to be guessed: from
+  hours that are clear and free of shade, Solar Twin works out what the surface
+  really delivers against a cloudless sky. It is unknown until 20 such hours
+  are collected, and it is only a suggestion: copy it into the surface's
+  settings if it convinces you.
 
 ## [v0.0.1] — 2026-12-30
 
