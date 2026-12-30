@@ -102,16 +102,38 @@ def light_from_horizontal(sun: Sun, ghi: float, dhi: float) -> Light:
     return make_light(sun, min(dni, _CEILING * clear_sky_dni(sun)), dhi)
 
 
+def _normal(rows: Sequence[Row]) -> tuple[float, float, float, float, float]:
+    """Sums of the normal equations of the least-squares fit."""
+    return (
+        sum(r.beam * r.beam for r in rows),
+        sum(r.beam * r.diffuse for r in rows),
+        sum(r.diffuse * r.diffuse for r in rows),
+        sum(r.beam * r.poa for r in rows),
+        sum(r.diffuse * r.poa for r in rows),
+    )
+
+
+def fit(rows: Sequence[Row]) -> tuple[float, float] | None:
+    """Beam and diffuse light by least squares, without any physical limit.
+
+    Returns None when the surfaces cannot tell sun and sky apart, or no
+    surface sees the sun.
+    """
+    s11, s12, s22, b1, b2 = _normal(rows)
+    if s22 <= 0 or s11 < _MIN_BEAM_WEIGHT:
+        return None
+    det = s11 * s22 - s12 * s12
+    if det / (s11 * s22) < _MIN_SEPARATION:
+        return None
+    return (b1 * s22 - b2 * s12) / det, (s11 * b2 - s12 * b1) / det
+
+
 def solve_light(sun: Sun, rows: Sequence[Row]) -> Light | None:
     """Fit beam and diffuse light to the surfaces (least squares).
 
     Returns None when the surfaces cannot tell sun and sky apart right now.
     """
-    s11 = sum(r.beam * r.beam for r in rows)
-    s12 = sum(r.beam * r.diffuse for r in rows)
-    s22 = sum(r.diffuse * r.diffuse for r in rows)
-    b1 = sum(r.beam * r.poa for r in rows)
-    b2 = sum(r.diffuse * r.poa for r in rows)
+    s11, s12, s22, _, b2 = _normal(rows)
     if s22 <= 0:
         return None
 
@@ -120,12 +142,9 @@ def solve_light(sun: Sun, rows: Sequence[Row]) -> Light | None:
         # measurable and only the sky is left. Zero is what the surfaces see.
         return make_light(sun, 0.0, max(b2 / s22, 0.0))
 
-    det = s11 * s22 - s12 * s12
-    if det / (s11 * s22) < _MIN_SEPARATION:
+    if (fitted := fit(rows)) is None:
         return None
-
-    dni = (b1 * s22 - b2 * s12) / det
-    dhi = (s11 * b2 - s12 * b1) / det
+    dni, dhi = fitted
     limit = _CEILING * clear_sky_dni(sun)
     clipped = min(max(dni, 0.0), limit)
     if clipped != dni:

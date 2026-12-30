@@ -10,7 +10,8 @@
           "pv_input_entity": "PV-Eingang des Wechselrichters",
           "inverter_output_entity": "Ausgang des Wechselrichters",
           "season_entity": "Jahreszeit",
-          "summer_states": "Zustände, die Sommer bedeuten"
+          "summer_states": "Zustände, die Sommer bedeuten",
+          "station_entity": "Wetterstation"
         },
         "data_description": {
           "temperature_entity": "Warme Panels liefern weniger. Ohne Sensor wird mit 20 °C gerechnet.",
@@ -18,7 +19,8 @@
           "pv_input_entity": "Leistung von den Panels in den Wechselrichter.",
           "inverter_output_entity": "Leistung vom Wechselrichter an Haus und Netz.",
           "season_entity": "Entscheidet zwischen der Sommer- und der Winterschwelle für die Beschattung. Ohne Angabe gilt April bis September als Sommer (Südhalbkugel: Oktober bis März).",
-          "summer_states": "Zum Beispiel: on, oder Summer."
+          "summer_states": "Zum Beispiel: on, oder Summer.",
+          "station_entity": "Optional. Ein Sensor mit der stündlichen Globalstrahlung einer Station in der Nähe. Solar Twin vergleicht sein eigenes Licht damit pro Tag; ein Tag, der deutlich abweicht, deutet auf einen falschen Wirkungsgrad oder Horizont. Nur zum Vergleich, fliesst nie ins Licht ein."
         }
       }
     },
@@ -41,6 +43,7 @@
           "inverter_output_entity": "Ausgang des Wechselrichters",
           "season_entity": "Jahreszeit",
           "summer_states": "Zustände, die Sommer bedeuten",
+          "station_entity": "Wetterstation",
           "update_interval": "Aktualisierung alle",
           "forecast_source": "Wettervorhersage"
         },
@@ -51,8 +54,19 @@
           "inverter_output_entity": "Leistung vom Wechselrichter an Haus und Netz.",
           "season_entity": "Entscheidet zwischen der Sommer- und der Winterschwelle für die Beschattung. Ohne Angabe gilt April bis September als Sommer (Südhalbkugel: Oktober bis März).",
           "summer_states": "Zum Beispiel: on, oder Summer.",
+          "station_entity": "Optional. Ein Sensor mit der stündlichen Globalstrahlung einer Station in der Nähe. Solar Twin vergleicht sein eigenes Licht damit pro Tag; ein Tag, der deutlich abweicht, deutet auf einen falschen Wirkungsgrad oder Horizont. Nur zum Vergleich, fliesst nie ins Licht ein.",
           "update_interval": "Neue Messwerte der Panels werden sofort verwendet; dieser Takt hält dazwischen den Sonnenstand aktuell.",
-          "forecast_source": "Standardmässig aus. Mit Open-Meteo wird der Standort von Home Assistant, auf etwa einen Kilometer gerundet, einmal pro Stunde an open-meteo.com gesendet. Wetterdaten von Open-Meteo.com (CC BY 4.0), nur für nicht-kommerzielle Nutzung kostenlos."
+          "forecast_source": "Standardmässig aus. Mit Open-Meteo wird der Standort von Home Assistant, auf etwa einen Kilometer gerundet, einmal pro Stunde an open-meteo.com gesendet. Wetterdaten von Open-Meteo.com (CC BY 4.0), nur für nicht-kommerzielle Nutzung kostenlos. MeteoSchweiz wird aus seiner Integration in Home Assistant gelesen, es wird nichts gesendet."
+        }
+      },
+      "meteoswiss": {
+        "title": "Vorhersage von MeteoSchweiz",
+        "description": "Solar Twin liest einmal pro Stunde die stündliche Vorhersage dieser Wetter-Entität. Nötig ist eine Version der MeteoSchweiz-Integration mit diffuser Strahlung und eingeschalteter stündlicher Vorhersage.",
+        "data": {
+          "weather_entity": "Wetter-Entität"
+        },
+        "data_description": {
+          "weather_entity": "Eine Wetter-Entität der MeteoSchweiz-Integration. Die Vorhersage gilt für den Ort, der dort gewählt ist."
         }
       }
     },
@@ -273,6 +287,14 @@
       "performance": {
         "name": "Leistung gegenüber Erwartung"
       },
+      "suggested_efficiency": {
+        "name": "Vorgeschlagener Wirkungsgrad",
+        "state_attributes": {
+          "clear_hours": {
+            "name": "Klare Stunden"
+          }
+        }
+      },
       "surface_shading": {
         "name": "Verschattung",
         "state_attributes": {
@@ -361,6 +383,22 @@
             "name": "Keine Sonne, keine angekündigt"
           }
         }
+      },
+      "station_difference_today": {
+        "name": "Abweichung zur Station heute",
+        "state_attributes": {
+          "hours": {
+            "name": "Verglichene Stunden"
+          }
+        }
+      },
+      "station_difference_yesterday": {
+        "name": "Abweichung zur Station gestern",
+        "state_attributes": {
+          "hours": {
+            "name": "Verglichene Stunden"
+          }
+        }
       }
     }
   },
@@ -368,7 +406,8 @@
     "forecast_source": {
       "options": {
         "none": "Keine",
-        "open_meteo": "Open-Meteo"
+        "open_meteo": "Open-Meteo",
+        "meteoswiss": "MeteoSchweiz (Integration)"
       }
     }
   }

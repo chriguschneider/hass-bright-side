@@ -25,6 +25,9 @@ release notes.
   an hour, keeps the last forecast while the service is down, and never holds
   up the measurement. Its age is shown as the attribute `forecast_age` of the
   global horizontal irradiance.
+- MeteoSwiss as a weather source, read from the hourly forecast of a weather
+  entity of the MeteoSwiss integration, without a request of its own. Its
+  hours are split into quarters along the course of a clear sky.
 - With a weather source, every facade shows the direct sun expected in the next
   three hours, when it first reaches the shading threshold, and the peak of
   today and tomorrow, so a morning decision does not have to wait for the sun.
@@ -54,6 +57,17 @@ release notes.
   cautious value (`cautious`, kWh) that the yield reached on nine of ten past
   days, and how often it did (`cautious_reached`); unknown until ten days are
   scored.
+- A suggested efficiency per surface, so it no longer has to be guessed: from
+  hours that are clear and free of shade, Solar Twin works out what the surface
+  really delivers against a cloudless sky. It is unknown until 20 such hours
+  are collected, and it is only a suggestion: copy it into the surface's
+  settings if it convinces you.
+- Optionally compare the light with a weather station: choose a sensor with the
+  hourly global radiation of a station nearby, and Solar Twin shows how far its
+  own light was off today so far and yesterday, in percent, with the number of
+  hours compared. Only full hours that both describe are compared; hours with
+  missing or untrusted light are left out. A day clearly off points at a wrong
+  efficiency or horizon.
 
 ## [v0.0.1] — 2026-12-30
 

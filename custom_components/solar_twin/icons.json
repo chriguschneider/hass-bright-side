@@ -57,6 +57,12 @@
       },
       "panel_performance": {
         "default": "mdi:gauge"
+      },
+      "station_difference_today": {
+        "default": "mdi:weather-sunny-alert"
+      },
+      "station_difference_yesterday": {
+        "default": "mdi:weather-sunny-alert"
       }
     },
     "binary_sensor": {

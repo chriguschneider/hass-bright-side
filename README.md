@@ -92,12 +92,20 @@ point, direction and height in degrees.
 ### Weather forecast
 
 Optional, and off by default. In the options (*Configure*) choose
-**Open-Meteo** as the weather forecast. Solar Twin then fetches a forecast of
-global and diffuse radiation once an hour, at a minute of its own. Everything
-that measures keeps working without it.
+**Open-Meteo** or **MeteoSwiss** as the weather forecast. Solar Twin then reads
+a forecast of global and diffuse radiation once an hour, at a minute of its
+own. Everything that measures keeps working without it.
 
-- **What leaves Home Assistant:** the location, rounded to about one kilometre,
-  goes to `api.open-meteo.com`. The exact location stays local.
+- **What leaves Home Assistant:** with Open-Meteo, the location, rounded to
+  about one kilometre, goes to `api.open-meteo.com`. The exact location stays
+  local. With MeteoSwiss, nothing: Solar Twin reads the hourly forecast of a
+  weather entity of the
+  [MeteoSwiss integration](https://github.com/chriguschneider/hass-meteoswiss-weather),
+  which you choose in a second step.
+- **MeteoSwiss** needs a version of that integration that delivers diffuse
+  radiation, with its hourly forecast turned on. The forecast is for the place
+  chosen there. Its hours are split into quarters along the course of a clear
+  sky. Source: MeteoSwiss.
 - **When it fails,** the last forecast stays until it has run out, and Solar
   Twin tries again after 5, 10, 20 and 40 minutes, then hourly. The attribute
   `forecast_age` of *Global horizontal irradiance* says how many minutes old
@@ -121,6 +129,19 @@ that measures keeps working without it.
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The free service is
   for **non-commercial use only** ([terms](https://open-meteo.com/en/terms)).
 
+### Weather station
+
+Optional. Choose a sensor with the hourly global radiation of a station nearby
+as *Weather station*, in W/m², from any integration. Solar Twin
+compares its own light with it and shows the difference of today so far and of
+yesterday in percent; positive means the panels saw more light. Only full hours
+that both describe count: a station value is the mean of the hour that ended
+before it arrived, and an hour in which the light was missing or could not be
+trusted is left out on both sides. The attribute `hours` says how many were
+compared. The station has its own clouds, so a few percent are normal; a
+difference that stays large day after day points at a wrong efficiency or
+horizon. Nothing is downloaded, and the station never changes the light.
+
 ### Entities
 
 | Where | Entity | Meaning |
@@ -132,6 +153,7 @@ that measures keeps working without it.
 | | Model error | How well the surfaces agree with each other |
 | | Shading threshold summer / winter | From how much sun a facade should be shaded |
 | | Forecast energy today, remaining today, tomorrow | Only with a weather forecast: expected yield in kWh |
+| | Difference to the station today / yesterday | Only with a weather station: the light against the station, in % |
 | Facade | Direct sun | Sunlight on it without the light of the sky, in W/m² |
 | | Shade | On while the sun calls for shading |
 | Surface | Irradiance, Expected power, Performance | Measured, calculated, and one against the other |

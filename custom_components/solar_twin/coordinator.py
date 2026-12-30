@@ -2,8 +2,9 @@
 
 One coordinator per config entry reads the configured sensors, runs the
 calculation core and keeps what must survive a restart: the learned shading,
-today's sunshine, the shading thresholds, the running shading demand and the
-hit rate of the forecast.
+today's sunshine, the shading thresholds, the running shading demand, the
+hit rate of the forecast, the clear hours behind the suggested efficiency and
+the hours compared with a weather station.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from homeassistant.const import (
     ATTR_UNIT_OF_MEASUREMENT,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
+    UnitOfIrradiance,
     UnitOfPower,
     UnitOfTemperature,
 )
@@ -36,6 +38,7 @@ from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.event import (
     async_track_point_in_utc_time,
     async_track_state_change_event,
+    async_track_state_report_event,
 )
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -54,11 +57,13 @@ from .const import (
     CONF_POWER,
     CONF_PV_INPUT,
     CONF_SEASON,
+    CONF_STATION,
     CONF_SUMMER_STATES,
     CONF_TEMPERATURE,
     CONF_TILT,
     CONF_UPDATE_INTERVAL,
     CONF_USED_FOR_LIGHT,
+    CONF_WEATHER_ENTITY,
     CURTAILED_MATCH,
     CURTAILED_MIN_INPUT,
     CURTAILED_SOC,
@@ -66,12 +71,14 @@ from .const import (
     DEFAULT_THRESHOLD_WINTER,
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
+    SOURCE_METEOSWISS,
     SOURCE_NONE,
     SOURCE_OPEN_METEO,
     SUBENTRY_FACADE,
     SUBENTRY_SURFACE,
     SUNSHINE_DNI,
 )
+from .engine.calibration import Suggestion
 from .engine.demand import shading_demand
 from .engine.forecast import (
     Energy,
@@ -81,6 +88,7 @@ from .engine.forecast import (
     hourly,
     outlook,
     power_curve,
+    split,
 )
 from .engine.forecast import forecast as forecast_steps
 from .engine.horizon import parse_horizon
@@ -97,13 +105,20 @@ from .engine.plant import (
 )
 from .engine.score import Score, Scorecard, predict
 from .engine.shading import ShadingMap
+from .engine.station import Difference, StationComparison
 from .engine.sun import sun_position
-from .sources import Interval, SourceError, SourceRateLimited, open_meteo
+from .sources import (
+    Interval,
+    SourceError,
+    SourceRateLimited,
+    meteoswiss,
+    open_meteo,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 # Modules, not functions: looked up at call time, so a test can patch them.
-_SOURCES = {SOURCE_OPEN_METEO: open_meteo}
+_SOURCES = {SOURCE_OPEN_METEO: open_meteo, SOURCE_METEOSWISS: meteoswiss}
 
 # Cadence of ADR-0006: hourly at a minute of its own, after a failure 5, 10,
 # 20 and 40 minutes, then hourly again. A 429 waits an hour.
@@ -140,6 +155,8 @@ class TwinData:
     demand: dict[str, bool] = field(default_factory=dict)
     # Per surface with several panels: weak panel -> share of its output missing.
     panel_problems: dict[str, dict[str, float]] = field(default_factory=dict)
+    # Per surface the efficiency its clear hours suggest; nothing applies it.
+    efficiency: dict[str, Suggestion] = field(default_factory=dict)
     # None when no weather source is chosen.
     forecast_source: str | None = None
     # Minutes since the forecast was fetched; None while there is none.
@@ -150,6 +167,16 @@ class TwinData:
     score: Score | None = None
     # Direct sun expected on every facade; empty while there is no forecast.
     outlook: dict[str, Outlook] = field(default_factory=dict)
+    # The light against a weather station; None without one (ADR-0010).
+    station: StationDays | None = None
+
+
+@dataclass(frozen=True)
+class StationDays:
+    """Difference to the station of the local day so far and of yesterday."""
+
+    today: Difference
+    yesterday: Difference
 
 
 @dataclass(frozen=True)
@@ -182,6 +209,7 @@ class ForecastUpdater:
         self.source = source
         self._module = _SOURCES[source]
         self.attribution: str = self._module.ATTRIBUTION
+        self._entity: str | None = entry.options.get(CONF_WEATHER_ENTITY)
         self._on_update = on_update
         self._offset = _slot_offset(entry.entry_id)
         self._intervals: list[Interval] = []
@@ -213,9 +241,7 @@ class ForecastUpdater:
         self._unsub = None
         config = self.hass.config
         try:
-            intervals = await self._module.async_fetch(
-                async_get_clientsession(self.hass), config.latitude, config.longitude
-            )
+            intervals = await self._fetch()
         except SourceError as err:
             now = dt_util.utcnow()
             self.failures += 1
@@ -231,7 +257,12 @@ class ForecastUpdater:
                 due = self._next_slot(now)
         else:
             now = dt_util.utcnow()
-            self._intervals = _keep_past(self._intervals, intervals)
+            # Hours become quarters, whatever the source (ADR-0007).
+            quarters = [
+                Interval(*i)
+                for i in split(intervals, config.latitude, config.longitude)
+            ]
+            self._intervals = _keep_past(self._intervals, quarters)
             self.updated = now
             self.failures, self.last_error = 0, None
             due = self._next_slot(now)
@@ -242,6 +273,16 @@ class ForecastUpdater:
         self.next_refresh = due
         self._unsub = async_track_point_in_utc_time(self.hass, self.async_refresh, due)
         self._on_update()
+
+    async def _fetch(self) -> list[Interval]:
+        if self._module is meteoswiss:
+            if not self._entity:
+                raise SourceError("No MeteoSwiss weather entity chosen")
+            return await meteoswiss.async_fetch(self.hass, self._entity)
+        config = self.hass.config
+        return await self._module.async_fetch(
+            async_get_clientsession(self.hass), config.latitude, config.longitude
+        )
 
     def _next_slot(self, now: datetime) -> datetime:
         slot = now.replace(minute=0, second=0, microsecond=0) + self._offset
@@ -371,6 +412,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             if source == SOURCE_NONE
             else ForecastUpdater(hass, entry, source, self._forecast_updated)
         )
+        self.station = StationComparison() if entry.options.get(CONF_STATION) else None
 
     @callback
     def _forecast_updated(self) -> None:
@@ -523,6 +565,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             },
         )
         self.plant.monitor.restore(saved.get("monitor", {}))
+        self.plant.calibration.restore(saved.get("calibration", {}))
         self.scorecard = Scorecard(
             [s.id for s in self.plant.surfaces], [f.id for f in self.plant.facades]
         )
@@ -534,6 +577,50 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         )
         if self.forecast is not None:
             self.forecast.async_start(self.config_entry)
+        if self.station is not None:
+            self.station.restore(saved.get("station", {}))
+            # A value already there has no known hour; only what arrives
+            # from now on is compared. "Reported" catches an hour with the
+            # same value as the one before.
+            station = self.config_entry.options[CONF_STATION]
+            for track in (
+                async_track_state_change_event,
+                async_track_state_report_event,
+            ):
+                self.config_entry.async_on_unload(
+                    track(self.hass, station, self._async_station_reported)
+                )
+
+    @callback
+    def _async_station_reported(self, event: Event[Any]) -> None:
+        """File the station's value under its hour and show the difference."""
+        if self.station is None:
+            return
+        number = self._number(self.config_entry.options[CONF_STATION])
+        if number is None or number[1] not in (
+            None,
+            UnitOfIrradiance.WATTS_PER_SQUARE_METER,
+        ):
+            return
+        now = dt_util.utcnow()
+        self.station.report(now, number[0])
+        self._schedule_save(now)
+        if self.data is not None:
+            self.async_set_updated_data(
+                replace(self.data, station=self._station_days(now))
+            )
+
+    def _station_days(self, now: datetime) -> StationDays | None:
+        if self.station is None:
+            return None
+        today = dt_util.as_local(now).date()
+        yesterday, midnight, tomorrow = (
+            dt_util.start_of_local_day(today + timedelta(days=n)) for n in (-1, 0, 1)
+        )
+        return StationDays(
+            today=self.station.difference(midnight, tomorrow),
+            yesterday=self.station.difference(yesterday, midnight),
+        )
 
     def _power_entities(self) -> list[str]:
         entities: set[str] = set()
@@ -548,16 +635,21 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
 
     async def _async_update_data(self) -> TwinData:
         now = dt_util.utcnow()
-        day = dt_util.as_local(now).date().isoformat()
+        local = dt_util.as_local(now)
+        day = local.date().isoformat()
         config = self.hass.config
         sun = sun_position(now, config.latitude, config.longitude)
         curtailed = self._curtailed()
         readings = self._readings(curtailed)
-        state = self.plant.evaluate(sun, readings, day)
+        state = self.plant.evaluate(sun, readings, day, local.strftime("%Y-%m-%dT%H"))
 
         self._count_sunshine(now, day)
         self._sunshine = bool(state.light and state.light.dni > SUNSHINE_DNI)
         threshold = self._threshold(dt_util.as_local(now))
+        if self.station is not None:
+            self.station.observe(
+                now, state.light.ghi if state.valid and state.light else None
+            )
         if self.forecast is not None:
             self.nowcast.observe(now, sun, state.light if state.valid else None)
             self._steps = self._corrected(now)
@@ -587,6 +679,8 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             threshold=threshold,
             demand=dict(self._demand),
             panel_problems=self.plant.monitor.problems(),
+            efficiency=self.plant.calibration.suggestions(),
+            station=self._station_days(now),
             **self._forecast_status(now),
         )
 
@@ -733,7 +827,9 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             "sunshine_seconds": round(self._sunshine_today.total_seconds()),
             "shading": {p: m.as_dict() for p, m in self.plant.shading.items()},
             "monitor": self.plant.monitor.as_dict(),
+            "calibration": self.plant.calibration.as_dict(),
             "score": self.scorecard.as_dict(),
+            "station": self.station.as_dict() if self.station else {},
         }
 
     async def async_save(self) -> None:

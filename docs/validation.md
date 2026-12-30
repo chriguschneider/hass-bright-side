@@ -150,7 +150,37 @@ the only constants; the six sun positions that make a day sunny are a design
 choice. A run over a real plant with a known fault should confirm them before
 the numbers are tightened.
 
+## The suggested efficiency
+
+Not measured on recordings yet; on the invented plant of the tests an
+efficiency of 87 % is found within 0.1 percentage points, also when 75 % is
+set. The method (`engine/calibration.py`):
+
+- A moment is clear when the light fitted over the surfaces, without the
+  ceiling on the beam, has at least the beam share of the clear-sky model
+  (87 %, `engine/clearsky.py`), and the model promises at least 300 W/m² of
+  beam, the light the shading map learns from (ADR-0004). The share does not
+  change when every efficiency is wrong by the same factor.
+- A surface qualifies while the sun stands well in front of it (the same
+  limit as for learning shade) and above its horizon. Panels are combined by
+  their upper quartile, as for the light, so shade on a few of them does not
+  count. Learned shading is not used (ADR-0004).
+- Its reference is the clear-sky beam plus the sky in the measured ratio to
+  the beam, at an efficiency of 100 % and the panel temperature of that light.
+- An hour counts when every moment in it qualifies, with at least three. The
+  suggestion is the median of the newest 60 such hours, shown from 20 on.
+
+20 and 60 hours and the three moments are design choices. A run over a real
+plant should check how far the suggestion lands from an efficiency that is
+known, and how many clear hours a year delivers, before they are tightened.
+
 ## Known limits
+
+- **The suggested efficiency is relative to the clear-sky model.** A haze that
+  dims the beam and the sky alike looks clear and lowers it; a sky clearer than
+  the model raises it. The median over many hours softens both, not more.
+  Shade that is not in the horizon of a surface without panel readings lowers
+  it as well.
 
 - **A weak panel is only reported on a surface with at least two panels** and
   only while it still reports a value: a panel that goes silent is not counted.

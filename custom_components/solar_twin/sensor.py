@@ -1,6 +1,7 @@
 """Sensors: the light, the facades, the surfaces, every panel and the forecast.
 
-With a weather source, also how well the forecast fared (ADR-0009).
+With a weather source, also how well the forecast fared (ADR-0009); with a
+weather station, how far the light is off its readings (ADR-0010).
 """
 
 from __future__ import annotations
@@ -36,10 +37,12 @@ from .coordinator import (
     IntegrationCoordinator,
     TwinData,
 )
+from .engine.calibration import Suggestion
 from .engine.forecast import Energy, Outlook, Peak
 from .engine.light import Light
 from .engine.plant import PanelState, SurfaceState
 from .engine.score import Error, HitRate
+from .engine.station import Difference
 from .entity import TwinEntity
 
 PARALLEL_UPDATES = 0
@@ -75,8 +78,7 @@ def _percent(key: str, **kwargs: Any) -> TwinSensorDescription:
         key=key,
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=0,
-        **{"translation_key": key, **kwargs},
+        **{"translation_key": key, "suggested_display_precision": 0, **kwargs},
     )
 
 
@@ -133,6 +135,23 @@ PLANT_SENSORS = (
         value=lambda d: round(d.sunshine_today.total_seconds() / 3600, 3),
     ),
 )
+
+
+def _station_difference(day: str) -> TwinSensorDescription:
+    """The light against the station over one local day (ADR-0010)."""
+
+    def read(d: TwinData) -> Difference:
+        return getattr(d.station, day) if d.station else Difference()
+
+    return _percent(
+        f"station_difference_{day}",
+        value=lambda d: _share(read(d).share),
+        attributes=lambda d: {"hours": read(d).hours},
+        suggested_display_precision=1,
+    )
+
+
+STATION_SENSORS = tuple(_station_difference(day) for day in ("today", "yesterday"))
 
 
 # Which day of the forecast, by the field of ForecastEnergy.
@@ -343,6 +362,10 @@ def _surface_sensors(surface: str) -> tuple[TwinSensorDescription, ...]:
         )
 
     performance = read("performance")
+
+    def suggestion(d: TwinData) -> Suggestion:
+        return d.efficiency.get(surface) or Suggestion(None, 0)
+
     return (
         _irradiance("surface_irradiance", value=read("irradiance")),
         TwinSensorDescription(
@@ -355,6 +378,15 @@ def _surface_sensors(surface: str) -> tuple[TwinSensorDescription, ...]:
             value=read("expected_power"),
         ),
         _percent("performance", value=lambda d: _share(performance(d)), hold=True),
+        # Compared by the user with the efficiency set in the surface; a
+        # suggestion only, nothing applies it (#18).
+        _percent(
+            "suggested_efficiency",
+            value=lambda d: _share(suggestion(d).efficiency),
+            attributes=lambda d: {"clear_hours": suggestion(d).hours},
+            suggested_display_precision=1,
+            entity_category=EntityCategory.DIAGNOSTIC,
+        ),
     )
 
 
@@ -435,6 +467,8 @@ async def async_setup_entry(
     plant = PLANT_SENSORS + (
         PLANT_FORECAST_SENSORS + PLANT_SCORE_SENSORS if with_forecast else ()
     )
+    if coordinator.station is not None:
+        plant += STATION_SENSORS
     async_add_entities(TwinSensor(coordinator, d) for d in plant)
     for subentry in entry.subentries.values():
         descriptions = _descriptions(subentry, with_forecast)

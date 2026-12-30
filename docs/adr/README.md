@@ -50,3 +50,4 @@ becomes `Superseded by ADR-NNNN`.
 - [0007 — MeteoSwiss is read through its integration](0007-meteoswiss-through-its-integration.md)
 - [0008 — Forecast energy as sensors and for the Energy dashboard](0008-forecast-energy-and-the-energy-dashboard.md)
 - [0009 — Hit rate of the forecast](0009-hit-rate-of-the-forecast.md)
+- [0010 — Compare the light with a weather station](0010-compare-with-a-weather-station.md)

@@ -41,21 +41,25 @@ from .const import (
     CONF_POWER,
     CONF_PV_INPUT,
     CONF_SEASON,
+    CONF_STATION,
     CONF_SUMMER_STATES,
     CONF_TEMPERATURE,
     CONF_TILT,
     CONF_UPDATE_INTERVAL,
     CONF_USED_FOR_LIGHT,
+    CONF_WEATHER_ENTITY,
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
     FORECAST_SOURCES,
     MAX_UPDATE_INTERVAL,
     MIN_UPDATE_INTERVAL,
+    SOURCE_METEOSWISS,
     SOURCE_NONE,
     SUBENTRY_FACADE,
     SUBENTRY_SURFACE,
 )
 from .engine.horizon import HorizonError, parse_horizon
+from .sources.meteoswiss import INTEGRATION as METEOSWISS_INTEGRATION
 
 _CURTAILMENT = (CONF_BATTERY_SOC, CONF_PV_INPUT, CONF_INVERTER_OUTPUT)
 
@@ -92,6 +96,8 @@ PLANT_FIELDS: dict[vol.Marker, Any] = {
     vol.Optional(CONF_INVERTER_OUTPUT): _sensor(SensorDeviceClass.POWER),
     vol.Optional(CONF_SEASON): EntitySelector(),
     vol.Optional(CONF_SUMMER_STATES): TextSelector(TextSelectorConfig(multiple=True)),
+    # Compared, never used for the light (ADR-0010).
+    vol.Optional(CONF_STATION): _sensor(SensorDeviceClass.IRRADIANCE),
 }
 PLANT_SCHEMA = vol.Schema(PLANT_FIELDS)
 OPTIONS_SCHEMA = vol.Schema(
@@ -105,6 +111,16 @@ OPTIONS_SCHEMA = vol.Schema(
             SelectSelectorConfig(
                 options=list(FORECAST_SOURCES),
                 translation_key=CONF_FORECAST_SOURCE,
+            )
+        ),
+    }
+)
+# Only weather entities of the MeteoSwiss integration (ADR-0007).
+METEOSWISS_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_WEATHER_ENTITY): EntitySelector(
+            EntitySelectorConfig(
+                domain=Platform.WEATHER, integration=METEOSWISS_INTEGRATION
             )
         ),
     }
@@ -190,12 +206,20 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
 class IntegrationOptionsFlow(OptionsFlow):
     """Change options after setup; the update listener reloads the entry."""
 
+    def __init__(self) -> None:
+        """Hold the first step while the weather entity is asked for."""
+        self._options: dict[str, Any] = {}
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Show and store the options."""
         errors: dict[str, str] = {}
         if user_input is not None and not (errors := _plant_errors(user_input)):
+            # Another source drops the weather entity: it is not in this form.
+            if user_input.get(CONF_FORECAST_SOURCE) == SOURCE_METEOSWISS:
+                self._options = user_input
+                return await self.async_step_meteoswiss()
             return self.async_create_entry(data=user_input)
         return self.async_show_form(
             step_id="init",
@@ -203,6 +227,19 @@ class IntegrationOptionsFlow(OptionsFlow):
                 OPTIONS_SCHEMA, user_input or self.config_entry.options
             ),
             errors=errors,
+        )
+
+    async def async_step_meteoswiss(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask which weather entity of the MeteoSwiss integration to read."""
+        if user_input is not None:
+            return self.async_create_entry(data={**self._options, **user_input})
+        return self.async_show_form(
+            step_id="meteoswiss",
+            data_schema=self.add_suggested_values_to_schema(
+                METEOSWISS_SCHEMA, self.config_entry.options
+            ),
         )
 
 
