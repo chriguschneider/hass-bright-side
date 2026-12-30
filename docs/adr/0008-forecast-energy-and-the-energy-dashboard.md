@@ -60,3 +60,25 @@ every refresh; at every update of the measurement, the intervals of the next
 six hours are calculated again from the corrected radiation and replace those
 steps. That is a few dozen steps, on the loop like before. The sensors and the
 Energy dashboard show the corrected forecast. Decided by: owner (#13).
+
+## Amendment 2026-12-30 (#12)
+
+**Power curve.** *Forecast energy today* and *tomorrow* of the plant and of
+every surface carry the attribute `watts`: mean power in W per quarter hour of
+the local day, keyed by the start of the quarter in ISO 8601 with its UTC
+offset. On the day the clock changes the day has 92 or 100 quarters and every
+key stays distinct. A coarser source is spread over its quarters; a quarter not
+fully covered in daylight is left out, never 0 (ADR-0006). The curve is
+calculated once per update in the coordinator, from the corrected steps, and is
+excluded from the recorder: about a hundred values rewritten at every update
+would only fill the database.
+
+**Cautious value.** The same two sensors carry `cautious` in kWh: the forecast
+of the day times the ratio of measured to forecast yield that all but one in
+ten of the scored days of the ADR-0009 window reached (`SHORT_ONE_IN = 10` in
+`engine/score.py`), and `cautious_reached`, the share of those days that
+reached it. With fewer than ten scored days it is unknown, because the cut
+would be the worst day. The ratio is not capped at 1: a forecast that
+promises too little gets a cautious value above it. The "one in ten" is a
+choice of how much hope is too much, not a measured constant. Decided by:
+pending owner confirmation (#12).

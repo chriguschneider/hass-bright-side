@@ -12,6 +12,7 @@ from custom_components.solar_twin.engine.score import (
     CURTAILED,
     KEEP,
     MISSING,
+    SHORT_ONE_IN,
     WINDOW,
     Prediction,
     Scorecard,
@@ -138,6 +139,34 @@ def test_error_over_the_window() -> None:
     assert score.surfaces["wall"].window == pytest.approx(0)
     # Older days are kept but no longer count.
     assert len(card.days) == WINDOW + 5
+
+
+def test_cautious_share_from_the_spread_of_the_days() -> None:
+    # The yield of the roof as a share of what was promised, day by day.
+    ratios = [1.1, 0.5, 0.9, 1.0, 0.7, 0.95, 0.8, 1.05, 0.6, 0.85, 0.75, 0.98]
+
+    def card_of(days: int) -> Scorecard:
+        card = new_card()
+        for n, ratio in enumerate(ratios[:days], start=1):
+            promise(card, n, roof=12000 / ratio)
+            live(card, n)
+        live(card, days + 1)
+        return card
+
+    # Too few days: the cut would only be the worst of them.
+    short = card_of(SHORT_ONE_IN - 1).score(day_of(SHORT_ONE_IN))
+    assert short.surfaces["roof"].cautious is None
+    assert short.surfaces["roof"].reached is None
+
+    card = card_of(len(ratios))
+    roof = card.score(day_of(len(ratios) + 1)).surfaces["roof"]
+    # Of 12 days, one fell short of 0.6: the 0.5.
+    assert roof.cautious == pytest.approx(0.6)
+    assert roof.reached == pytest.approx(11 / 12)
+    # Always on the dot: the whole forecast is safe.
+    wall = card.score(day_of(len(ratios) + 1)).surfaces["wall"]
+    assert wall.cautious == pytest.approx(1.0)
+    assert wall.reached == 1.0
 
 
 def test_curtailed_and_missing_days_are_left_out_and_counted() -> None:

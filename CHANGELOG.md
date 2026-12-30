@@ -47,6 +47,13 @@ release notes.
   the light the panels measure now, fading back to the weather model within six
   hours. On a recorded winter, the error of the next hour fell from 38 to 28 %.
   A throttled plant or missing data corrects nothing.
+- With a weather forecast chosen: the energy of today and tomorrow carries the
+  power curve as the attribute `watts`, in 15-minute steps keyed by local time
+  with offset, the way other solar forecasts offer it, so a battery automation
+  only needs a new entity. The curve stays out of the recorder. Next to it, a
+  cautious value (`cautious`, kWh) that the yield reached on nine of ten past
+  days, and how often it did (`cautious_reached`); unknown until ten days are
+  scored.
 
 ## [v0.0.1] — 2026-12-30
 

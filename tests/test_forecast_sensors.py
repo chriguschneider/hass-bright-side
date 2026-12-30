@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 from math import radians, sin
 from unittest.mock import AsyncMock, patch
 
@@ -22,10 +23,11 @@ from custom_components.solar_twin.const import (
     SOURCE_OPEN_METEO,
 )
 from custom_components.solar_twin.energy import async_get_solar_forecast
+from custom_components.solar_twin.engine.forecast import Step, power_curve
 from custom_components.solar_twin.sources import Interval
 
 from .conftest import shine
-from .synthetic import NIGHT, NOON, sun
+from .synthetic import LATITUDE, LONGITUDE, NIGHT, NOON, sun
 
 FETCH = "custom_components.solar_twin.sources.open_meteo.async_fetch"
 QUARTER = timedelta(minutes=15)
@@ -33,6 +35,7 @@ QUARTER = timedelta(minutes=15)
 TIME_ZONE = "Europe/London"
 PLANT = "sensor.solar_twin_forecast_energy_{}"
 SURFACES = ("roof", "back_roof", "wall")
+SURFACE_IDS = ("roof", "back", "wall")
 DAYS = ("today", "remaining_today", "tomorrow")
 
 
@@ -226,6 +229,143 @@ async def test_the_next_hours_follow_the_measurement(
     assert after["wh_hours"][later] == pytest.approx(before["wh_hours"][later])
     # Tomorrow is the weather source's alone.
     assert value(hass, PLANT.format("tomorrow")) == pytest.approx(tomorrow)
+
+
+def flat(start: datetime, end: datetime, step: timedelta, watts: float) -> list[Step]:
+    out = []
+    while start < end:
+        out.append(Step(start, start + step, {}, {"roof": watts, "wall": watts / 2}))
+        start += step
+    return out
+
+
+def test_power_curve_spreads_coarse_steps_over_quarters() -> None:
+    hour = timedelta(hours=1)
+    steps = flat(NOON, NOON + 2 * hour, hour, 800)
+    curve = power_curve(steps, NOON, NOON + 2 * hour, LATITUDE, LONGITUDE)
+    assert list(curve) == [NOON + QUARTER * n for n in range(8)]
+    assert all(p == {"roof": 800, "wall": 400} for p in curve.values())
+
+
+def test_power_curve_leaves_a_daylight_gap_out_and_the_night_at_zero() -> None:
+    hour = timedelta(hours=1)
+    # Steps around noon, with an hour missing; nothing at all in the night.
+    steps = flat(NOON - 2 * hour, NOON, QUARTER, 800)
+    steps += flat(NOON + hour, NOON + 2 * hour, QUARTER, 800)
+    night = power_curve(steps, NIGHT, NIGHT + hour, LATITUDE, LONGITUDE)
+    assert night == {NIGHT + QUARTER * n: {} for n in range(4)}
+
+    curve = power_curve(steps, NOON - 2 * hour, NOON + 2 * hour, LATITUDE, LONGITUDE)
+    assert len(curve) == 12
+    assert NOON not in curve
+    assert NOON - QUARTER in curve
+    assert NOON + hour in curve
+    # A half-covered quarter in daylight is a gap too.
+    half = [Step(NOON, NOON + QUARTER / 2, {}, {"roof": 800})]
+    assert power_curve(half, NOON, NOON + QUARTER, LATITUDE, LONGITUDE) == {}
+
+
+@pytest.mark.usefixtures("forecast_plant")
+async def test_today_and_tomorrow_carry_the_power_curve(hass: HomeAssistant) -> None:
+    for day in ("today", "tomorrow"):
+        watts = hass.states.get(PLANT.format(day)).attributes["watts"]
+        keys = [datetime.fromisoformat(k) for k in watts]
+        # A whole local day of quarter hours, with the local offset.
+        assert len(keys) == 96
+        assert all(k.utcoffset() == timedelta(hours=1) for k in keys)
+        assert all(b - a == QUARTER for a, b in pairwise(keys))
+        assert all(isinstance(v, int) for v in watts.values())
+        # The mean power of the quarters adds up to the energy of the day.
+        energy = sum(watts.values()) / 4 / 1000
+        assert energy == pytest.approx(value(hass, PLANT.format(day)), abs=0.05)
+        parts = [
+            hass.states.get(surface(name, day)).attributes["watts"]
+            for name in SURFACES
+        ]
+        noon = dt_util.as_local(NOON + timedelta(days=day == "tomorrow"))
+        assert sum(p[noon.isoformat()] for p in parts) == pytest.approx(
+            watts[noon.isoformat()], abs=2
+        )
+    remaining = hass.states.get(PLANT.format("remaining_today")).attributes
+    assert "watts" not in remaining
+
+
+@pytest.mark.parametrize(
+    ("when", "quarters", "offsets"),
+    [
+        # The clocks go forward on 29 March 2026 and back on 25 October.
+        (datetime(2026, 3, 29, 12, tzinfo=UTC), 92, {"+00:00", "+01:00"}),
+        (datetime(2026, 10, 25, 12, tzinfo=UTC), 100, {"+01:00", "+00:00"}),
+    ],
+)
+async def test_the_curve_keeps_its_offsets_when_the_clock_changes(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    fetch: AsyncMock,
+    when: datetime,
+    quarters: int,
+    offsets: set[str],
+) -> None:
+    fetch.return_value = sky(when.replace(hour=0) - timedelta(days=1), 4)
+    await set_up(hass, config_entry, freezer, when)
+    watts = hass.states.get(PLANT.format("today")).attributes["watts"]
+    assert len(watts) == quarters
+    assert {k[-6:] for k in watts} == offsets
+    keys = [datetime.fromisoformat(k) for k in watts]
+    # Distinct moments, a quarter apart, also through the repeated hour.
+    assert all(b - a == QUARTER for a, b in pairwise(keys))
+    assert keys[0] == dt_util.start_of_local_day(dt_util.as_local(when).date())
+    tomorrow = hass.states.get(PLANT.format("tomorrow")).attributes["watts"]
+    assert len(tomorrow) == 96
+
+
+def history(days: int, ratios: list[float]) -> dict:
+    """Stored days of the scorecard: 10 kWh promised per surface, ``ratio`` got."""
+    today = dt_util.as_local(NOON).date()
+    rows = {}
+    for n, ratio in zip(range(days, 0, -1), ratios, strict=False):
+        measured = round(10000 * ratio)
+        pairs = ",".join(f"10000/{measured}" for _ in SURFACE_IDS)
+        rows[(today - timedelta(days=n)).isoformat()] = f"200;{pairs};0/0,0/0"
+    return {
+        "surfaces": list(SURFACE_IDS),
+        "facades": ["south", "north"],
+        "days": rows,
+        "day": today.isoformat(),
+    }
+
+
+async def test_the_cautious_value_follows_the_spread_of_past_days(
+    hass: HomeAssistant, forecast_plant: MockConfigEntry
+) -> None:
+    coordinator = forecast_plant.runtime_data.coordinator
+    state = hass.states.get(PLANT.format("tomorrow"))
+    # A fresh plant has no past days to judge by.
+    assert state.attributes["cautious"] is None
+    assert state.attributes["cautious_reached"] is None
+
+    # Nine days are too few: the cut would be the worst of them.
+    ratios = [1.1, 0.95, 0.6, 1.0, 0.9, 0.8, 1.05, 0.85, 0.7]
+    coordinator.scorecard.restore(history(9, ratios))
+    await coordinator.async_refresh()
+    assert hass.states.get(PLANT.format("tomorrow")).attributes["cautious"] is None
+
+    ratios += [0.75, 1.2, 0.98, 0.92, 0.5, 0.88, 0.97, 1.02, 0.93, 0.83, 0.65]
+    coordinator.scorecard.restore(history(20, ratios))
+    await coordinator.async_refresh()
+    # Of 20 days, all but two (0.5 and 0.6) reached 0.65 of the forecast.
+    for day in ("today", "tomorrow"):
+        state = hass.states.get(PLANT.format(day))
+        assert state.attributes["cautious"] == pytest.approx(
+            0.65 * float(state.state), abs=0.002
+        )
+        assert state.attributes["cautious_reached"] == 90.0
+        roof = hass.states.get(surface("roof", day))
+        assert roof.attributes["cautious"] == pytest.approx(
+            0.65 * float(roof.state), abs=0.002
+        )
+        assert roof.attributes["cautious_reached"] == 90.0
 
 
 async def test_no_source_no_forecast_entities(

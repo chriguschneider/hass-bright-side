@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from .demand import RELEASE_SHARE
 from .geometry import beam_on_plane
@@ -150,6 +150,9 @@ def power_curve(
     quarters. A quarter the forecast does not cover in daylight is left out: a
     gap is never 0 (ADR-0006), unless the sun is below the horizon.
     """
+    # Two local times of one zone add and subtract on the wall clock, which
+    # would make the day of a clock change 24 hours long.
+    start, end = start.astimezone(UTC), end.astimezone(UTC)
     inside = sorted(
         (s for s in steps if s.end > start and s.start < end), key=lambda s: s.start
     )
