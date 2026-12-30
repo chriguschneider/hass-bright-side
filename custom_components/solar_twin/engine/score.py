@@ -217,7 +217,7 @@ class Scorecard:
                     added = (max(before, 0.0) + max(value, 0.0)) / 2 * hours
                     self._energy[surface] = self._energy.get(surface, 0.0) + added
         hour = now.strftime("%H")
-        for facade, value in facades.items():
+        for facade, value in facades.items() if daylight else ():
             total = self._hours.setdefault(facade, {}).setdefault(hour, [0.0, 0])
             total[0] += value
             total[1] += 1

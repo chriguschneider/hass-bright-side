@@ -2,7 +2,8 @@
 
 One coordinator per config entry reads the configured sensors, runs the
 calculation core and keeps what must survive a restart: the learned shading,
-today's sunshine, the shading thresholds and the running shading demand.
+today's sunshine, the shading thresholds, the running shading demand and the
+hit rate of the forecast.
 """
 
 from __future__ import annotations

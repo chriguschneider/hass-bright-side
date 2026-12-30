@@ -33,6 +33,11 @@ release notes.
   tomorrow, for the plant and every surface, with the value of every panel as
   an attribute of its surface. Solar Twin can be chosen as the production
   forecast in the Energy dashboard.
+- With a weather forecast chosen: how well it hits. Every day is compared with
+  what the forecast said the evening before, as the error of yesterday's yield
+  and of the last 30 days for the plant and every surface, and per facade how
+  often sun was announced correctly, missed, or announced in vain. Days on
+  which the plant was throttled or data is missing are left out and counted.
 
 ## [v0.0.1] — 2026-12-30
 
