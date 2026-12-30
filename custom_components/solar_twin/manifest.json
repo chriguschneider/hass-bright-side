@@ -1,0 +1,14 @@
+{
+  "domain": "solar_twin",
+  "name": "Solar Twin",
+  "codeowners": ["@chriguschneider"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/chriguschneider/hass-solar-twin",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/chriguschneider/hass-solar-twin/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.0.1"
+}
