@@ -18,5 +18,16 @@ There are **no recorded readings** in this repo and none may be added
 (ADR-0002): a power curve plus a horizon gives away where a house stands. The
 suite never touches the network.
 
+## Fixtures
+
+- `fixtures/open_meteo_forecast.json`: **not** cut from a real answer. The
+  agent that wrote it had no network access, so it was built from the shape
+  measured in `docs/upstream.md` (section Open-Meteo): the header keys of a
+  real answer, `minutely_15_units`, and twelve rows of `minutely_15` with
+  unix-second timestamps 15 minutes apart. `latitude`, `longitude` and
+  `elevation` are those of the invented plant in `synthetic.py`; the radiation
+  values are an invented morning ramp. Replace it with a trimmed real answer
+  (same place values) when someone has run the request of ADR-0006.
+
 `test_engine_*` run without Home Assistant in milliseconds; start there when
 you change the calculation.

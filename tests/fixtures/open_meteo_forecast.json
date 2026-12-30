@@ -1,0 +1,26 @@
+{
+  "latitude": 51.48,
+  "longitude": 0.0,
+  "generationtime_ms": 0.1,
+  "utc_offset_seconds": 0,
+  "timezone": "GMT",
+  "timezone_abbreviation": "GMT",
+  "elevation": 10.0,
+  "minutely_15_units": {
+    "time": "unixtime",
+    "shortwave_radiation": "W/m²",
+    "diffuse_radiation": "W/m²"
+  },
+  "minutely_15": {
+    "time": [
+      1782015300, 1782016200, 1782017100, 1782018000, 1782018900, 1782019800,
+      1782020700, 1782021600, 1782022500, 1782023400, 1782024300, 1782025200
+    ],
+    "shortwave_radiation": [
+      0.0, 0.0, 3.0, 12.0, 28.0, 49.0, 74.0, 102.0, 131.0, 160.0, 188.0, 215.0
+    ],
+    "diffuse_radiation": [
+      0.0, 0.0, 3.0, 11.0, 24.0, 38.0, 50.0, 58.0, 64.0, 68.0, 71.0, 73.0
+    ]
+  }
+}
