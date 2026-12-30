@@ -88,10 +88,13 @@ def test_the_first_sun_is_the_first_step_at_the_threshold() -> None:
     assert next(s for s in steps if s.start == first).facades["south"] >= THRESHOLD
 
 
-def test_sun_already_there_starts_now() -> None:
+def test_sun_already_there_starts_with_the_current_interval() -> None:
     steps = days(SUMMER, 1, 700)
-    now = SUMMER + timedelta(hours=12, minutes=7)
-    assert look(steps, "south", now, SUMMER).first_sun == now
+    noon = SUMMER + timedelta(hours=12)
+    # The same for a quarter of an hour, not a new timestamp every minute.
+    for minute in (0, 7, 14):
+        now = noon + timedelta(minutes=minute)
+        assert look(steps, "south", now, SUMMER).first_sun == noon
 
 
 def test_only_the_beam_counts() -> None:

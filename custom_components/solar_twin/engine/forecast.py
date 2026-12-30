@@ -149,7 +149,8 @@ class Outlook:
 
     # Mean over the window that starts now, in W/m².
     next_hours: float | None
-    # When the sun first reaches the threshold; now if it already does.
+    # Start of the first interval at the threshold. While the sun is there, the
+    # start of the current interval: "now" would change at every update.
     first_sun: datetime | None
     peak_today: Peak | None
     peak_tomorrow: Peak | None
@@ -201,7 +202,7 @@ def outlook(
     today, tomorrow = days
     return Outlook(
         next_hours=mean(now, now + window),
-        first_sun=None if first is None else max(first.start, now),
+        first_sun=None if first is None else first.start,
         peak_today=peak(*today),
         peak_tomorrow=peak(*tomorrow),
     )
