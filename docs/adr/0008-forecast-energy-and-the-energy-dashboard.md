@@ -80,6 +80,5 @@ ten of the scored days of the ADR-0009 window reached (`SHORT_ONE_IN = 10` in
 reached it. With fewer than ten scored days it is unknown, because the cut
 would be the worst day. The ratio is not capped at 1: a forecast that
 promises too little gets a cautious value above it. The "one in ten" is a
-choice of how much hope is too much, not a measured constant: it is the usual
-P10 of solar forecasts, the case Solcast publishes as `pv_estimate10`. Decided
-by: maintainer session (#12); the owner can change it in one line.
+choice of how much hope is too much, not a measured constant. Decided by:
+pending owner confirmation (#12).
