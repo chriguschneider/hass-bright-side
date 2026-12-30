@@ -9,6 +9,18 @@ release notes.
 
 ## [Unreleased]
 
+### Added
+
+- Direct and diffuse sunlight, measured by the solar panels themselves, plus
+  sunshine now and hours of sunshine today.
+- Direct sun on any facade or roof window, and whether it calls for shading,
+  with separate thresholds for summer and winter.
+- Surfaces with one power sensor or one per panel. With single panels, Solar
+  Twin learns which panel is shaded at which position of the sun and shows how
+  each one performs against what it should deliver.
+- A check that says when the light cannot be trusted, and why: missing data, a
+  throttled plant, or a sun position that does not allow it.
+
 ## [v0.0.1] — 2026-12-30
 
 ### Added

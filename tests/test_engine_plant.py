@@ -1,0 +1,267 @@
+"""The twin finds an invented light again, and knows when it cannot."""
+
+from __future__ import annotations
+
+import json
+from datetime import timedelta
+
+import pytest
+
+from custom_components.solar_twin.engine.horizon import parse_horizon
+from custom_components.solar_twin.engine.plant import (
+    Facade,
+    Plant,
+    Readings,
+    Reason,
+    Surface,
+)
+from custom_components.solar_twin.engine.shading import KEEP_DAYS, ShadingMap
+from custom_components.solar_twin.engine.sun import Sun
+
+from .synthetic import AMBIENT, MORNING, NIGHT, NOON, power, powers, sun
+
+SOUTH = Surface(id="south", azimuth=180, tilt=35, peak_power=4000)
+NORTH = Surface(id="north", azimuth=0, tilt=35, peak_power=2000)
+WALL = Surface(id="wall", azimuth=180, tilt=90, peak_power=1000)
+EAST = Surface(id="east", azimuth=90, tilt=30, peak_power=3000)
+WEST = Surface(id="west", azimuth=270, tilt=30, peak_power=3000)
+THREE = (SOUTH, NORTH, WALL)
+DAY = "2026-06-21"
+
+
+def readings(surfaces, where, dni, dhi, **kwargs) -> Readings:
+    return Readings(
+        surfaces=powers(surfaces, where, dni, dhi), ambient=AMBIENT, **kwargs
+    )
+
+
+@pytest.mark.parametrize("surfaces", [THREE, (SOUTH, NORTH), (EAST, WEST)])
+@pytest.mark.parametrize(("dni", "dhi"), [(700, 90), (150, 250), (0, 180)])
+def test_light_is_found_again(surfaces, dni: float, dhi: float) -> None:
+    where = sun(MORNING)
+    state = Plant(surfaces).evaluate(where, readings(surfaces, where, dni, dhi), DAY)
+    assert state.reason is Reason.OK
+    assert state.light.dni == pytest.approx(dni, abs=0.5)
+    assert state.light.dhi == pytest.approx(dhi, abs=0.5)
+    assert state.light.ghi == pytest.approx(
+        state.light.direct_horizontal + state.light.dhi
+    )
+
+
+def test_model_error_needs_a_third_surface() -> None:
+    where = sun(NOON)
+    exact = Plant((SOUTH, NORTH)).evaluate(
+        where, readings((SOUTH, NORTH), where, 700, 90), DAY
+    )
+    assert exact.model_error is None
+    values = dict(powers(THREE, where, 700, 90))
+    values["wall"] *= 0.6
+    off = Plant(THREE).evaluate(where, Readings(surfaces=values), DAY)
+    assert off.model_error > 0.05
+
+
+def test_east_west_roof_at_noon_cannot_split() -> None:
+    """Both halves see the sun under the same angle: say so, do not guess."""
+    where = Sun(azimuth=180, elevation=60)
+    state = Plant((EAST, WEST)).evaluate(
+        where, readings((EAST, WEST), where, 700, 90), DAY
+    )
+    assert state.reason is Reason.GEOMETRY
+    assert state.light is None
+
+
+def test_horizon_blocks_the_beam_only() -> None:
+    behind = Surface(
+        id="south",
+        azimuth=180,
+        tilt=35,
+        peak_power=4000,
+        horizon=parse_horizon("0 0\n60 70\n120 70\n180 0"),
+    )
+    where = sun(MORNING)
+    surfaces = (behind, NORTH, WALL)
+    state = Plant(surfaces).evaluate(where, readings(surfaces, where, 600, 100), DAY)
+    assert state.light.dni == pytest.approx(600, abs=0.5)
+    assert state.light.dhi == pytest.approx(100, abs=0.5)
+
+
+def test_night_needs_no_measurement() -> None:
+    state = Plant(THREE, [Facade(id="f", azimuth=180)]).evaluate(
+        sun(NIGHT), Readings(), DAY
+    )
+    assert state.valid
+    assert state.light.dni == state.light.dhi == 0
+    assert state.facades == {"f": 0}
+
+
+def test_reasons() -> None:
+    where = sun(NOON)
+    good = readings(THREE, where, 700, 90)
+    plant = Plant(THREE)
+    assert plant.evaluate(where, Readings(), DAY).reason is Reason.NO_DATA
+    only_south = Readings(surfaces={"south": 1000})
+    assert plant.evaluate(where, only_south, DAY).reason is Reason.NO_DATA
+    assert Plant([SOUTH]).evaluate(where, good, DAY).reason is Reason.ONE_ORIENTATION
+    dead = Readings(surfaces={"south": 1.0, "north": 0.0, "wall": 0.0})
+    assert plant.evaluate(where, dead, DAY).reason is Reason.BLACKOUT
+    throttled = readings(THREE, where, 700, 90, curtailed=True)
+    state = plant.evaluate(where, throttled, DAY)
+    assert state.reason is Reason.CURTAILED
+    assert state.facades == {}
+    # Losing one of three surfaces still leaves two orientations.
+    partial = Readings(surfaces={**good.surfaces, "wall": None}, ambient=AMBIENT)
+    assert plant.evaluate(where, partial, DAY).valid
+
+
+def test_facade_gets_the_beam_only() -> None:
+    where = sun(NOON)
+    plant = Plant(THREE, [Facade(id="s", azimuth=180), Facade(id="n", azimuth=0)])
+    state = plant.evaluate(where, readings(THREE, where, 700, 200), DAY)
+    assert state.facades["n"] == 0
+    assert 300 < state.facades["s"] < 400
+
+
+def test_unused_surface_is_calculated_but_not_trusted() -> None:
+    shaded = Surface(
+        id="shaded", azimuth=180, tilt=5, peak_power=1000, used_for_light=False
+    )
+    where = sun(NOON)
+    values = dict(powers((*THREE, shaded), where, 700, 90))
+    values["shaded"] *= 0.3
+    state = Plant((*THREE, shaded)).evaluate(
+        where, Readings(surfaces=values, ambient=AMBIENT), DAY
+    )
+    assert state.light.dni == pytest.approx(700, abs=0.5)
+    assert state.surfaces["shaded"].performance == pytest.approx(0.3, abs=0.05)
+    assert state.surfaces["south"].performance == pytest.approx(1, abs=0.01)
+    assert state.surfaces["south"].expected_power == pytest.approx(
+        values["south"], rel=0.02
+    )
+
+
+# --- single panels ---------------------------------------------------------
+
+PANELS = tuple(f"p{n}" for n in range(8))
+ROOF = Surface(id="south", azimuth=180, tilt=35, peak_power=3200, panels=PANELS)
+
+
+def panel_readings(where, dni, dhi, shaded: dict[str, float]) -> Readings:
+    return Readings(
+        surfaces=powers((NORTH, WALL), where, dni, dhi),
+        panels={
+            p: power(ROOF, where, dni, dhi, shaded.get(p, 1.0), peak=400)
+            for p in PANELS
+        },
+        ambient=AMBIENT,
+    )
+
+
+def test_shaded_panels_do_not_darken_the_light() -> None:
+    where = sun(NOON)
+    plant = Plant((ROOF, NORTH, WALL))
+    state = plant.evaluate(
+        where, panel_readings(where, 700, 90, {"p0": 0.0, "p1": 0.2}), DAY
+    )
+    assert state.light.dni == pytest.approx(700, abs=0.5)
+
+
+def sunny_day(plant: Plant, number: int, shaded_at_noon: dict[str, float]):
+    """Run a day through the plant; the tree stands in the south."""
+    start = MORNING + timedelta(days=number, hours=-3)
+    for step in range(25):
+        where = sun(start + timedelta(minutes=30 * step))
+        shaded = shaded_at_noon if 160 < where.azimuth < 200 else {}
+        plant.evaluate(where, panel_readings(where, 700, 90, shaded), f"day-{number}")
+
+
+def test_shading_of_one_panel_is_learned() -> None:
+    plant = Plant((ROOF, NORTH, WALL))
+    where = sun(NOON)
+    bright = panel_readings(where, 700, 90, {"p0": 0.25})
+
+    before = plant.evaluate(where, bright, "day-0")
+    assert before.panels["p0"].shading == 0
+    assert not before.panels["p0"].learned
+    assert before.panels["p0"].performance < 0.6
+
+    for number in range(4):
+        sunny_day(plant, number, {"p0": 0.25})
+    after = plant.evaluate(where, bright, "day-4")
+    assert after.panels["p0"].learned
+    assert after.panels["p0"].shading == pytest.approx(0.75, abs=0.05)
+    assert after.panels["p0"].performance == pytest.approx(1, abs=0.05)
+    assert after.panels["p1"].shading == pytest.approx(0, abs=0.03)
+    # In the morning nothing stands in front of it.
+    early = sun(MORNING)
+    morning = plant.evaluate(early, panel_readings(early, 700, 90, {}), "day-4")
+    assert morning.panels["p0"].shading == pytest.approx(0, abs=0.05)
+
+
+def test_a_dead_panel_is_not_mistaken_for_shade() -> None:
+    plant = Plant((ROOF, NORTH, WALL))
+    for number in range(3):
+        sunny_day(plant, number, {})
+    where = sun(NOON)
+    broken = panel_readings(where, 700, 90, {})
+    broken = Readings(
+        surfaces=broken.surfaces,
+        panels={**broken.panels, "p3": 0.0},
+        ambient=AMBIENT,
+    )
+    for number in range(3, 15):
+        state = plant.evaluate(where, broken, f"day-{number}")
+    assert state.panels["p3"].performance == 0
+    assert state.panels["p3"].shading == pytest.approx(0, abs=0.05)
+
+
+def test_missing_panel_changes_nothing_for_the_others() -> None:
+    where = sun(NOON)
+    values = panel_readings(where, 700, 90, {})
+    values = Readings(
+        surfaces=values.surfaces, panels={**values.panels, "p2": None}, ambient=AMBIENT
+    )
+    state = Plant((ROOF, NORTH, WALL)).evaluate(where, values, DAY)
+    assert state.light.dni == pytest.approx(700, abs=0.5)
+    assert state.panels["p2"].performance is None
+    assert state.surfaces["south"].performance == pytest.approx(1, abs=0.01)
+
+
+def test_surface_sensor_steps_in_when_all_panels_are_silent() -> None:
+    where = sun(NOON)
+    state = Plant((ROOF, NORTH, WALL)).evaluate(
+        where, readings((ROOF, NORTH, WALL), where, 700, 90), DAY
+    )
+    assert state.light.dni == pytest.approx(700, abs=0.5)
+
+
+def test_shading_map_needs_two_days_and_forgets_old_ones() -> None:
+    shading = ShadingMap()
+    where = Sun(180, 40)
+    for _ in range(50):
+        shading.learn(where, "a", 0.4)
+    assert shading.transmission(where) is None
+    shading.learn(where, "b", 0.4)
+    assert shading.transmission(where) == pytest.approx(0.4)
+    assert shading.transmission(Sun(90, 40)) is None
+    # The tree is cut: the median follows within the days it remembers.
+    for number in range(KEEP_DAYS):
+        shading.learn(where, f"later-{number}", 1.0)
+    assert shading.transmission(where) == 1.0
+
+
+def test_shading_map_survives_storage() -> None:
+    shading = ShadingMap()
+    for day in ("a", "b", "c"):
+        shading.learn(Sun(180, 40), day, 0.6)
+    restored = ShadingMap.from_dict(json.loads(json.dumps(shading.as_dict())))
+    assert restored.known_bins == 1
+    assert restored.transmission(Sun(181, 41)) == pytest.approx(0.6)
+
+
+def test_weak_panel_is_told_apart_from_a_shaded_one() -> None:
+    weak = ShadingMap()
+    for azimuth in range(100, 200, 10):
+        for day in ("a", "b"):
+            weak.learn(Sun(azimuth, 40), day, 0.9)
+    assert weak.gain == pytest.approx(0.9)
+    assert weak.transmission(Sun(150, 40)) == pytest.approx(1)

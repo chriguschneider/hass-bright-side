@@ -1,0 +1,73 @@
+{
+  "entity": {
+    "sensor": {
+      "direct_normal_irradiance": {
+        "default": "mdi:white-balance-sunny"
+      },
+      "diffuse_horizontal_irradiance": {
+        "default": "mdi:weather-hazy"
+      },
+      "global_horizontal_irradiance": {
+        "default": "mdi:weather-sunny"
+      },
+      "direct_horizontal_irradiance": {
+        "default": "mdi:sun-angle-outline"
+      },
+      "clear_sky_dni": {
+        "default": "mdi:sun-angle"
+      },
+      "clear_sky_index": {
+        "default": "mdi:cloud-percent"
+      },
+      "shading_threshold": {
+        "default": "mdi:blinds-horizontal"
+      },
+      "model_error": {
+        "default": "mdi:check-decagram-outline"
+      },
+      "sunshine_today": {
+        "default": "mdi:sun-clock"
+      },
+      "facade_irradiance": {
+        "default": "mdi:home-import-outline"
+      },
+      "surface_irradiance": {
+        "default": "mdi:solar-panel"
+      },
+      "expected_power": {
+        "default": "mdi:solar-power-variant-outline"
+      },
+      "performance": {
+        "default": "mdi:gauge"
+      },
+      "panel_shading": {
+        "default": "mdi:box-shadow"
+      },
+      "panel_performance": {
+        "default": "mdi:gauge"
+      }
+    },
+    "binary_sensor": {
+      "sunshine": {
+        "default": "mdi:weather-sunny"
+      },
+      "irradiance_valid": {
+        "default": "mdi:check-network-outline"
+      },
+      "curtailment": {
+        "default": "mdi:speedometer-slow"
+      },
+      "shade": {
+        "default": "mdi:blinds-horizontal"
+      }
+    },
+    "number": {
+      "shading_threshold_summer": {
+        "default": "mdi:white-balance-sunny"
+      },
+      "shading_threshold_winter": {
+        "default": "mdi:snowflake"
+      }
+    }
+  }
+}

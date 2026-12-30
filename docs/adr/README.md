@@ -42,3 +42,7 @@ becomes `Superseded by ADR-NNNN`.
 ## Index
 
 - [0001 — Quality gates, release process and agent automation from repo-standard](0001-quality-gates-and-agent-automation.md)
+- [0002 — Read only, no real house in the repo, a core without Home Assistant](0002-scope-privacy-and-a-pure-engine.md)
+- [0003 — Direct and diffuse light by least squares over the surfaces](0003-light-from-panels.md)
+- [0004 — The panel is the smallest unit, the surface a group of panels](0004-the-panel-is-the-smallest-unit.md)
+- [0005 — Weather sources are pluggable and optional](0005-weather-sources-are-pluggable.md)

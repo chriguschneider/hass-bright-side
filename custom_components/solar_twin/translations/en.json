@@ -3,8 +3,28 @@
     "step": {
       "user": {
         "title": "Solar Twin",
-        "description": "Set up Solar Twin."
+        "description": "All fields are optional. Add your panel surfaces and facades afterwards on the integration page.",
+        "data": {
+          "temperature_entity": "Outdoor temperature",
+          "battery_soc_entity": "Battery charge",
+          "pv_input_entity": "PV input of the inverter",
+          "inverter_output_entity": "Inverter output",
+          "season_entity": "Season",
+          "summer_states": "States that mean summer"
+        },
+        "data_description": {
+          "temperature_entity": "Warm panels deliver less. Without a sensor, 20 °C is assumed.",
+          "battery_soc_entity": "The next three belong together: they detect a full battery throttling the plant. Leave all three empty if yours can always feed in.",
+          "pv_input_entity": "Power from the panels into the inverter.",
+          "inverter_output_entity": "Power from the inverter to the house and grid.",
+          "season_entity": "Decides between the summer and winter shading threshold. Without it, April to September is summer (southern hemisphere: October to March).",
+          "summer_states": "For example: on, or Summer."
+        }
       }
+    },
+    "error": {
+      "curtailment_incomplete": "Fill in all three of battery charge, PV input and inverter output, or none.",
+      "summer_states_missing": "Say which states of the season entity mean summer."
     },
     "abort": {
       "single_instance_allowed": "Already configured. Only a single configuration is possible."
@@ -15,11 +35,222 @@
       "init": {
         "title": "Solar Twin options",
         "data": {
-          "update_interval": "Update interval (minutes)"
+          "temperature_entity": "Outdoor temperature",
+          "battery_soc_entity": "Battery charge",
+          "pv_input_entity": "PV input of the inverter",
+          "inverter_output_entity": "Inverter output",
+          "season_entity": "Season",
+          "summer_states": "States that mean summer",
+          "update_interval": "Update interval"
         },
         "data_description": {
-          "update_interval": "How often the data is fetched."
+          "temperature_entity": "Warm panels deliver less. Without a sensor, 20 °C is assumed.",
+          "battery_soc_entity": "The next three belong together: they detect a full battery throttling the plant. Leave all three empty if yours can always feed in.",
+          "pv_input_entity": "Power from the panels into the inverter.",
+          "inverter_output_entity": "Power from the inverter to the house and grid.",
+          "season_entity": "Decides between the summer and winter shading threshold. Without it, April to September is summer (southern hemisphere: October to March).",
+          "summer_states": "For example: on, or Summer.",
+          "update_interval": "New panel readings are used at once; this keeps the sun position current in between."
         }
+      }
+    },
+    "error": {
+      "curtailment_incomplete": "Fill in all three of battery charge, PV input and inverter output, or none.",
+      "summer_states_missing": "Say which states of the season entity mean summer."
+    }
+  },
+  "config_subentries": {
+    "surface": {
+      "entry_type": "Panel surface",
+      "initiate_flow": {
+        "user": "Add panel surface",
+        "reconfigure": "Change panel surface"
+      },
+      "step": {
+        "user": {
+          "title": "Add panel surface",
+          "description": "Panels with the same orientation. Light can be split into sun and sky once two surfaces face different ways.",
+          "data": {
+            "name": "Name",
+            "azimuth": "Azimuth",
+            "tilt": "Tilt",
+            "peak_power": "Rated power of the whole surface",
+            "power_entity": "Power of the surface",
+            "panel_entities": "Power of the single panels",
+            "efficiency": "Efficiency",
+            "used_for_light": "Use for the light calculation",
+            "horizon": "Horizon"
+          },
+          "data_description": {
+            "azimuth": "Direction it faces: 0 north, 90 east, 180 south, 270 west.",
+            "tilt": "0 is flat, 90 is a wall.",
+            "peak_power": "Sum of the rated power of all panels of this surface.",
+            "power_entity": "One sensor for the whole surface, for example the string. Not needed if you choose single panels.",
+            "panel_entities": "One sensor per panel, for example from optimizers or microinverters. Choose all panels of the surface: the rated power is divided by their number.",
+            "efficiency": "Share of the rated power that really arrives, after dirt, cables and inverter. 87 to 93 % is usual.",
+            "used_for_light": "Switch off for a surface in heavy shade. It is still calculated, but no longer decides what the light is.",
+            "horizon": "One line per point: azimuth and elevation of the skyline in degrees, for example 120 15. Empty means a free view."
+          }
+        },
+        "reconfigure": {
+          "title": "Change panel surface",
+          "description": "Panels with the same orientation. Light can be split into sun and sky once two surfaces face different ways.",
+          "data": {
+            "name": "Name",
+            "azimuth": "Azimuth",
+            "tilt": "Tilt",
+            "peak_power": "Rated power of the whole surface",
+            "power_entity": "Power of the surface",
+            "panel_entities": "Power of the single panels",
+            "efficiency": "Efficiency",
+            "used_for_light": "Use for the light calculation",
+            "horizon": "Horizon"
+          },
+          "data_description": {
+            "azimuth": "Direction it faces: 0 north, 90 east, 180 south, 270 west.",
+            "tilt": "0 is flat, 90 is a wall.",
+            "peak_power": "Sum of the rated power of all panels of this surface.",
+            "power_entity": "One sensor for the whole surface, for example the string. Not needed if you choose single panels.",
+            "panel_entities": "One sensor per panel, for example from optimizers or microinverters. Choose all panels of the surface: the rated power is divided by their number.",
+            "efficiency": "Share of the rated power that really arrives, after dirt, cables and inverter. 87 to 93 % is usual.",
+            "used_for_light": "Switch off for a surface in heavy shade. It is still calculated, but no longer decides what the light is.",
+            "horizon": "One line per point: azimuth and elevation of the skyline in degrees, for example 120 15. Empty means a free view."
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Saved."
+      },
+      "error": {
+        "no_power": "Choose a power sensor for the surface or the sensors of its panels.",
+        "horizon_invalid": "Cannot read {detail}. Expected: azimuth 0 to 360 in rising order, then elevation 0 to 90."
+      }
+    },
+    "facade": {
+      "entry_type": "Facade",
+      "initiate_flow": {
+        "user": "Add facade",
+        "reconfigure": "Change facade"
+      },
+      "step": {
+        "user": {
+          "title": "Add facade",
+          "description": "A wall, window or roof window without panels. Solar Twin calculates how much direct sun reaches it.",
+          "data": {
+            "name": "Name",
+            "azimuth": "Azimuth",
+            "tilt": "Tilt"
+          },
+          "data_description": {
+            "azimuth": "Direction it faces: 0 north, 90 east, 180 south, 270 west.",
+            "tilt": "90 for a wall or window, the roof pitch for a roof window, 0 for a skylight."
+          }
+        },
+        "reconfigure": {
+          "title": "Change facade",
+          "description": "A wall, window or roof window without panels. Solar Twin calculates how much direct sun reaches it.",
+          "data": {
+            "name": "Name",
+            "azimuth": "Azimuth",
+            "tilt": "Tilt"
+          },
+          "data_description": {
+            "azimuth": "Direction it faces: 0 north, 90 east, 180 south, 270 west.",
+            "tilt": "90 for a wall or window, the roof pitch for a roof window, 0 for a skylight."
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Saved."
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "sunshine": {
+        "name": "Sunshine"
+      },
+      "irradiance_valid": {
+        "name": "Irradiance valid",
+        "state_attributes": {
+          "reason": {
+            "name": "Reason",
+            "state": {
+              "ok": "OK",
+              "no_data": "Not enough panel data",
+              "one_orientation": "Needs surfaces with different orientations",
+              "geometry": "Sun position does not allow a split",
+              "blackout": "No power in daylight",
+              "curtailed": "Plant throttled"
+            }
+          }
+        }
+      },
+      "curtailment": {
+        "name": "Curtailment"
+      },
+      "shade": {
+        "name": "Shade"
+      }
+    },
+    "number": {
+      "shading_threshold_summer": {
+        "name": "Shading threshold summer"
+      },
+      "shading_threshold_winter": {
+        "name": "Shading threshold winter"
+      }
+    },
+    "sensor": {
+      "direct_normal_irradiance": {
+        "name": "Direct normal irradiance"
+      },
+      "diffuse_horizontal_irradiance": {
+        "name": "Diffuse horizontal irradiance"
+      },
+      "global_horizontal_irradiance": {
+        "name": "Global horizontal irradiance"
+      },
+      "direct_horizontal_irradiance": {
+        "name": "Direct horizontal irradiance"
+      },
+      "clear_sky_dni": {
+        "name": "Clear sky DNI"
+      },
+      "clear_sky_index": {
+        "name": "Clear sky index"
+      },
+      "shading_threshold": {
+        "name": "Shading threshold"
+      },
+      "model_error": {
+        "name": "Model error"
+      },
+      "sunshine_today": {
+        "name": "Sunshine today"
+      },
+      "facade_irradiance": {
+        "name": "Direct sun"
+      },
+      "surface_irradiance": {
+        "name": "Irradiance"
+      },
+      "expected_power": {
+        "name": "Expected power"
+      },
+      "performance": {
+        "name": "Performance"
+      },
+      "panel_shading": {
+        "name": "Panel {panel} shading",
+        "state_attributes": {
+          "learned": {
+            "name": "Learned"
+          }
+        }
+      },
+      "panel_performance": {
+        "name": "Panel {panel} performance"
       }
     }
   }

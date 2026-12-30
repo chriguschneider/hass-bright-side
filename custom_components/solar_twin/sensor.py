@@ -1,0 +1,253 @@
+"""Sensors: the light, the facades, the surfaces and every panel."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from homeassistant.components.sensor import (
+    RestoreSensor,
+    SensorDeviceClass,
+    SensorEntityDescription,
+    SensorStateClass,
+)
+from homeassistant.config_entries import ConfigSubentry
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfIrradiance,
+    UnitOfPower,
+    UnitOfTime,
+)
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from .const import CONF_PANELS, SUBENTRY_SURFACE
+from .coordinator import IntegrationConfigEntry, IntegrationCoordinator, TwinData
+from .engine.light import Light
+from .engine.plant import PanelState, SurfaceState
+from .entity import TwinEntity
+
+PARALLEL_UPDATES = 0
+
+
+@dataclass(frozen=True, kw_only=True)
+class TwinSensorDescription(SensorEntityDescription):
+    """A sensor and how to read it from the update."""
+
+    value: Callable[[TwinData], float | None]
+    attributes: Callable[[TwinData], dict[str, Any]] | None = None
+    # Keep the last value while there is nothing to compare (night, dull
+    # light). "Unknown" every evening would look like a fault.
+    hold: bool = False
+
+
+def _irradiance(key: str, **kwargs: Any) -> TwinSensorDescription:
+    return TwinSensorDescription(
+        key=key,
+        translation_key=key,
+        device_class=SensorDeviceClass.IRRADIANCE,
+        native_unit_of_measurement=UnitOfIrradiance.WATTS_PER_SQUARE_METER,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        **kwargs,
+    )
+
+
+def _percent(key: str, **kwargs: Any) -> TwinSensorDescription:
+    return TwinSensorDescription(
+        key=key,
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+        **{"translation_key": key, **kwargs},
+    )
+
+
+def _light(read: Callable[[Light], float | None]) -> Callable[[TwinData], Any]:
+    return lambda d: read(d.plant.light) if d.plant.light else None
+
+
+def _share(value: float | None) -> float | None:
+    return None if value is None else round(value * 100, 1)
+
+
+PLANT_SENSORS = (
+    _irradiance(
+        "direct_normal_irradiance",
+        value=_light(lambda light: light.dni),
+        attributes=lambda d: {
+            "sun_elevation": round(d.plant.sun.elevation, 2),
+            "sun_azimuth": round(d.plant.sun.azimuth, 2),
+        },
+    ),
+    _irradiance("diffuse_horizontal_irradiance", value=_light(lambda x: x.dhi)),
+    _irradiance("global_horizontal_irradiance", value=_light(lambda x: x.ghi)),
+    _irradiance(
+        "direct_horizontal_irradiance", value=_light(lambda x: x.direct_horizontal)
+    ),
+    _irradiance("clear_sky_dni", value=_light(lambda x: x.clear_sky_dni)),
+    _percent(
+        "clear_sky_index",
+        value=_light(lambda x: _share(x.clear_sky_index)),
+        hold=True,
+    ),
+    _irradiance("shading_threshold", value=lambda d: d.threshold),
+    _percent(
+        "model_error",
+        value=lambda d: _share(d.plant.model_error),
+        hold=True,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    TwinSensorDescription(
+        key="sunshine_today",
+        translation_key="sunshine_today",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.HOURS,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        suggested_display_precision=1,
+        value=lambda d: round(d.sunshine_today.total_seconds() / 3600, 3),
+    ),
+)
+
+
+def _facade_sensors(facade: str) -> tuple[TwinSensorDescription, ...]:
+    return (
+        _irradiance("facade_irradiance", value=lambda d: d.plant.facades.get(facade)),
+    )
+
+
+def _surface_sensors(surface: str) -> tuple[TwinSensorDescription, ...]:
+    def read(attribute: str) -> Callable[[TwinData], float | None]:
+        return lambda d: getattr(
+            d.plant.surfaces.get(surface, SurfaceState(None)), attribute
+        )
+
+    performance = read("performance")
+    return (
+        _irradiance("surface_irradiance", value=read("irradiance")),
+        TwinSensorDescription(
+            key="expected_power",
+            translation_key="expected_power",
+            device_class=SensorDeviceClass.POWER,
+            native_unit_of_measurement=UnitOfPower.WATT,
+            state_class=SensorStateClass.MEASUREMENT,
+            suggested_display_precision=0,
+            value=read("expected_power"),
+        ),
+        _percent("performance", value=lambda d: _share(performance(d)), hold=True),
+    )
+
+
+def _panel_sensors(panel: str, label: str) -> tuple[TwinSensorDescription, ...]:
+    def read(d: TwinData) -> PanelState:
+        return d.plant.panels.get(panel, PanelState())
+
+    placeholders = {"panel": label}
+    return (
+        _percent(
+            f"{panel}_shading",
+            translation_key="panel_shading",
+            translation_placeholders=placeholders,
+            value=lambda d: _share(read(d).shading),
+            attributes=lambda d: {"learned": read(d).learned},
+        ),
+        _percent(
+            f"{panel}_performance",
+            translation_key="panel_performance",
+            translation_placeholders=placeholders,
+            value=lambda d: _share(read(d).performance),
+            hold=True,
+            entity_category=EntityCategory.DIAGNOSTIC,
+        ),
+    )
+
+
+def panel_labels(panels: Sequence[str]) -> dict[str, str]:
+    """Name the panels by the part of their entity ID that differs.
+
+    ``sensor.roof_panel_1_2_power`` and ``sensor.roof_panel_1_3_power`` become
+    "2" and "3".
+    """
+    parts = {p: p.split(".", 1)[-1].split("_") for p in panels}
+    if len(panels) < 2:
+        return dict.fromkeys(panels, "1")
+
+    def shared(rows: Iterable[list[str]]) -> int:
+        count = 0
+        for column in zip(*rows, strict=False):
+            if len(set(column)) > 1:
+                break
+            count += 1
+        return count
+
+    head = shared(parts.values())
+    tail = shared([row[head:][::-1] for row in parts.values()])
+    return {
+        p: " ".join(row[head : len(row) - tail]) or str(index)
+        for index, (p, row) in enumerate(parts.items(), start=1)
+    }
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: IntegrationConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up the sensors."""
+    coordinator = entry.runtime_data.coordinator
+    async_add_entities(TwinSensor(coordinator, d) for d in PLANT_SENSORS)
+    for subentry in entry.subentries.values():
+        async_add_entities(
+            (TwinSensor(coordinator, d, subentry) for d in _descriptions(subentry)),
+            config_subentry_id=subentry.subentry_id,
+        )
+
+
+def _descriptions(subentry: ConfigSubentry) -> list[TwinSensorDescription]:
+    if subentry.subentry_type != SUBENTRY_SURFACE:
+        return list(_facade_sensors(subentry.subentry_id))
+    result = list(_surface_sensors(subentry.subentry_id))
+    for panel, label in panel_labels(subentry.data.get(CONF_PANELS, ())).items():
+        result.extend(_panel_sensors(panel, label))
+    return result
+
+
+class TwinSensor(TwinEntity, RestoreSensor):
+    """A value calculated by the twin."""
+
+    entity_description: TwinSensorDescription
+
+    def __init__(
+        self,
+        coordinator: IntegrationCoordinator,
+        description: TwinSensorDescription,
+        subentry: ConfigSubentry | None = None,
+    ) -> None:
+        super().__init__(coordinator, description, subentry)
+        if description.translation_placeholders:
+            self._attr_translation_placeholders = description.translation_placeholders
+
+    async def async_added_to_hass(self) -> None:
+        """Restore a held value, then show the current one."""
+        await super().async_added_to_hass()
+        if self.entity_description.hold and (
+            last := await self.async_get_last_sensor_data()
+        ):
+            self._attr_native_value = last.native_value
+        self._read()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._read()
+        super()._handle_coordinator_update()
+
+    @callback
+    def _read(self) -> None:
+        description, data = self.entity_description, self.coordinator.data
+        value = description.value(data)
+        if value is not None or not description.hold:
+            self._attr_native_value = None if value is None else round(value, 3)
+        if description.attributes is not None:
+            self._attr_extra_state_attributes = description.attributes(data)

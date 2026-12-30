@@ -57,8 +57,20 @@ From AGENTS.md:
   build output (bundle, PDF, generated table) carries the regenerated
   output in the same commit.
 
-From the ADRs: TODO(repo-standard): one bullet per repo-specific ADR with
-the rule in checkable form (hosts, paths, imports, budgets).
+From the ADRs:
+
+- **ADR-0002** — flag coordinates, addresses, real entity lists, horizon files
+  or recorded readings anywhere in the diff. Flag an import in
+  `custom_components/solar_twin/engine/` that is neither stdlib nor inside the
+  package, any `requirements` in the manifest, and any call to a service of
+  another integration.
+- **ADR-0003** — flag a facade value that contains diffuse light, a solver
+  that also fits the efficiency, and a demand that turns off because data is
+  missing.
+- **ADR-0004** — flag learned shading used in `_solve()` or anything else that
+  determines the light.
+- **ADR-0005** — flag a new host or HTTP request without its own ADR and a
+  section in `docs/upstream.md`.
 
 Do not rely on this list being complete: new ADRs land over time, always
 re-read `docs/adr/`.

@@ -5,7 +5,7 @@
   "config_flow": true,
   "dependencies": [],
   "documentation": "https://github.com/chriguschneider/hass-solar-twin",
-  "integration_type": "service",
+  "integration_type": "hub",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/chriguschneider/hass-solar-twin/issues",
   "requirements": [],

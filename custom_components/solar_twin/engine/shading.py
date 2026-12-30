@@ -1,0 +1,111 @@
+"""Learned shading: which part of the beam reaches a panel, per sun position.
+
+A chimney or a tree shades single panels, at the same sun position every day.
+So the map is learned from the panel's own output: the sky is divided into
+bins, and every bin remembers which share of the beam arrived there on recent
+sunny days. Nothing has to be measured or drawn by hand.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from statistics import median
+from typing import Any
+
+from .sun import Sun
+
+BIN_AZIMUTH = 10
+BIN_ELEVATION = 6
+# Days kept per bin. The sun passes a bin only a few weeks twice a year, and a
+# median over 9 days ignores up to 4 days with a passing cloud or a dirty panel.
+KEEP_DAYS = 9
+# One day alone may have been a cloud; two agree.
+MIN_DAYS = 2
+_MIN_BINS_FOR_GAIN = 5
+# Where in the sorted bins "unshaded" starts. Higher picks up noise and expects
+# too much, lower mistakes a much shaded panel for a weak one (docs/validation.md).
+_GAIN_QUANTILE = 0.65
+_GAIN_RANGE = (0.7, 1.15)
+
+
+@dataclass(slots=True)
+class _Bin:
+    day: str = ""
+    total: float = 0.0
+    count: int = 0
+    history: list[float] = field(default_factory=list)
+
+    def add(self, day: str, value: float) -> None:
+        if day != self.day:
+            if self.count:
+                self.history = [*self.history, self.total / self.count][-KEEP_DAYS:]
+            self.day, self.total, self.count = day, 0.0, 0
+        self.total += value
+        self.count += 1
+
+    def value(self) -> float | None:
+        days = list(self.history)
+        if self.count:
+            days.append(self.total / self.count)
+        return median(days[-KEEP_DAYS:]) if len(days) >= MIN_DAYS else None
+
+
+def _key(sun: Sun) -> str:
+    return f"{int(sun.azimuth // BIN_AZIMUTH)}/{int(sun.elevation // BIN_ELEVATION)}"
+
+
+class ShadingMap:
+    """The learned beam share of one panel over the sky."""
+
+    def __init__(self) -> None:
+        self._bins: dict[str, _Bin] = {}
+
+    def learn(self, sun: Sun, day: str, beam_share: float) -> None:
+        """Add one observation; ``day`` is the local date."""
+        self._bins.setdefault(_key(sun), _Bin()).add(
+            day, min(max(beam_share, 0.0), 1.5)
+        )
+
+    @property
+    def gain(self) -> float:
+        """How the panel performs unshaded, relative to its surface.
+
+        The unshaded bins are the high ones, so a high quantile over all bins
+        separates "this panel is 3 % weaker" from "this panel has a tree".
+        """
+        values = sorted(v for b in self._bins.values() if (v := b.value()) is not None)
+        if len(values) < _MIN_BINS_FOR_GAIN:
+            return 1.0
+        low, high = _GAIN_RANGE
+        return min(max(values[int(_GAIN_QUANTILE * (len(values) - 1))], low), high)
+
+    def transmission(self, sun: Sun) -> float | None:
+        """Share of the beam that arrives (0..1), None where nothing is known."""
+        known = self._bins.get(_key(sun))
+        value = known.value() if known else None
+        return None if value is None else min(value / self.gain, 1.0)
+
+    @property
+    def known_bins(self) -> int:
+        """Number of sun positions the map has an answer for."""
+        return sum(b.value() is not None for b in self._bins.values())
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return a JSON-ready copy."""
+        return {
+            key: {
+                "day": b.day,
+                "total": round(b.total, 4),
+                "count": b.count,
+                "history": [round(v, 3) for v in b.history],
+            }
+            for key, b in self._bins.items()
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> ShadingMap:
+        """Restore a map written by ``as_dict``."""
+        result = cls()
+        for key, b in data.items():
+            result._bins[key] = _Bin(b["day"], b["total"], b["count"], b["history"])
+        return result

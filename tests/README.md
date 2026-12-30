@@ -8,28 +8,15 @@ ruff check custom_components tests
 pytest -q
 ```
 
-Integration tests use `pytest-homeassistant-custom-component` (`hass`
-fixture). Every test that sets up an entry requests `mock_upstream`
-(`tests/conftest.py`), so the suite never touches the network.
+## An invented plant
 
-## Fixtures
+`synthetic.py` computes what panels would deliver under a given sun and sky,
+and `conftest.py` feeds that to invented sensors. A test therefore knows the
+right answer: it puts in 700 W/m² of sun and expects to get 700 back.
 
-Upstream responses are replayed from `tests/fixtures/`. Fixtures are
-**trimmed real files**, never hand-written:
+There are **no recorded readings** in this repo and none may be added
+(ADR-0002): a power curve plus a horizon gives away where a house stands. The
+suite never touches the network.
 
-- Keep the real header, column order, encoding and separator (a Latin-1,
-  `;`-separated CSV stays exactly that; a JSON keeps its real nesting).
-- Keep a handful of rows: enough for every code path a test exercises,
-  including the odd ones (an empty value, a missing station, a gap).
-- Stay under **~50 KB** per file. Cut rows, not columns.
-- Add a row to the table below in the same PR: where the file was cut from,
-  when, and what was kept. A fixture nobody can trace back cannot be
-  refreshed when upstream changes.
-
-| Fixture | Cut from (URL or device endpoint) | Date | What was kept |
-|---|---|---|---|
-| _none yet_ | | | |
-
-Optional: a stdlib-only `tests/tools/refresh_fixtures.py` that fetches the
-live files and trims them the same way, so a refresh is one command and a
-reviewed diff.
+`test_engine_*` run without Home Assistant in milliseconds; start there when
+you change the calculation.

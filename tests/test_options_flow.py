@@ -14,40 +14,35 @@ from custom_components.solar_twin.const import CONF_UPDATE_INTERVAL
 
 
 async def test_options_update_and_reload(
-    hass: HomeAssistant, config_entry: MockConfigEntry, mock_upstream
+    hass: HomeAssistant, sunny_plant: MockConfigEntry
 ) -> None:
-    assert await hass.config_entries.async_setup(config_entry.entry_id)
-    await hass.async_block_till_done()
-    before = config_entry.runtime_data
+    before = sunny_plant.runtime_data
 
-    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_init(sunny_plant.entry_id)
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "init"
 
+    # Leaving the temperature out clears it.
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_UPDATE_INTERVAL: 15}
+        result["flow_id"], {CONF_UPDATE_INTERVAL: 5}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
 
-    assert config_entry.options == {CONF_UPDATE_INTERVAL: 15}
+    assert sunny_plant.options == {CONF_UPDATE_INTERVAL: 5}
     # The update listener reloaded the entry: new runtime data, new interval.
-    assert config_entry.state is ConfigEntryState.LOADED
-    assert config_entry.runtime_data is not before
-    assert config_entry.runtime_data.coordinator.update_interval == timedelta(
-        minutes=15
-    )
+    assert sunny_plant.state is ConfigEntryState.LOADED
+    assert sunny_plant.runtime_data is not before
+    assert sunny_plant.runtime_data.coordinator.update_interval == timedelta(minutes=5)
 
 
 async def test_options_reject_out_of_range(
-    hass: HomeAssistant, config_entry: MockConfigEntry, mock_upstream
+    hass: HomeAssistant, sunny_plant: MockConfigEntry
 ) -> None:
-    assert await hass.config_entries.async_setup(config_entry.entry_id)
-    await hass.async_block_till_done()
-
-    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    before = dict(sunny_plant.options)
+    result = await hass.config_entries.options.async_init(sunny_plant.entry_id)
     with pytest.raises(InvalidData):
         await hass.config_entries.options.async_configure(
-            result["flow_id"], {CONF_UPDATE_INTERVAL: 1}
+            result["flow_id"], {CONF_UPDATE_INTERVAL: 0}
         )
-    assert config_entry.options == {}
+    assert sunny_plant.options == before

@@ -2,7 +2,7 @@
   "name": "Solar Twin",
   "content_in_root": false,
   "render_readme": true,
-  "homeassistant": "2025.1.0",
+  "homeassistant": "2026.2.0",
   "zip_release": true,
   "filename": "solar_twin.zip"
 }

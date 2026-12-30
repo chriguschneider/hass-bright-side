@@ -58,3 +58,29 @@ jobs:
         run: ruff check custom_components tests
       - name: Pytest
         run: pytest -q
+
+  # `python` above pins the oldest supported Home Assistant (the last one for
+  # Python 3.13, see hacs.json). Users run the current one, and deprecations
+  # show up there first. Not a required check: a new Home Assistant release
+  # must not block an unrelated pull request.
+  latest:
+    name: Tests on the latest Home Assistant
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements_test.txt
+      - run: pip install -r requirements_test.txt
+      # pip picks a newer habluetooth than Home Assistant pins, and the test
+      # plugin then fails to patch it.
+      - name: Align with Home Assistant's own pins
+        run: |
+          constraints=$(python -c "from pathlib import Path; import homeassistant; print(Path(homeassistant.__file__).with_name('package_constraints.txt'))")
+          pip install -c "$constraints" habluetooth
+      - name: Pytest
+        run: pytest -q

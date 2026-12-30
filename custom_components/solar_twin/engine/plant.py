@@ -1,0 +1,375 @@
+"""The digital twin: from panel readings to light, facades and expectations.
+
+The panel is the smallest unit, a surface is a group of panels with the same
+orientation (ADR-0004). A plant without a reading per panel works the same
+way with one reading per surface; only the per-panel answers are missing.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from enum import StrEnum
+
+from .geometry import angle_between, beam_on_plane, cos_incidence
+from .horizon import FLAT, Horizon
+from .light import Light, Row, coefficients, make_light, solve_light
+from .shading import ShadingMap
+from .sun import Sun
+
+DEFAULT_EFFICIENCY = 0.9
+DEFAULT_AMBIENT = 20.0
+
+# Crystalline silicon loses about 0.35 % per kelvin above 25 °C, and a panel
+# runs about 30 K above the air at 1000 W/m².
+_TEMPERATURE_COEFFICIENT = -0.0035
+_HEATING = 0.03
+
+# Surfaces closer than about 15° to each other count as one orientation.
+_SAME_ORIENTATION = 0.966
+# Daylight with less than 1.5 W per kWp on every surface is missing data (a
+# template reload counting down to zero, a plant that is switched off) or
+# snow, not weather: even a dark winter sky delivers more.
+_BLACKOUT_ELEVATION = 10
+_BLACKOUT = 1.5
+# Shading of a panel is only visible while the sun is strong and stands well
+# in front of the panel.
+_LEARN_DNI = 300
+_LEARN_COS = 0.1
+# Below this there is nothing meaningful to compare a measurement with.
+_COMPARE_MIN = 100
+# A shaded panel still sees the sky. One that delivers less than half of the
+# sky's light is broken or covered, which must not be learned as shade.
+_FAULT_SHARE = 0.5
+
+
+class Reason(StrEnum):
+    """Why the light is trusted or not."""
+
+    OK = "ok"
+    NO_DATA = "no_data"
+    ONE_ORIENTATION = "one_orientation"
+    GEOMETRY = "geometry"
+    BLACKOUT = "blackout"
+    CURTAILED = "curtailed"
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Surface:
+    """Panels with the same orientation."""
+
+    id: str
+    azimuth: float
+    tilt: float
+    peak_power: float
+    efficiency: float = DEFAULT_EFFICIENCY
+    horizon: Horizon = FLAT
+    panels: tuple[str, ...] = ()
+    used_for_light: bool = True
+
+    @property
+    def panel_peak(self) -> float:
+        """Rated power of one panel."""
+        return self.peak_power / max(len(self.panels), 1)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Facade:
+    """A wall or window plane that is not measured, only calculated."""
+
+    id: str
+    azimuth: float
+    tilt: float = 90
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Readings:
+    """Measured values in W; None where a sensor has nothing to say."""
+
+    surfaces: Mapping[str, float | None] = field(default_factory=dict)
+    panels: Mapping[str, float | None] = field(default_factory=dict)
+    ambient: float | None = None
+    curtailed: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class SurfaceState:
+    """What a surface measures and what it should measure."""
+
+    irradiance: float | None
+    expected_power: float | None = None
+    performance: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PanelState:
+    """What a panel should deliver, and what stands in its way."""
+
+    # Share of the beam blocked at this sun position; None while the sun is
+    # behind the panel or below the horizon.
+    shading: float | None = None
+    # False while the value comes from the surface's horizon, not the panel.
+    learned: bool = False
+    expected_power: float | None = None
+    performance: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PlantState:
+    """Everything known about one moment."""
+
+    sun: Sun
+    reason: Reason
+    light: Light | None = None
+    facades: dict[str, float] = field(default_factory=dict)
+    surfaces: dict[str, SurfaceState] = field(default_factory=dict)
+    panels: dict[str, PanelState] = field(default_factory=dict)
+    model_error: float | None = None
+
+    @property
+    def valid(self) -> bool:
+        """True while the light can be trusted."""
+        return self.reason is Reason.OK
+
+
+def _temperature_factor(ambient: float, irradiance: float) -> float:
+    cell = ambient + _HEATING * irradiance
+    return 1 + _TEMPERATURE_COEFFICIENT * (cell - 25)
+
+
+def _to_irradiance(
+    power: float, peak: float, efficiency: float, ambient: float
+) -> float:
+    """Light in the panel plane that explains the measured power."""
+    raw = max(power, 0.0) / peak * 1000 / efficiency
+    # The panel is warmed by the light we are looking for; three rounds bring
+    # the error below 0.01 %.
+    irradiance = raw
+    for _ in range(3):
+        irradiance = raw / _temperature_factor(ambient, irradiance)
+    return irradiance
+
+
+def _to_power(
+    irradiance: float, peak: float, efficiency: float, ambient: float
+) -> float:
+    """Power a panel delivers in this light."""
+    factor = _temperature_factor(ambient, irradiance)
+    return irradiance * peak / 1000 * efficiency * factor
+
+
+def _upper_quartile(values: Sequence[float]) -> float:
+    """Combine the panels of a surface into one light reading.
+
+    Shade, dirt and faults only ever make a panel read too low, so the better
+    panels are the ones that tell the light. Measured gain over the plain mean:
+    docs/validation.md.
+    """
+    ordered = sorted(values)
+    position = 0.75 * (len(ordered) - 1)
+    index = int(position)
+    upper = ordered[min(index + 1, len(ordered) - 1)]
+    return ordered[index] + (upper - ordered[index]) * (position - index)
+
+
+def _distinct_orientations(surfaces: Sequence[Surface]) -> bool:
+    first = surfaces[0]
+    return any(
+        angle_between((first.azimuth, first.tilt), (s.azimuth, s.tilt))
+        < _SAME_ORIENTATION
+        for s in surfaces[1:]
+    )
+
+
+def _ratio(measured: float, expected: float) -> float | None:
+    return measured / expected if expected >= _COMPARE_MIN else None
+
+
+class Plant:
+    """Surfaces, facades and the learned shading of the panels."""
+
+    def __init__(
+        self,
+        surfaces: Sequence[Surface],
+        facades: Sequence[Facade] = (),
+        shading: dict[str, ShadingMap] | None = None,
+    ) -> None:
+        self.surfaces = tuple(surfaces)
+        self.facades = tuple(facades)
+        known = shading or {}
+        self.shading = {
+            p: known.get(p, ShadingMap()) for s in self.surfaces for p in s.panels
+        }
+
+    def evaluate(self, sun: Sun, readings: Readings, day: str) -> PlantState:
+        """Work out the state for one moment and learn from it.
+
+        ``day`` is the local date; the shading maps count days, not samples.
+        """
+        ambient = DEFAULT_AMBIENT if readings.ambient is None else readings.ambient
+        panels: dict[str, float] = {}
+        measured: dict[str, float] = {}
+        for surface in self.surfaces:
+            own = [
+                _to_irradiance(power, surface.panel_peak, surface.efficiency, ambient)
+                for p in surface.panels
+                if (power := readings.panels.get(p)) is not None
+            ]
+            if own:
+                measured[surface.id] = _upper_quartile(own)
+            elif (power := readings.surfaces.get(surface.id)) is not None:
+                measured[surface.id] = _to_irradiance(
+                    power, surface.peak_power, surface.efficiency, ambient
+                )
+            for p in surface.panels:
+                if (power := readings.panels.get(p)) is not None:
+                    panels[p] = _to_irradiance(
+                        power, surface.panel_peak, surface.efficiency, ambient
+                    )
+
+        light, reason, error = self._solve(sun, measured, readings.curtailed)
+        seen = {s: SurfaceState(irradiance=v) for s, v in measured.items()}
+        if light is None:
+            return PlantState(sun, reason, surfaces=seen)
+
+        facades = {
+            f.id: beam_on_plane(light.dni, sun, f.azimuth, f.tilt) for f in self.facades
+        }
+        surface_states: dict[str, SurfaceState] = {}
+        panel_states: dict[str, PanelState] = {}
+        for surface in self.surfaces:
+            surface_states[surface.id] = self._surface(
+                surface, sun, light, measured, panels, panel_states, ambient, day
+            )
+        return PlantState(
+            sun, reason, light, facades, surface_states, panel_states, error
+        )
+
+    def _solve(
+        self, sun: Sun, measured: dict[str, float], curtailed: bool
+    ) -> tuple[Light | None, Reason, float | None]:
+        if sun.elevation <= 0:
+            # Optimizers and inverters often go offline at night. Darkness
+            # needs no measurement.
+            return make_light(sun, 0.0, 0.0), Reason.OK, None
+        used = [s for s in self.surfaces if s.used_for_light and s.id in measured]
+        if not used:
+            return None, Reason.NO_DATA, None
+        if not _distinct_orientations(used):
+            configured = [s for s in self.surfaces if s.used_for_light]
+            missing = _distinct_orientations(configured)
+            return None, Reason.NO_DATA if missing else Reason.ONE_ORIENTATION, None
+        if sun.elevation > _BLACKOUT_ELEVATION and all(
+            measured[s.id] < _BLACKOUT for s in used
+        ):
+            return None, Reason.BLACKOUT, None
+        if curtailed:
+            # The inverter throttles to what the house uses: the panels no
+            # longer measure light.
+            return None, Reason.CURTAILED, None
+
+        rows = [Row(*self._weights(s, sun), measured[s.id]) for s in used]
+        light = solve_light(sun, rows)
+        if light is None:
+            return None, Reason.GEOMETRY, None
+        # With two surfaces the fit is exact and proves nothing.
+        error = None
+        if len(rows) > 2:
+            modelled = [r.beam * light.dni + r.diffuse * light.dhi for r in rows]
+            total = sum(modelled)
+            if total / len(rows) > _COMPARE_MIN:
+                off = (abs(r.poa - m) for r, m in zip(rows, modelled, strict=True))
+                error = sum(off) / total
+        return light, Reason.OK, error
+
+    @staticmethod
+    def _open(surface: Surface, sun: Sun) -> float:
+        return float(sun.elevation >= surface.horizon.elevation(sun.azimuth))
+
+    def _weights(
+        self, surface: Surface, sun: Sun, transmission: float | None = None
+    ) -> tuple[float, float]:
+        cos_inc = cos_incidence(sun, surface.azimuth, surface.tilt)
+        if transmission is None:
+            transmission = self._open(surface, sun)
+        return coefficients(sun, cos_inc, surface.tilt, transmission)
+
+    def _surface(
+        self,
+        surface: Surface,
+        sun: Sun,
+        light: Light,
+        measured: dict[str, float],
+        panels: dict[str, float],
+        states: dict[str, PanelState],
+        ambient: float,
+        day: str,
+    ) -> SurfaceState:
+        if surface.panels:
+            for p in surface.panels:
+                states[p] = self._panel(surface, p, sun, light, panels.get(p), ambient)
+                self._learn(surface, p, sun, light, panels.get(p), day)
+            expected_power = sum(states[p].expected_power or 0 for p in surface.panels)
+            known = [p for p in surface.panels if p in panels]
+            total = [self._expected(surface, p, sun, light) for p in known]
+            performance = None
+            if known:
+                performance = _ratio(
+                    sum(panels[p] for p in known) / len(known), sum(total) / len(total)
+                )
+        else:
+            beam, diffuse = self._weights(surface, sun)
+            expected = beam * light.dni + diffuse * light.dhi
+            expected_power = _to_power(
+                expected, surface.peak_power, surface.efficiency, ambient
+            )
+            own = measured.get(surface.id)
+            performance = None if own is None else _ratio(own, expected)
+        return SurfaceState(measured.get(surface.id), expected_power, performance)
+
+    def _expected(self, surface: Surface, panel: str, sun: Sun, light: Light) -> float:
+        shading = self.shading[panel]
+        beam, diffuse = self._weights(surface, sun, shading.transmission(sun))
+        return shading.gain * (beam * light.dni + diffuse * light.dhi)
+
+    def _panel(
+        self,
+        surface: Surface,
+        panel: str,
+        sun: Sun,
+        light: Light,
+        own: float | None,
+        ambient: float,
+    ) -> PanelState:
+        expected = self._expected(surface, panel, sun, light)
+        blocked, learned = None, False
+        if cos_incidence(sun, surface.azimuth, surface.tilt) > _LEARN_COS / 2:
+            share = self.shading[panel].transmission(sun)
+            learned = share is not None
+            blocked = 1 - (self._open(surface, sun) if share is None else share)
+        return PanelState(
+            shading=blocked,
+            learned=learned,
+            expected_power=_to_power(
+                expected, surface.panel_peak, surface.efficiency, ambient
+            ),
+            performance=None if own is None else _ratio(own, expected),
+        )
+
+    def _learn(
+        self,
+        surface: Surface,
+        panel: str,
+        sun: Sun,
+        light: Light,
+        own: float | None,
+        day: str,
+    ) -> None:
+        cos_inc = cos_incidence(sun, surface.azimuth, surface.tilt)
+        if own is None or light.dni < _LEARN_DNI or cos_inc < _LEARN_COS:
+            return
+        ground_beam, diffuse = self._weights(surface, sun, 0.0)
+        indirect = ground_beam * light.dni + diffuse * light.dhi
+        if own < _FAULT_SHARE * indirect:
+            return
+        self.shading[panel].learn(sun, day, (own - indirect) / (cos_inc * light.dni))

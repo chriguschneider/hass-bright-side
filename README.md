@@ -23,8 +23,36 @@
 
 ## What it does
 
-TODO(repo-standard): what someone gets from this, in plain words, before
-any technical detail.
+Your solar panels already know how strong the sun is. Solar Twin reads that
+out of them.
+
+- **Sun and sky, separated.** Panels that face different ways reveal how much
+  light comes straight from the sun and how much from the sky. A bright grey
+  day no longer looks like sunshine.
+- **Every facade.** How much sun is on the south windows, the east wall or a
+  roof window right now, and whether that calls for shading. No light sensor
+  needed there.
+- **Every panel.** With optimizers or microinverters, Solar Twin learns which
+  panel is in the shade of the chimney at what time of day, and shows how each
+  one performs against what it should deliver.
+- **It says when it does not know.** Missing data, a throttled plant or an
+  unsuitable sun position are reported, with the reason.
+
+It only provides values. Moving the blinds stays with your automations.
+
+A yield forecast that corrects itself by the measurement is planned
+([issues](https://github.com/chriguschneider/hass-solar-twin/issues)).
+
+> **Early version.** It works, but it has run on very few plants so far.
+
+### What you need
+
+- At least **two surfaces that face clearly different ways**, each with its own
+  power reading (string, microinverter or optimizer). One orientation alone
+  cannot separate sun and sky.
+- A plant that is not throttled all the time. With a full battery and no
+  feed-in, panels stop measuring light; Solar Twin detects that.
+- Snow on the panels makes the light unusable until it is gone.
 
 ## Installation
 
@@ -42,7 +70,60 @@ Copy `custom_components/solar_twin/` into your Home Assistant
 
 ## Configuration
 
-TODO(repo-standard): options, entities, examples.
+1. **Add the integration.** All fields are optional: an outdoor temperature, the
+   three sensors that reveal a throttled plant, and an entity that knows summer
+   from winter.
+2. **Add panel surface**, once per orientation: direction, tilt and rated power,
+   plus either one power sensor or all sensors of its panels.
+3. **Add facade**, once per wall or roof window that interests you.
+
+The **horizon** of a surface describes what stands in front of it: one line per
+point, direction and height in degrees.
+
+```
+0    5
+100  20
+130  4
+```
+
+### Entities
+
+| Where | Entity | Meaning |
+|---|---|---|
+| Plant | Direct normal, diffuse, global and direct horizontal irradiance | The light, in W/m² |
+| | Clear sky index | 100 % is a cloudless sky |
+| | Sunshine, Sunshine today | Direct sun above 120 W/m² (WMO), and its hours |
+| | Irradiance valid | Off while the light cannot be trusted; `reason` says why |
+| | Model error | How well the surfaces agree with each other |
+| | Shading threshold summer / winter | From how much sun a facade should be shaded |
+| Facade | Direct sun | Sunlight on it without the light of the sky, in W/m² |
+| | Shade | On while the sun calls for shading |
+| Surface | Irradiance, Expected power, Performance | Measured, calculated, and one against the other |
+| Panel | Shading, Performance | Share of the sun blocked right now, and measured against expected |
+
+### Closing a blind
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.south_windows_shade
+    to: "on"
+    for: "00:02:00"
+conditions:
+  - condition: state
+    entity_id: binary_sensor.solar_twin_irradiance_valid
+    state: "on"
+actions:
+  - action: cover.close_cover
+    target:
+      entity_id: cover.living_room
+```
+
+## How good is it?
+
+On one real plant the light of a day was on average 5 % off a public weather
+station a few kilometres away, and 13 % off in November and December. Numbers, limits and method:
+[`docs/validation.md`](docs/validation.md).
 
 ## AI-assisted development
 

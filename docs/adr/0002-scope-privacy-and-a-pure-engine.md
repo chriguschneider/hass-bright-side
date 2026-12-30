@@ -1,0 +1,40 @@
+# ADR-0002: Read only, no real house in the repo, a core without Home Assistant
+
+- **Status:** Accepted
+- **Date:** 2026-12-30
+
+## Context
+
+The calculation started as Home Assistant templates for one house: several
+hundred lines of Jinja that could not be tested, with the layout of that house
+written into them. Moving it into a public integration raises three questions:
+what it may do, what may be published, and how it is tested.
+
+## Decision
+
+1. **It answers questions, it moves nothing.** No covers, batteries, heating
+   or prices. Solar Twin provides sensors, binary sensors and settings of its
+   own; automations decide. Allowed platforms are read-only ones plus
+   `number`/`select` for its own settings. It calls no service of another
+   integration.
+2. **No real plant in the repo.** No coordinates, addresses, entity lists,
+   horizon files or recorded readings of a real house in code, tests,
+   fixtures, docs, issues or examples. Tests use the invented plant in
+   `tests/synthetic.py`. Aggregated error figures without place or layout are
+   allowed (`docs/validation.md`). The location is read from Home Assistant at
+   runtime and never stored in the config entry; diagnostics redact everything
+   it could be derived from, including the sun position.
+3. **The core is pure.** Everything in `custom_components/solar_twin/engine/`
+   uses the standard library only and imports nothing from outside that
+   package. `tests/test_engine_is_pure.py` enforces it. No runtime
+   requirements in `manifest.json`.
+4. **Licences.** The repo is MIT. Code from GPL projects (Helios, Swiss Solar
+   Forecast) is not copied or translated into it. Published formulas are
+   fine and get their source in a comment.
+
+## Consequences
+
+The core can be replayed against private recordings outside the repo in
+seconds, which is how every constant was checked. A feature that wants to
+control something belongs in an automation or blueprint. A new weather source
+needs an ADR of its own (ADR-0005).

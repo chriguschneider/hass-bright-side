@@ -1,0 +1,40 @@
+# ADR-0003: Direct and diffuse light by least squares over the surfaces
+
+- **Status:** Accepted
+- **Date:** 2026-12-30
+
+## Context
+
+A light sensor reports one number for sun and sky together. Shading needs the
+sun alone: a bright overcast sky must not close the blinds. Surfaces that face
+different ways see the same sun and sky under different angles, so their
+readings can be separated.
+
+## Decision
+
+- Solve `poa = DNI·cos(incidence) + DHI·sky_view + albedo·GHI·ground_view` for
+  DNI and DHI by least squares over all surfaces used for light
+  (`engine/light.py`). The sky is isotropic, the albedo 0.2.
+- **Efficiency is an input, never part of the fit.** Fitting it as well is
+  degenerate: scaling every efficiency by c and the light by 1/c fits equally
+  well, and the solution drifts to impossible values.
+- **No circumsolar sky model inside the solver.** It feeds back on itself.
+- DNI is limited to 102 % of the Meinel clear-sky value. When a limit is hit,
+  DHI is solved again against the limited DNI.
+- When no surface sees the sun, DNI is 0 and only DHI is solved.
+- When all surfaces see sun and sky in the same proportion (an east/west roof
+  at noon), the answer is "unknown" with the reason `geometry`, not a guess.
+- **Facades get the direct beam only.** Every wall sees half the sky whichever
+  way it faces, so the diffuse part is the same for all of them and hides
+  which one the sun is on.
+- Consumers learn whether to trust the light from `irradiance_valid` and its
+  `reason`. Shading demand holds its last state meanwhile; it never falls back
+  to "no sun".
+
+## Consequences
+
+At least two surfaces with clearly different orientation and their own power
+reading are required. Snow on the panels and a throttled inverter make the
+light unusable; both have to be detected, not averaged away. A surface facing
+away from the sun reads too bright in winter, because the real sky is darker
+on that side (`docs/validation.md`).

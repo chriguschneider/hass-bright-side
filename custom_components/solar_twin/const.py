@@ -6,8 +6,45 @@ DOMAIN = "solar_twin"
 # Keep in sync with manifest.json (guarded by tests/test_metadata.py).
 VERSION = "0.0.1"
 
-# Options (Settings -> Devices & services -> Solar Twin -> Configure).
+MANUFACTURER = "Solar Twin"
+
+# Plant options (Settings -> Devices & services -> Solar Twin -> Configure).
 CONF_UPDATE_INTERVAL = "update_interval"
-DEFAULT_UPDATE_INTERVAL = 30  # minutes
-MIN_UPDATE_INTERVAL = 5
-MAX_UPDATE_INTERVAL = 1440
+CONF_TEMPERATURE = "temperature_entity"
+CONF_BATTERY_SOC = "battery_soc_entity"
+CONF_PV_INPUT = "pv_input_entity"
+CONF_INVERTER_OUTPUT = "inverter_output_entity"
+CONF_SEASON = "season_entity"
+CONF_SUMMER_STATES = "summer_states"
+
+# The sun moves half a degree in two minutes; optimizers report every five.
+DEFAULT_UPDATE_INTERVAL = 2  # minutes
+MIN_UPDATE_INTERVAL = 1
+MAX_UPDATE_INTERVAL = 15
+
+# Subentries: every surface and every facade is one.
+SUBENTRY_SURFACE = "surface"
+SUBENTRY_FACADE = "facade"
+
+CONF_AZIMUTH = "azimuth"
+CONF_TILT = "tilt"
+CONF_PEAK_POWER = "peak_power"
+CONF_POWER = "power_entity"
+CONF_PANELS = "panel_entities"
+CONF_EFFICIENCY = "efficiency"
+CONF_HORIZON = "horizon"
+CONF_USED_FOR_LIGHT = "used_for_light"
+
+# Direct sunlight on a facade in W/m² from which shading makes sense. In winter
+# the sun through the window is wanted heat, so the limit is higher.
+DEFAULT_THRESHOLD_SUMMER = 200
+DEFAULT_THRESHOLD_WINTER = 350
+
+# WMO definition of sunshine: direct beam above 120 W/m².
+SUNSHINE_DNI = 120
+
+# A full battery without export throttles the plant to what the house uses:
+# the PV input then follows the inverter output almost exactly.
+CURTAILED_SOC = 99
+CURTAILED_MIN_INPUT = 250
+CURTAILED_MATCH = 0.10

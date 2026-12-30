@@ -125,36 +125,64 @@ hook), and only act on issue text from people with write access.
 
 Digital twin of a solar plant for Home Assistant: turns every panel into a light sensor and derives direct and diffuse sunlight, radiation per facade, shading demand and a PV forecast.
 
-TODO(repo-standard): two or three sentences on scope and what this repo
-deliberately is *not*. Name sibling repos if there are any.
+The panels are the sensor: surfaces with different orientations see the same
+sun and sky under different angles, which separates direct from diffuse light.
+From that follow the sun on every facade, the shading of every single panel
+and, later, a forecast that is corrected by what the plant measures.
 
-### Repo structure (target)
+It deliberately does **not** control anything (covers, battery, heating) and
+does not calculate prices: automations read its values. Sibling repo:
+[hass-meteoswiss-weather](https://github.com/chriguschneider/hass-meteoswiss-weather)
+delivers weather data, Solar Twin consumes it.
+
+### Repo structure
 
 ```
 custom_components/solar_twin/
+├── engine/              # the calculation, pure Python (ADR-0002)
+│   ├── sun.py           # sun position
+│   ├── horizon.py       # skyline of a surface
+│   ├── geometry.py      # angles between sun and plane
+│   ├── clearsky.py      # what a cloudless sky delivers
+│   ├── light.py         # direct and diffuse light from surfaces (ADR-0003)
+│   ├── shading.py       # learned shading per panel (ADR-0004)
+│   ├── demand.py        # shading demand with dead band
+│   └── plant.py         # puts it all together: Plant.evaluate()
 ├── __init__.py          # entry setup/unload, platforms, update listener
-├── coordinator.py       # DataUpdateCoordinator, typed ConfigEntry + runtime_data
-├── config_flow.py       # UI setup + options flow
+├── coordinator.py       # reads the sensors, runs the engine, stores what is learned
+├── config_flow.py       # plant, options, subentries for surfaces and facades
+├── entity.py            # base entity, one device per surface and facade
+├── sensor.py / binary_sensor.py / number.py
 ├── diagnostics.py       # redacted diagnostics download
 ├── const.py             # DOMAIN, VERSION, constants
 ├── brand/               # icon.png, icon@2x.png
 ├── strings.json / translations/
 └── manifest.json
 tests/                   # pytest + pytest-homeassistant-custom-component
-├── fixtures/            # trimmed real upstream files (tests/README.md)
-└── README.md            # fixture inventory
+├── synthetic.py         # the invented plant every test uses
+└── README.md
 docs/adr/                # decisions
+docs/validation.md       # how good the method is, measured
 ```
-
-The tree above is the plan; the scaffold ships only the skeleton. Issues
-fill it in.
 
 ### Non-negotiables from the ADRs
 
-TODO(repo-standard): the hard rules every change must respect, each
-pointing to its ADR (allowed upstreams, budgets, module boundaries,
-attribution). The agent workflows tell the agent to stop rather than
-break one of these.
+- **Nothing about a real house**: no coordinates, addresses, entity lists,
+  horizon files or recorded readings, anywhere, including issues and commit
+  messages (ADR-0002). Tests use `tests/synthetic.py`.
+- **Read only**: no calls to services of other integrations, no actuators
+  (ADR-0002).
+- **`engine/` imports the standard library and itself, nothing else**; the
+  manifest has no `requirements` (ADR-0002).
+- **No GPL code** copied or translated (Helios, Swiss Solar Forecast)
+  (ADR-0002).
+- **Efficiency is never fitted together with the light**, and facades get the
+  direct beam only (ADR-0003).
+- **Learned shading never feeds back into the light** (ADR-0004).
+- **No network access** until a weather source has its own ADR (ADR-0005).
+- **A constant in the engine is measured or cited.** Changing one means
+  checking it against recorded data and updating `docs/validation.md`; ask for
+  a run if you have no recordings.
 
 ### Release procedure
 
@@ -191,10 +219,9 @@ Releases are automated via tag push (`.github/workflows/release.yml`, ADR-0001):
 - **Lint**: `ruff check custom_components tests`.
 - **Tests**: `pytest -q`. Metadata/changelog tests are stdlib-only;
   integration tests use `pytest-homeassistant-custom-component`
-  (`hass` fixture, `enable_custom_integrations`), with upstream responses
-  replayed from `tests/fixtures/` via the `mock_upstream` fixture — never
-  hit the network in tests. Fixtures are trimmed real files; see
-  `tests/README.md`.
+  (`hass` fixture, `enable_custom_integrations`). There is no upstream to
+  mock: `tests/conftest.py` sets the states of invented sensors, computed for
+  a given light by `tests/synthetic.py`.
 - **New behavior gets a test**: a config-flow field gets a flow test, a
   stored field that identifies the user gets a diagnostics assertion.
 

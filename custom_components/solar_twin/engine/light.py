@@ -1,0 +1,120 @@
+"""Direct and diffuse sunlight from surfaces that face different ways.
+
+Every surface sees the same sun and the same sky, only under another angle:
+
+    poa = DNI * cos(incidence) + DHI * sky_view + albedo * GHI * ground_view
+
+With the sun position known this is linear in two unknowns, DNI and DHI, so
+two surfaces of different orientation are enough and more make it robust.
+
+Two things that do not work, so nobody retries them (ADR-0003):
+
+- Fitting the efficiency together with the light. Scaling every efficiency by
+  c and the light by 1/c gives the same fit, so the solution drifts away.
+- A circumsolar (Hay-Davies) sky inside the solver. It feeds back on itself
+  and the beam runs away.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from math import radians, sin
+
+from .clearsky import clear_sky_dni, clear_sky_ghi
+from .geometry import ALBEDO, sky_view
+from .sun import Sun
+
+# Beam cannot exceed what a cloudless atmosphere lets through; 2 % margin for
+# the error of the clear-sky model itself.
+_CEILING = 1.02
+# Below this weight no surface sees the sun and only the sky can be solved. A
+# free surface contributes about 0.5, a fully shaded set stays below 0.005.
+_MIN_BEAM_WEIGHT = 0.02
+# sin² of the angle between the two columns of the system. Close to 0 every
+# surface sees sun and sky in the same proportion (an east/west roof at noon)
+# and the split between the two would be noise.
+_MIN_SEPARATION = 0.02
+
+
+@dataclass(frozen=True, slots=True)
+class Row:
+    """One surface's equation: ``beam * DNI + diffuse * DHI = poa``."""
+
+    beam: float
+    diffuse: float
+    poa: float
+
+
+@dataclass(frozen=True, slots=True)
+class Light:
+    """The light of sun and sky, independent of any surface."""
+
+    dni: float
+    dhi: float
+    ghi: float
+    direct_horizontal: float
+    clear_sky_dni: float
+    # GHI as a share of a cloudless sky; None while the sun is too low.
+    clear_sky_index: float | None
+
+
+def coefficients(
+    sun: Sun, cos_inc: float, tilt: float, transmission: float = 1.0
+) -> tuple[float, float]:
+    """Return the beam and diffuse weight of a plane.
+
+    ``transmission`` is the share of the beam that reaches the plane past
+    trees, chimneys and neighbours. The sky and the ground are not shaded.
+    """
+    ground = 1 - sky_view(tilt)
+    sin_el = max(sin(radians(sun.elevation)), 0.0)
+    beam = transmission * cos_inc + ALBEDO * sin_el * ground
+    return beam, sky_view(tilt) + ALBEDO * ground
+
+
+def make_light(sun: Sun, dni: float, dhi: float) -> Light:
+    """Complete the derived values from beam and diffuse light."""
+    beam = dni * max(sin(radians(sun.elevation)), 0.0)
+    clear = clear_sky_ghi(sun)
+    ghi = beam + dhi
+    return Light(
+        dni=dni,
+        dhi=dhi,
+        ghi=ghi,
+        direct_horizontal=beam,
+        clear_sky_dni=clear_sky_dni(sun),
+        clear_sky_index=ghi / clear if clear > 20 else None,
+    )
+
+
+def solve_light(sun: Sun, rows: Sequence[Row]) -> Light | None:
+    """Fit beam and diffuse light to the surfaces (least squares).
+
+    Returns None when the surfaces cannot tell sun and sky apart right now.
+    """
+    s11 = sum(r.beam * r.beam for r in rows)
+    s12 = sum(r.beam * r.diffuse for r in rows)
+    s22 = sum(r.diffuse * r.diffuse for r in rows)
+    b1 = sum(r.beam * r.poa for r in rows)
+    b2 = sum(r.diffuse * r.poa for r in rows)
+    if s22 <= 0:
+        return None
+
+    if s11 < _MIN_BEAM_WEIGHT:
+        # Night, or every surface behind its own horizon: the beam is not
+        # measurable and only the sky is left. Zero is what the surfaces see.
+        return make_light(sun, 0.0, max(b2 / s22, 0.0))
+
+    det = s11 * s22 - s12 * s12
+    if det / (s11 * s22) < _MIN_SEPARATION:
+        return None
+
+    dni = (b1 * s22 - b2 * s12) / det
+    dhi = (s11 * b2 - s12 * b1) / det
+    limit = _CEILING * clear_sky_dni(sun)
+    clipped = min(max(dni, 0.0), limit)
+    if clipped != dni:
+        # The beam hit a physical limit: solve the sky again against it.
+        dhi = (b2 - s12 * clipped) / s22
+    return make_light(sun, clipped, max(dhi, 0.0))

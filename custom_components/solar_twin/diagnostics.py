@@ -1,4 +1,4 @@
-"""Diagnostics for Solar Twin (Settings -> Devices & services -> ⋮ -> Download diagnostics).
+"""Diagnostics download for Solar Twin.
 
 Users attach this file to bug reports, and bug reports are public: every
 secret and everything that locates the user is redacted. Add new keys to
@@ -7,7 +7,7 @@ secret and everything that locates the user is redacted. Add new keys to
 
 from __future__ import annotations
 
-from dataclasses import asdict, is_dataclass
+from dataclasses import asdict
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
@@ -22,7 +22,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant
 
-from .const import VERSION
+from .const import CONF_HORIZON, VERSION
 from .coordinator import IntegrationConfigEntry
 
 TO_REDACT = {
@@ -33,6 +33,14 @@ TO_REDACT = {
     CONF_PASSWORD,
     CONF_TOKEN,
     CONF_USERNAME,
+    # Sun position plus time of day gives away where the plant stands, and the
+    # clear-sky values follow directly from the sun position.
+    "sun",
+    "clear_sky_dni",
+    "clear_sky_index",
+    "direct_horizontal",
+    # The skyline around the house.
+    CONF_HORIZON,
     "serial",
     "serial_number",
     "unique_id",
@@ -44,11 +52,9 @@ async def async_get_config_entry_diagnostics(
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
     coordinator = entry.runtime_data.coordinator
-    data = coordinator.data
     # async_redact_data only walks dicts and lists; a dataclass would slip
     # through unredacted.
-    if is_dataclass(data) and not isinstance(data, type):
-        data = asdict(data)
+    data = asdict(coordinator.data) if coordinator.data else None
     return async_redact_data(
         {
             "version": VERSION,
@@ -57,6 +63,14 @@ async def async_get_config_entry_diagnostics(
                 "unique_id": entry.unique_id,
                 "data": dict(entry.data),
                 "options": dict(entry.options),
+                "subentries": [
+                    {"type": s.subentry_type, "title": s.title, "data": dict(s.data)}
+                    for s in entry.subentries.values()
+                ],
+            },
+            "learned_sun_positions": {
+                panel: shading.known_bins
+                for panel, shading in coordinator.plant.shading.items()
             },
             "coordinator": {
                 "last_update_success": coordinator.last_update_success,

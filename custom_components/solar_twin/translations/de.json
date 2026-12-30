@@ -3,23 +3,254 @@
     "step": {
       "user": {
         "title": "Solar Twin",
-        "description": "Solar Twin einrichten."
+        "description": "Alle Felder sind freiwillig. Die Panelflächen und Fassaden danach auf der Seite der Integration hinzufügen.",
+        "data": {
+          "temperature_entity": "Aussentemperatur",
+          "battery_soc_entity": "Ladestand der Batterie",
+          "pv_input_entity": "PV-Eingang des Wechselrichters",
+          "inverter_output_entity": "Ausgang des Wechselrichters",
+          "season_entity": "Jahreszeit",
+          "summer_states": "Zustände, die Sommer bedeuten"
+        },
+        "data_description": {
+          "temperature_entity": "Warme Panels liefern weniger. Ohne Sensor wird mit 20 °C gerechnet.",
+          "battery_soc_entity": "Die nächsten drei gehören zusammen: Sie erkennen, wenn eine volle Batterie die Anlage drosselt. Alle drei leer lassen, wenn immer eingespeist werden kann.",
+          "pv_input_entity": "Leistung von den Panels in den Wechselrichter.",
+          "inverter_output_entity": "Leistung vom Wechselrichter an Haus und Netz.",
+          "season_entity": "Entscheidet zwischen der Sommer- und der Winterschwelle für die Beschattung. Ohne Angabe gilt April bis September als Sommer (Südhalbkugel: Oktober bis März).",
+          "summer_states": "Zum Beispiel: on, oder Summer."
+        }
       }
     },
+    "error": {
+      "curtailment_incomplete": "Ladestand, PV-Eingang und Ausgang des Wechselrichters alle drei ausfüllen oder alle drei leer lassen.",
+      "summer_states_missing": "Angeben, welche Zustände der Jahreszeit Sommer bedeuten."
+    },
     "abort": {
-      "single_instance_allowed": "Bereits eingerichtet. Es ist nur eine Konfiguration möglich."
+      "single_instance_allowed": "Bereits eingerichtet. Nur eine Einrichtung ist möglich."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Solar Twin – Optionen",
+        "title": "Solar Twin Optionen",
         "data": {
-          "update_interval": "Aktualisierungsintervall (Minuten)"
+          "temperature_entity": "Aussentemperatur",
+          "battery_soc_entity": "Ladestand der Batterie",
+          "pv_input_entity": "PV-Eingang des Wechselrichters",
+          "inverter_output_entity": "Ausgang des Wechselrichters",
+          "season_entity": "Jahreszeit",
+          "summer_states": "Zustände, die Sommer bedeuten",
+          "update_interval": "Aktualisierung alle"
         },
         "data_description": {
-          "update_interval": "Wie oft die Daten abgerufen werden."
+          "temperature_entity": "Warme Panels liefern weniger. Ohne Sensor wird mit 20 °C gerechnet.",
+          "battery_soc_entity": "Die nächsten drei gehören zusammen: Sie erkennen, wenn eine volle Batterie die Anlage drosselt. Alle drei leer lassen, wenn immer eingespeist werden kann.",
+          "pv_input_entity": "Leistung von den Panels in den Wechselrichter.",
+          "inverter_output_entity": "Leistung vom Wechselrichter an Haus und Netz.",
+          "season_entity": "Entscheidet zwischen der Sommer- und der Winterschwelle für die Beschattung. Ohne Angabe gilt April bis September als Sommer (Südhalbkugel: Oktober bis März).",
+          "summer_states": "Zum Beispiel: on, oder Summer.",
+          "update_interval": "Neue Messwerte der Panels werden sofort verwendet; dieser Takt hält dazwischen den Sonnenstand aktuell."
         }
+      }
+    },
+    "error": {
+      "curtailment_incomplete": "Ladestand, PV-Eingang und Ausgang des Wechselrichters alle drei ausfüllen oder alle drei leer lassen.",
+      "summer_states_missing": "Angeben, welche Zustände der Jahreszeit Sommer bedeuten."
+    }
+  },
+  "config_subentries": {
+    "surface": {
+      "entry_type": "Panelfläche",
+      "initiate_flow": {
+        "user": "Panelfläche hinzufügen",
+        "reconfigure": "Panelfläche ändern"
+      },
+      "step": {
+        "user": {
+          "title": "Panelfläche hinzufügen",
+          "description": "Panels mit gleicher Ausrichtung. Sobald zwei Flächen verschieden ausgerichtet sind, lässt sich das Licht in Sonne und Himmel trennen.",
+          "data": {
+            "name": "Name",
+            "azimuth": "Ausrichtung",
+            "tilt": "Neigung",
+            "peak_power": "Nennleistung der ganzen Fläche",
+            "power_entity": "Leistung der Fläche",
+            "panel_entities": "Leistung der einzelnen Panels",
+            "efficiency": "Wirkungsgrad",
+            "used_for_light": "Für die Lichtberechnung verwenden",
+            "horizon": "Horizont"
+          },
+          "data_description": {
+            "azimuth": "Blickrichtung: 0 Nord, 90 Ost, 180 Süd, 270 West.",
+            "tilt": "0 ist flach, 90 ist eine Wand.",
+            "peak_power": "Summe der Nennleistung aller Panels dieser Fläche.",
+            "power_entity": "Ein Sensor für die ganze Fläche, zum Beispiel der String. Nicht nötig, wenn einzelne Panels gewählt sind.",
+            "panel_entities": "Ein Sensor pro Panel, zum Beispiel von Optimierern oder Mikrowechselrichtern. Alle Panels der Fläche wählen: Die Nennleistung wird durch ihre Anzahl geteilt.",
+            "efficiency": "Anteil der Nennleistung, der nach Schmutz, Kabeln und Wechselrichter wirklich ankommt. Üblich sind 87 bis 93 %.",
+            "used_for_light": "Bei einer stark beschatteten Fläche ausschalten. Sie wird weiter berechnet, bestimmt aber das Licht nicht mehr mit.",
+            "horizon": "Eine Zeile pro Punkt: Richtung und Höhe der Horizontlinie in Grad, zum Beispiel 120 15. Leer bedeutet freie Sicht."
+          }
+        },
+        "reconfigure": {
+          "title": "Panelfläche ändern",
+          "description": "Panels mit gleicher Ausrichtung. Sobald zwei Flächen verschieden ausgerichtet sind, lässt sich das Licht in Sonne und Himmel trennen.",
+          "data": {
+            "name": "Name",
+            "azimuth": "Ausrichtung",
+            "tilt": "Neigung",
+            "peak_power": "Nennleistung der ganzen Fläche",
+            "power_entity": "Leistung der Fläche",
+            "panel_entities": "Leistung der einzelnen Panels",
+            "efficiency": "Wirkungsgrad",
+            "used_for_light": "Für die Lichtberechnung verwenden",
+            "horizon": "Horizont"
+          },
+          "data_description": {
+            "azimuth": "Blickrichtung: 0 Nord, 90 Ost, 180 Süd, 270 West.",
+            "tilt": "0 ist flach, 90 ist eine Wand.",
+            "peak_power": "Summe der Nennleistung aller Panels dieser Fläche.",
+            "power_entity": "Ein Sensor für die ganze Fläche, zum Beispiel der String. Nicht nötig, wenn einzelne Panels gewählt sind.",
+            "panel_entities": "Ein Sensor pro Panel, zum Beispiel von Optimierern oder Mikrowechselrichtern. Alle Panels der Fläche wählen: Die Nennleistung wird durch ihre Anzahl geteilt.",
+            "efficiency": "Anteil der Nennleistung, der nach Schmutz, Kabeln und Wechselrichter wirklich ankommt. Üblich sind 87 bis 93 %.",
+            "used_for_light": "Bei einer stark beschatteten Fläche ausschalten. Sie wird weiter berechnet, bestimmt aber das Licht nicht mehr mit.",
+            "horizon": "Eine Zeile pro Punkt: Richtung und Höhe der Horizontlinie in Grad, zum Beispiel 120 15. Leer bedeutet freie Sicht."
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Gespeichert."
+      },
+      "error": {
+        "no_power": "Einen Leistungssensor für die Fläche oder die Sensoren ihrer Panels wählen.",
+        "horizon_invalid": "Nicht lesbar: {detail}. Erwartet: Richtung 0 bis 360 in steigender Reihenfolge, dann Höhe 0 bis 90."
+      }
+    },
+    "facade": {
+      "entry_type": "Fassade",
+      "initiate_flow": {
+        "user": "Fassade hinzufügen",
+        "reconfigure": "Fassade ändern"
+      },
+      "step": {
+        "user": {
+          "title": "Fassade hinzufügen",
+          "description": "Eine Wand, ein Fenster oder ein Dachfenster ohne Panels. Solar Twin berechnet, wie viel direkte Sonne darauf fällt.",
+          "data": {
+            "name": "Name",
+            "azimuth": "Ausrichtung",
+            "tilt": "Neigung"
+          },
+          "data_description": {
+            "azimuth": "Blickrichtung: 0 Nord, 90 Ost, 180 Süd, 270 West.",
+            "tilt": "90 für Wand oder Fenster, die Dachneigung für ein Dachfenster, 0 für ein Oberlicht."
+          }
+        },
+        "reconfigure": {
+          "title": "Fassade ändern",
+          "description": "Eine Wand, ein Fenster oder ein Dachfenster ohne Panels. Solar Twin berechnet, wie viel direkte Sonne darauf fällt.",
+          "data": {
+            "name": "Name",
+            "azimuth": "Ausrichtung",
+            "tilt": "Neigung"
+          },
+          "data_description": {
+            "azimuth": "Blickrichtung: 0 Nord, 90 Ost, 180 Süd, 270 West.",
+            "tilt": "90 für Wand oder Fenster, die Dachneigung für ein Dachfenster, 0 für ein Oberlicht."
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Gespeichert."
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "sunshine": {
+        "name": "Sonnenschein"
+      },
+      "irradiance_valid": {
+        "name": "Einstrahlung gültig",
+        "state_attributes": {
+          "reason": {
+            "name": "Grund",
+            "state": {
+              "ok": "OK",
+              "no_data": "Zu wenig Paneldaten",
+              "one_orientation": "Braucht Flächen mit verschiedener Ausrichtung",
+              "geometry": "Sonnenstand lässt keine Trennung zu",
+              "blackout": "Keine Leistung bei Tageslicht",
+              "curtailed": "Anlage gedrosselt"
+            }
+          }
+        }
+      },
+      "curtailment": {
+        "name": "Drosselung"
+      },
+      "shade": {
+        "name": "Beschatten"
+      }
+    },
+    "number": {
+      "shading_threshold_summer": {
+        "name": "Beschattungsschwelle Sommer"
+      },
+      "shading_threshold_winter": {
+        "name": "Beschattungsschwelle Winter"
+      }
+    },
+    "sensor": {
+      "direct_normal_irradiance": {
+        "name": "Direktstrahlung zur Sonne"
+      },
+      "diffuse_horizontal_irradiance": {
+        "name": "Diffusstrahlung"
+      },
+      "global_horizontal_irradiance": {
+        "name": "Globalstrahlung"
+      },
+      "direct_horizontal_irradiance": {
+        "name": "Direktstrahlung waagrecht"
+      },
+      "clear_sky_dni": {
+        "name": "Direktstrahlung bei klarem Himmel"
+      },
+      "clear_sky_index": {
+        "name": "Klarheit des Himmels"
+      },
+      "shading_threshold": {
+        "name": "Beschattungsschwelle"
+      },
+      "model_error": {
+        "name": "Modellfehler"
+      },
+      "sunshine_today": {
+        "name": "Sonnenschein heute"
+      },
+      "facade_irradiance": {
+        "name": "Direkte Sonne"
+      },
+      "surface_irradiance": {
+        "name": "Einstrahlung"
+      },
+      "expected_power": {
+        "name": "Erwartete Leistung"
+      },
+      "performance": {
+        "name": "Leistung gegenüber Erwartung"
+      },
+      "panel_shading": {
+        "name": "Panel {panel} Verschattung",
+        "state_attributes": {
+          "learned": {
+            "name": "Gelernt"
+          }
+        }
+      },
+      "panel_performance": {
+        "name": "Panel {panel} Leistung gegenüber Erwartung"
       }
     }
   }
