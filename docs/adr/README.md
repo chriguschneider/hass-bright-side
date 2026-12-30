@@ -46,3 +46,4 @@ becomes `Superseded by ADR-NNNN`.
 - [0003 — Direct and diffuse light by least squares over the surfaces](0003-light-from-panels.md)
 - [0004 — The panel is the smallest unit, the surface a group of panels](0004-the-panel-is-the-smallest-unit.md)
 - [0005 — Weather sources are pluggable and optional](0005-weather-sources-are-pluggable.md)
+- [0006 — Open-Meteo is the first weather source](0006-open-meteo-as-the-first-weather-source.md)

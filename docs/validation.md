@@ -54,6 +54,28 @@ The quantile that separates a weak panel from a shaded one was chosen on the
 same data: 0.5, 0.65 and 0.8 give 8.0, 7.2 and 8.0 % on the partly shaded roof
 in November and December. These figures are therefore a little optimistic.
 
+## The weather forecast
+
+Global radiation from Open-Meteo against a public weather station in
+Switzerland, 147 days from August to December 2026. "Same day" is the newest
+run before each hour, "day before" was calculated 24 hours earlier.
+
+| Model | Same day, per day | Day before, per day | Same day, per hour | Day before, per hour |
+|---|---|---|---|---|
+| **`best_match`** (used) | 10.2 % | 14.8 % | 16.1 % | 20.8 % |
+| MeteoSwiss ICON-CH2 | 10.3 % | 13.5 % | 16.6 % | 20.6 % |
+| MeteoSwiss ICON-CH1 | 11.0 % | not available | 17.1 % | not available |
+| ICON-EU | 11.9 % | 14.5 % | 18.0 % | 20.6 % |
+| ECMWF IFS | 11.5 % | 15.0 % | 17.9 % | 21.3 % |
+| GFS | 14.6 % | 16.0 % | 22.1 % | 23.5 % |
+| Météo-France | 20.2 % | 17.1 % | 24.5 % | 23.7 % |
+| Mean of `best_match` and ICON-CH2 | 9.9 % | 13.0 % | 15.6 % | 19.6 % |
+| Yesterday repeated | – | 33.6 % | – | 39.4 % |
+
+In November and December `best_match` misses by 23.6 % (same day) and 36.4 %
+(day before) per day and forecasts 8 and 13 % too much. The diffuse share was
+not checked: the station does not publish it.
+
 ## Known limits
 
 - **A roof facing away from the sun is expected too high in winter** (+22 %).

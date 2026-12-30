@@ -181,7 +181,9 @@ docs/validation.md       # how good the method is, measured
 - **Every panel is calculated on its own**, surfaces and the plant are sums of
   panels; a surface without panel readings is the fallback (ADR-0004).
 - **Learned shading never feeds back into the light** (ADR-0004).
-- **No network access** until a weather source has its own ADR (ADR-0005).
+- **No network access without an opt-in**: the only host is the one in
+  ADR-0006, only after the user chose that source. A further source needs its
+  own ADR first (ADR-0005).
 - **A constant in the engine is measured or cited.** Changing one means
   checking it against recorded data and updating `docs/validation.md`; ask for
   a run if you have no recordings.
