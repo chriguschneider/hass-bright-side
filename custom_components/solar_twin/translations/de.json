@@ -242,6 +242,28 @@
       "facade_irradiance": {
         "name": "Direkte Sonne"
       },
+      "facade_next_hours": {
+        "name": "Direkte Sonne nächste Stunden"
+      },
+      "facade_sun_expected_at": {
+        "name": "Sonne erwartet um"
+      },
+      "facade_peak_today": {
+        "name": "Spitze direkte Sonne heute",
+        "state_attributes": {
+          "at": {
+            "name": "Um"
+          }
+        }
+      },
+      "facade_peak_tomorrow": {
+        "name": "Spitze direkte Sonne morgen",
+        "state_attributes": {
+          "at": {
+            "name": "Um"
+          }
+        }
+      },
       "surface_irradiance": {
         "name": "Einstrahlung"
       },

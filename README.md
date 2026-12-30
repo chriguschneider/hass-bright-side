@@ -35,13 +35,14 @@ out of them.
 - **Every panel.** With optimizers or microinverters, Solar Twin learns which
   panel is in the shade of the chimney at what time of day, and shows how each
   one performs against what it should deliver.
+- **What comes next, if you want it.** Choose a weather source and Solar Twin
+  forecasts the yield of today and tomorrow and the sun on every facade,
+  corrects the next hours by its own measurement, and shows how often it was
+  right.
 - **It says when it does not know.** Missing data, a throttled plant or an
   unsuitable sun position are reported, with the reason.
 
 It only provides values. Moving the blinds stays with your automations.
-
-A yield forecast that corrects itself by the measurement is planned
-([issues](https://github.com/chriguschneider/hass-solar-twin/issues)).
 
 > **Early version.** It works, but it has run on very few plants so far.
 

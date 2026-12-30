@@ -242,6 +242,28 @@
       "facade_irradiance": {
         "name": "Direct sun"
       },
+      "facade_next_hours": {
+        "name": "Direct sun next hours"
+      },
+      "facade_sun_expected_at": {
+        "name": "Sun expected at"
+      },
+      "facade_peak_today": {
+        "name": "Direct sun peak today",
+        "state_attributes": {
+          "at": {
+            "name": "At"
+          }
+        }
+      },
+      "facade_peak_tomorrow": {
+        "name": "Direct sun peak tomorrow",
+        "state_attributes": {
+          "at": {
+            "name": "At"
+          }
+        }
+      },
       "surface_irradiance": {
         "name": "Irradiance"
       },

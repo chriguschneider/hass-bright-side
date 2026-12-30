@@ -73,7 +73,7 @@ from .const import (
     SUNSHINE_DNI,
 )
 from .engine.demand import shading_demand
-from .engine.forecast import Energy, Step, energy, hourly
+from .engine.forecast import Energy, Outlook, Step, energy, hourly, outlook
 from .engine.forecast import forecast as forecast_steps
 from .engine.horizon import parse_horizon
 from .engine.nowcast import HORIZON as NOWCAST_HORIZON
@@ -106,6 +106,8 @@ FORECAST_RETRIES = tuple(timedelta(minutes=m) for m in (5, 10, 20, 40))
 _FORECAST_MIN_GAP = timedelta(minutes=30)
 # Past intervals kept from an older forecast: enough for the whole local day.
 _KEEP_PAST = timedelta(days=1)
+# "The next hours" of the direct sun on a facade.
+OUTLOOK_WINDOW = timedelta(hours=3)
 
 STORAGE_VERSION = 1
 _SAVE_INTERVAL = timedelta(minutes=15)
@@ -138,6 +140,8 @@ class TwinData:
     forecast_energy: ForecastEnergy | None = None
     # How the forecasts of the last days fared; None without a weather source.
     score: Score | None = None
+    # Direct sun expected on every facade; empty while there is no forecast.
+    outlook: dict[str, Outlook] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -387,6 +391,33 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             "forecast_age": None if age is None else int(age.total_seconds() // 60),
             "forecast_energy": None if age is None else self._forecast_energy(now),
             "score": self.scorecard.score(dt_util.as_local(now).date().isoformat()),
+            "outlook": {} if age is None else self._outlook(now),
+        }
+
+    def _outlook(self, now: datetime) -> dict[str, Outlook]:
+        """Direct sun on every facade: the next hours, the first sun, the peaks."""
+        today = dt_util.as_local(now).date()
+        bounds = [
+            (
+                dt_util.start_of_local_day(today + timedelta(days=n)),
+                dt_util.start_of_local_day(today + timedelta(days=n + 1)),
+            )
+            for n in (0, 1)
+        ]
+        threshold = self._threshold(dt_util.as_local(now))
+        config = self.hass.config
+        return {
+            f.id: outlook(
+                self._steps,
+                f.id,
+                threshold,
+                now,
+                OUTLOOK_WINDOW,
+                bounds,
+                config.latitude,
+                config.longitude,
+            )
+            for f in self.plant.facades
         }
 
     def _corrected(self, now: datetime) -> list[Step]:

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -34,7 +35,7 @@ from .coordinator import (
     IntegrationCoordinator,
     TwinData,
 )
-from .engine.forecast import Energy
+from .engine.forecast import Energy, Outlook, Peak
 from .engine.light import Light
 from .engine.plant import PanelState, SurfaceState
 from .engine.score import Error, HitRate
@@ -47,7 +48,7 @@ PARALLEL_UPDATES = 0
 class TwinSensorDescription(SensorEntityDescription):
     """A sensor and how to read it from the update."""
 
-    value: Callable[[TwinData], float | None]
+    value: Callable[[TwinData], float | datetime | None]
     attributes: Callable[[TwinData], dict[str, Any]] | None = None
     # Keep the last value while there is nothing to compare (night, dull
     # light). "Unknown" every evening would look like a fault.
@@ -253,6 +254,51 @@ def _facade_score_sensors(facade: str) -> tuple[TwinSensorDescription, ...]:
     )
 
 
+def _facade_outlook_sensors(facade: str) -> tuple[TwinSensorDescription, ...]:
+    """The direct sun the forecast expects on a facade (ADR-0003)."""
+
+    def read(d: TwinData) -> Outlook | None:
+        return d.outlook.get(facade)
+
+    def peak(key: str) -> TwinSensorDescription:
+        def of(d: TwinData) -> Peak | None:
+            return getattr(read(d), key, None)
+
+        return TwinSensorDescription(
+            key=f"facade_{key}",
+            translation_key=f"facade_{key}",
+            device_class=SensorDeviceClass.IRRADIANCE,
+            native_unit_of_measurement=UnitOfIrradiance.WATTS_PER_SQUARE_METER,
+            suggested_display_precision=0,
+            value=lambda d: None if (p := of(d)) is None else p.value,
+            attributes=lambda d: {
+                "at": None if (p := of(d)) is None else p.at.isoformat()
+            },
+            forecast=True,
+        )
+
+    return (
+        TwinSensorDescription(
+            key="facade_next_hours",
+            translation_key="facade_next_hours",
+            device_class=SensorDeviceClass.IRRADIANCE,
+            native_unit_of_measurement=UnitOfIrradiance.WATTS_PER_SQUARE_METER,
+            suggested_display_precision=0,
+            value=lambda d: None if (o := read(d)) is None else o.next_hours,
+            forecast=True,
+        ),
+        TwinSensorDescription(
+            key="facade_sun_expected_at",
+            translation_key="facade_sun_expected_at",
+            device_class=SensorDeviceClass.TIMESTAMP,
+            value=lambda d: None if (o := read(d)) is None else o.first_sun,
+            forecast=True,
+        ),
+        peak("peak_today"),
+        peak("peak_tomorrow"),
+    )
+
+
 def _facade_sensors(facade: str) -> tuple[TwinSensorDescription, ...]:
     return (
         _irradiance("facade_irradiance", value=lambda d: d.plant.facades.get(facade)),
@@ -373,6 +419,7 @@ def _descriptions(
     if subentry.subentry_type != SUBENTRY_SURFACE:
         result = list(_facade_sensors(subentry.subentry_id))
         if with_forecast:
+            result.extend(_facade_outlook_sensors(subentry.subentry_id))
             result.extend(_facade_score_sensors(subentry.subentry_id))
         return result
     result = list(_surface_sensors(subentry.subentry_id))
@@ -424,6 +471,8 @@ class TwinSensor(TwinEntity, RestoreSensor):
         description, data = self.entity_description, self.coordinator.data
         value = description.value(data)
         if value is not None or not description.hold:
-            self._attr_native_value = None if value is None else round(value, 3)
+            self._attr_native_value = (
+                round(value, 3) if isinstance(value, float | int) else value
+            )
         if description.attributes is not None:
             self._attr_extra_state_attributes = description.attributes(data)

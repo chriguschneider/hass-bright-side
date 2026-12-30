@@ -25,6 +25,9 @@ release notes.
   an hour, keeps the last forecast while the service is down, and never holds
   up the measurement. Its age is shown as the attribute `forecast_age` of the
   global horizontal irradiance.
+- With a weather source, every facade shows the direct sun expected in the next
+  three hours, when it first reaches the shading threshold, and the peak of
+  today and tomorrow, so a morning decision does not have to wait for the sun.
 - A problem sensor per surface with several panels: it turns on when a panel
   delivers less than half of what its neighbours deliver on three sunny days in
   a row, and names the panel and the size of the loss. Shade that is learned,
