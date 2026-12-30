@@ -36,7 +36,7 @@ _SAME_ORIENTATION = 0.966
 # Daylight with less than 1.5 W per kWp on every surface is missing data (a
 # template reload counting down to zero, a plant that is switched off) or
 # snow, not weather: even a dark winter sky delivers more.
-_BLACKOUT_ELEVATION = 10
+BLACKOUT_ELEVATION = 10
 _BLACKOUT = 1.5
 # Shading of a panel is only visible while the sun is strong and stands well
 # in front of the panel.
@@ -295,7 +295,7 @@ class Plant:
             configured = [s for s in self.surfaces if s.used_for_light]
             missing = _distinct_orientations(configured)
             return None, Reason.NO_DATA if missing else Reason.ONE_ORIENTATION, None
-        if sun.elevation > _BLACKOUT_ELEVATION and all(
+        if sun.elevation > BLACKOUT_ELEVATION and all(
             measured[s.id] < _BLACKOUT for s in used
         ):
             return None, Reason.BLACKOUT, None

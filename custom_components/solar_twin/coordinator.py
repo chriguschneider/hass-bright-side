@@ -76,7 +76,15 @@ from .engine.demand import shading_demand
 from .engine.forecast import Energy, Step, energy, hourly
 from .engine.forecast import forecast as forecast_steps
 from .engine.horizon import parse_horizon
-from .engine.plant import Facade, Plant, PlantState, Readings, Reason, Surface
+from .engine.plant import (
+    BLACKOUT_ELEVATION,
+    Facade,
+    Plant,
+    PlantState,
+    Readings,
+    Reason,
+    Surface,
+)
 from .engine.score import Score, Scorecard, predict
 from .engine.shading import ShadingMap
 from .engine.sun import sun_position
@@ -468,7 +476,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
                 now,
                 day,
                 sun.elevation > 0,
-                self._yields(readings, state.reason),
+                self._yields(readings, state.reason, sun.elevation),
                 state.facades,
                 curtailed,
                 threshold,
@@ -503,7 +511,9 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
                 self._sunshine_today += step
         self._last_update = now
 
-    def _yields(self, readings: Readings, reason: Reason) -> dict[str, float | None]:
+    def _yields(
+        self, readings: Readings, reason: Reason, elevation: float
+    ) -> dict[str, float | None]:
         """Measured power per surface, the sum of its panels (ADR-0004).
 
         A surface sensor steps in while a panel is silent. Daylight without any
@@ -516,9 +526,14 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
                 continue
             panels = [readings.panels.get(p) for p in surface.panels]
             if panels and None not in panels:
-                result[surface.id] = sum(p for p in panels if p is not None)
+                value = sum(p for p in panels if p is not None)
             else:
-                result[surface.id] = readings.surfaces.get(surface.id)
+                value = readings.surfaces.get(surface.id)
+            if value is None and elevation <= BLACKOUT_ELEVATION:
+                # Inverters and optimizers wake up after sunrise and sleep
+                # before sunset; this low, silence is next to no yield.
+                value = sum(p for p in panels if p is not None)
+            result[surface.id] = value
         return result
 
     def _number(self, entity_id: str | None) -> tuple[float, str | None] | None:
