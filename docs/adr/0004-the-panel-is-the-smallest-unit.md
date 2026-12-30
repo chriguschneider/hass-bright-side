@@ -47,6 +47,9 @@ others. Decided by: owner.
 - The setup form asks for the panel sensors first and recommends them. One
   sensor for the whole surface is the fallback for plants without a reading
   per panel.
+- Such a surface is calculated as one panel under its own ID: it takes the
+  same path, learns its shading as a whole and gets a shading sensor. There is
+  one calculation, not a second one for surfaces.
 - Everything that is added later (yield forecast, hit rate, monitoring) is
   calculated per panel and summed up to the surface and the plant. A
   calculation that only knows the surface needs a reason in its ADR.

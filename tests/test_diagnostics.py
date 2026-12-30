@@ -41,4 +41,5 @@ async def test_diagnostics_hide_the_location(
     # Still useful for a bug report.
     assert plant["reason"] == "ok"
     assert plant["light"]["dni"] > 600
-    assert len(result["learned_sun_positions"]) == 4
+    # Four panels, and two surfaces that are each calculated as one panel.
+    assert len(result["learned_sun_positions"]) == 6

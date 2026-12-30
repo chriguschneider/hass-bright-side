@@ -241,6 +241,14 @@
       "performance": {
         "name": "Performance"
       },
+      "surface_shading": {
+        "name": "Shading",
+        "state_attributes": {
+          "learned": {
+            "name": "Learned"
+          }
+        }
+      },
       "panel_shading": {
         "name": "Panel {panel} shading",
         "state_attributes": {
