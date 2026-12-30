@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import copy
 import json
-import re
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import aiohttp
 import pytest
-from aioresponses import aioresponses
 
 from custom_components.solar_twin.sources import (
     Interval,
@@ -27,9 +26,37 @@ from custom_components.solar_twin.sources.open_meteo import (
 )
 
 FIXTURE = Path(__file__).parent / "fixtures" / "open_meteo_forecast.json"
-ANY_QUERY = re.compile(re.escape(URL) + r"\?.*")
 # More digits than ADR-0006 lets leave Home Assistant.
 LATITUDE, LONGITUDE = 51.477928, -0.001545
+
+
+class FakeSession:
+    """One canned answer, or one error, and a record of what was asked.
+
+    Not aioresponses: it builds aiohttp's response object itself and breaks
+    whenever that changes its signature.
+    """
+
+    def __init__(
+        self,
+        status: int = 200,
+        body: bytes | str = b"",
+        exception: Exception | None = None,
+    ) -> None:
+        self.status = status
+        self.body = body.encode() if isinstance(body, str) else body
+        self.exception = exception
+        self.requests: list[tuple[str, dict]] = []
+
+    @asynccontextmanager
+    async def get(self, url: str, **kwargs):
+        self.requests.append((url, kwargs))
+        if self.exception is not None:
+            raise self.exception
+        yield self
+
+    async def read(self) -> bytes:
+        return self.body
 
 
 def _payload() -> dict:
@@ -170,15 +197,14 @@ def test_not_an_object_raises() -> None:
 
 
 async def test_fetch_sends_the_rounded_location_and_parses() -> None:
-    with aioresponses() as mocked:
-        mocked.get(ANY_QUERY, status=200, body=FIXTURE.read_bytes())
-        async with aiohttp.ClientSession() as session:
-            intervals = await async_fetch(session, LATITUDE, LONGITUDE)
-        ((method, url),) = mocked.requests
-    assert method == "GET"
-    assert url.host == "api.open-meteo.com"
-    assert url.path == "/v1/forecast"
-    assert dict(url.query) == request_params(LATITUDE, LONGITUDE)
+    session = FakeSession(body=FIXTURE.read_bytes())
+
+    intervals = await async_fetch(session, LATITUDE, LONGITUDE)
+
+    ((url, kwargs),) = session.requests
+    assert url == "https://api.open-meteo.com/v1/forecast"
+    assert kwargs["params"] == request_params(LATITUDE, LONGITUDE)
+    assert kwargs["timeout"].total == 30
     assert intervals == parse(_payload())
 
 
@@ -190,11 +216,8 @@ async def test_http_error_raises_without_location(status: int, error) -> None:
     body = json.dumps(
         {"error": True, "reason": f"Latitude must be in range. Given: {LATITUDE}."}
     )
-    with aioresponses() as mocked:
-        mocked.get(ANY_QUERY, status=status, body=body)
-        async with aiohttp.ClientSession() as session:
-            with pytest.raises(error, match=str(status)) as caught:
-                await async_fetch(session, LATITUDE, LONGITUDE)
+    with pytest.raises(error, match=str(status)) as caught:
+        await async_fetch(FakeSession(status, body), LATITUDE, LONGITUDE)
     _assert_private(caught.value)
 
 
@@ -206,20 +229,15 @@ async def test_http_error_raises_without_location(status: int, error) -> None:
     ],
 )
 async def test_no_answer_raises_without_location(exception) -> None:
-    with aioresponses() as mocked:
-        mocked.get(ANY_QUERY, exception=exception)
-        async with aiohttp.ClientSession() as session:
-            with pytest.raises(SourceUnavailable) as caught:
-                await async_fetch(session, LATITUDE, LONGITUDE)
+    with pytest.raises(SourceUnavailable) as caught:
+        await async_fetch(FakeSession(exception=exception), LATITUDE, LONGITUDE)
     _assert_private(caught.value)
 
 
 async def test_not_json_raises() -> None:
-    with aioresponses() as mocked:
-        mocked.get(ANY_QUERY, status=200, body=b"<html>maintenance</html>")
-        async with aiohttp.ClientSession() as session:
-            with pytest.raises(SourceFormatError):
-                await async_fetch(session, LATITUDE, LONGITUDE)
+    session = FakeSession(body="<html>maintenance</html>")
+    with pytest.raises(SourceFormatError):
+        await async_fetch(session, LATITUDE, LONGITUDE)
 
 
 def test_every_source_error_is_a_source_error() -> None:
