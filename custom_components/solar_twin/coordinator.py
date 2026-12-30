@@ -73,7 +73,15 @@ from .const import (
     SUNSHINE_DNI,
 )
 from .engine.demand import shading_demand
-from .engine.forecast import Energy, Outlook, Step, energy, hourly, outlook
+from .engine.forecast import (
+    Energy,
+    Outlook,
+    Step,
+    energy,
+    hourly,
+    outlook,
+    power_curve,
+)
 from .engine.forecast import forecast as forecast_steps
 from .engine.horizon import parse_horizon
 from .engine.nowcast import HORIZON as NOWCAST_HORIZON
@@ -151,6 +159,9 @@ class ForecastEnergy:
     today: Energy | None
     remaining_today: Energy | None
     tomorrow: Energy | None
+    # Quarter hour -> W per surface; quarters with a gap are left out.
+    today_curve: dict[datetime, dict[str, float]] = field(default_factory=dict)
+    tomorrow_curve: dict[datetime, dict[str, float]] = field(default_factory=dict)
 
 
 class ForecastUpdater:
@@ -478,10 +489,17 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         def between(start: datetime, end: datetime) -> Energy | None:
             return energy(self._steps, start, end, config.latitude, config.longitude)
 
+        def curve(start: datetime, end: datetime) -> dict[datetime, dict[str, float]]:
+            return power_curve(
+                self._steps, start, end, config.latitude, config.longitude
+            )
+
         return ForecastEnergy(
             today=between(dt_util.start_of_local_day(today), midnight),
             remaining_today=between(now, midnight),
             tomorrow=between(midnight, after),
+            today_curve=curve(dt_util.start_of_local_day(today), midnight),
+            tomorrow_curve=curve(midnight, after),
         )
 
     def forecast_hours(self) -> dict[datetime, float] | None:

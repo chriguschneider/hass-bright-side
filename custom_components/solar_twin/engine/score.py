@@ -27,6 +27,9 @@ KEEP = 366
 # A longer pause between two updates in daylight is a hole in the measured
 # energy; the same limit as for the hours of sunshine.
 MAX_GAP = timedelta(minutes=20)
+# The cautious forecast may fall short on one day in this many (issue #12).
+# A choice of how much hope is too much, not a measurement (ADR-0008).
+SHORT_ONE_IN = 10
 
 CURTAILED = "curtailed"
 MISSING = "missing"
@@ -109,6 +112,11 @@ class Error:
     window: float | None = None
     # The same with signs: which way the forecast leans.
     bias: float | None = None
+    # Share of the forecast the yield reached on all but one in SHORT_ONE_IN
+    # days of the window, and the share of the days it did. None with fewer
+    # than SHORT_ONE_IN days: then the cut would be the worst day.
+    cautious: float | None = None
+    reached: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,6 +152,22 @@ class Score:
 
 def _share(difference: float, measured: float) -> float | None:
     return difference / measured if measured > 0 else None
+
+
+def _caution(
+    pairs: Sequence[tuple[float, float]],
+) -> tuple[float | None, float | None]:
+    """The cautious share of the forecast and how often the yield reached it.
+
+    From the measured spread of (forecast, measured) days: the ratio that all
+    but one in SHORT_ONE_IN days reached. Days without a forecast yield say
+    nothing about a share of it.
+    """
+    ratios = sorted(m / f for f, m in pairs if f > 0)
+    if len(ratios) < SHORT_ONE_IN:
+        return None, None
+    factor = ratios[len(ratios) // SHORT_ONE_IN]
+    return factor, sum(r >= factor for r in ratios) / len(ratios)
 
 
 class Scorecard:
@@ -275,10 +299,13 @@ class Scorecard:
             last = None
             if yesterday is not None and yesterday.left_out is None:
                 last = pairs(yesterday)
+            cautious, reached = _caution(known)
             return Error(
                 yesterday=None if last is None else _share(last[0] - last[1], last[1]),
                 window=_share(sum(abs(f - m) for f, m in known), measured),
                 bias=_share(sum(f - m for f, m in known), measured),
+                cautious=cautious,
+                reached=reached,
             )
 
         def surface(s: str) -> Callable[[Day], tuple[float, float] | None]:
