@@ -18,6 +18,7 @@ CONF_SEASON = "season_entity"
 CONF_SUMMER_STATES = "summer_states"
 CONF_FORECAST_SOURCE = "forecast_source"
 CONF_WEATHER_ENTITY = "weather_entity"
+CONF_STATION = "station_entity"
 
 # Weather sources (ADR-0005). None is the default: the location only leaves
 # Home Assistant after the user chose a source (ADR-0006).
