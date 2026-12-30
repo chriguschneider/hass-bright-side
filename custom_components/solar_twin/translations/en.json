@@ -75,8 +75,8 @@
             "azimuth": "Azimuth",
             "tilt": "Tilt",
             "peak_power": "Rated power of the whole surface",
-            "power_entity": "Power of the surface",
-            "panel_entities": "Power of the single panels",
+            "power_entity": "Power of the whole surface",
+            "panel_entities": "Power of every panel (recommended)",
             "efficiency": "Efficiency",
             "used_for_light": "Use for the light calculation",
             "horizon": "Horizon"
@@ -85,8 +85,8 @@
             "azimuth": "Direction it faces: 0 north, 90 east, 180 south, 270 west.",
             "tilt": "0 is flat, 90 is a wall.",
             "peak_power": "Sum of the rated power of all panels of this surface.",
-            "power_entity": "One sensor for the whole surface, for example the string. Not needed if you choose single panels.",
-            "panel_entities": "One sensor per panel, for example from optimizers or microinverters. Choose all panels of the surface: the rated power is divided by their number.",
+            "power_entity": "Only if there is no reading per panel: one sensor for the whole surface, for example the string. With single panels it steps in when all of them are silent.",
+            "panel_entities": "One sensor per panel, for example from optimizers or microinverters. Every panel is then calculated on its own. Choose all panels of the surface: the rated power is divided by their number.",
             "efficiency": "Share of the rated power that really arrives, after dirt, cables and inverter. 87 to 93 % is usual.",
             "used_for_light": "Switch off for a surface in heavy shade. It is still calculated, but no longer decides what the light is.",
             "horizon": "One line per point: azimuth and elevation of the skyline in degrees, for example 120 15. Empty means a free view."
@@ -100,8 +100,8 @@
             "azimuth": "Azimuth",
             "tilt": "Tilt",
             "peak_power": "Rated power of the whole surface",
-            "power_entity": "Power of the surface",
-            "panel_entities": "Power of the single panels",
+            "power_entity": "Power of the whole surface",
+            "panel_entities": "Power of every panel (recommended)",
             "efficiency": "Efficiency",
             "used_for_light": "Use for the light calculation",
             "horizon": "Horizon"
@@ -110,8 +110,8 @@
             "azimuth": "Direction it faces: 0 north, 90 east, 180 south, 270 west.",
             "tilt": "0 is flat, 90 is a wall.",
             "peak_power": "Sum of the rated power of all panels of this surface.",
-            "power_entity": "One sensor for the whole surface, for example the string. Not needed if you choose single panels.",
-            "panel_entities": "One sensor per panel, for example from optimizers or microinverters. Choose all panels of the surface: the rated power is divided by their number.",
+            "power_entity": "Only if there is no reading per panel: one sensor for the whole surface, for example the string. With single panels it steps in when all of them are silent.",
+            "panel_entities": "One sensor per panel, for example from optimizers or microinverters. Every panel is then calculated on its own. Choose all panels of the surface: the rated power is divided by their number.",
             "efficiency": "Share of the rated power that really arrives, after dirt, cables and inverter. 87 to 93 % is usual.",
             "used_for_light": "Switch off for a surface in heavy shade. It is still calculated, but no longer decides what the light is.",
             "horizon": "One line per point: azimuth and elevation of the skyline in degrees, for example 120 15. Empty means a free view."
@@ -122,7 +122,7 @@
         "reconfigure_successful": "Saved."
       },
       "error": {
-        "no_power": "Choose a power sensor for the surface or the sensors of its panels.",
+        "no_power": "Choose the sensors of the panels, or one power sensor for the whole surface.",
         "horizon_invalid": "Cannot read {detail}. Expected: azimuth 0 to 360 in rising order, then elevation 0 to 90."
       }
     },
