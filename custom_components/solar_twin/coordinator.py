@@ -112,6 +112,8 @@ class TwinData:
     sunshine_today: timedelta
     threshold: float
     demand: dict[str, bool] = field(default_factory=dict)
+    # Per surface with several panels: weak panel -> share of its output missing.
+    panel_problems: dict[str, dict[str, float]] = field(default_factory=dict)
     # None when no weather source is chosen.
     forecast_source: str | None = None
     # Minutes since the forecast was fetched; None while there is none.
@@ -335,6 +337,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
                 for panel, bins in saved.get("shading", {}).items()
             },
         )
+        self.plant.monitor.restore(saved.get("monitor", {}))
         self.config_entry.async_on_unload(
             async_track_state_change_event(
                 self.hass, self._power_entities(), self._async_source_changed
@@ -381,6 +384,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             sunshine_today=self._sunshine_today,
             threshold=threshold,
             demand=dict(self._demand),
+            panel_problems=self.plant.monitor.problems(),
             **self._forecast_status(now),
         )
 
@@ -501,6 +505,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             "sunshine_day": self._sunshine_day,
             "sunshine_seconds": round(self._sunshine_today.total_seconds()),
             "shading": {p: m.as_dict() for p, m in self.plant.shading.items()},
+            "monitor": self.plant.monitor.as_dict(),
         }
 
     async def async_save(self) -> None:

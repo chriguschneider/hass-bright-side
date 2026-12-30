@@ -59,6 +59,9 @@
       },
       "shade": {
         "default": "mdi:blinds-horizontal"
+      },
+      "weak_panel": {
+        "default": "mdi:solar-panel"
       }
     },
     "number": {

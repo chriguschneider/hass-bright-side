@@ -128,6 +128,25 @@ async def test_shaded_panel_shows_up(
     )
 
 
+async def test_weak_panel_sensor_names_the_panel(
+    hass: HomeAssistant, sunny_plant: MockConfigEntry
+) -> None:
+    # Only a surface with several panels can tell a weak one from the rest.
+    assert hass.states.get("binary_sensor.roof_weak_panel").state == "off"
+    assert hass.states.get("binary_sensor.back_roof_weak_panel") is None
+    assert hass.states.get("binary_sensor.wall_weak_panel") is None
+
+    coordinator = sunny_plant.runtime_data.coordinator
+    coordinator.plant.monitor.restore(
+        {"streak": {PANELS[2]: 3}, "loss": {PANELS[2]: 0.8}}
+    )
+    await coordinator.async_refresh()
+    weak = hass.states.get("binary_sensor.roof_weak_panel")
+    assert weak.state == "on"
+    assert weak.attributes["panels"] == [PANELS[2]]
+    assert weak.attributes["loss"] == {PANELS[2]: 80}
+
+
 async def test_new_reading_is_used_without_waiting_for_the_clock(
     hass: HomeAssistant, sunny_plant: MockConfigEntry, freezer: FrozenDateTimeFactory
 ) -> None:

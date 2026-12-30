@@ -193,6 +193,9 @@
       },
       "shade": {
         "name": "Shade"
+      },
+      "weak_panel": {
+        "name": "Weak panel"
       }
     },
     "number": {

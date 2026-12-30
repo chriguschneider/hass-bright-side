@@ -115,7 +115,18 @@ ICON-D2 were averaged to hours and split again:
 | The same value four times | 14.6 % | 12.8 % |
 | **In proportion to the clear sky** (used) | 9.7 % | 8.0 % |
 
+## A weak panel
+
+Not measured on recordings yet. Three days (the issue's own number) and "less
+than half of the better panels" (the line ADR-0004 draws for a faulty panel) are
+the only constants; the six sun positions that make a day sunny are a design
+choice. A run over a real plant with a known fault should confirm them before
+the numbers are tightened.
+
 ## Known limits
+
+- **A weak panel is only reported on a surface with at least two panels** and
+  only while it still reports a value: a panel that goes silent is not counted.
 
 - **A roof facing away from the sun is still expected too high in winter**
   (+10 %, down from +19 %). Its expected power uses a darker sky opposite the
