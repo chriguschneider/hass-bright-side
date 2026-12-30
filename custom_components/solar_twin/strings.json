@@ -10,7 +10,8 @@
           "pv_input_entity": "PV input of the inverter",
           "inverter_output_entity": "Inverter output",
           "season_entity": "Season",
-          "summer_states": "States that mean summer"
+          "summer_states": "States that mean summer",
+          "station_entity": "Weather station"
         },
         "data_description": {
           "temperature_entity": "Warm panels deliver less. Without a sensor, 20 °C is assumed.",
@@ -18,7 +19,8 @@
           "pv_input_entity": "Power from the panels into the inverter.",
           "inverter_output_entity": "Power from the inverter to the house and grid.",
           "season_entity": "Decides between the summer and winter shading threshold. Without it, April to September is summer (southern hemisphere: October to March).",
-          "summer_states": "For example: on, or Summer."
+          "summer_states": "For example: on, or Summer.",
+          "station_entity": "Optional. A sensor with the hourly global radiation of a station nearby. Solar Twin compares its own light with it per day; a day that is clearly off points at a wrong efficiency or horizon. Only for comparison, never used for the light."
         }
       }
     },
@@ -41,6 +43,7 @@
           "inverter_output_entity": "Inverter output",
           "season_entity": "Season",
           "summer_states": "States that mean summer",
+          "station_entity": "Weather station",
           "update_interval": "Update interval",
           "forecast_source": "Weather forecast"
         },
@@ -51,6 +54,7 @@
           "inverter_output_entity": "Power from the inverter to the house and grid.",
           "season_entity": "Decides between the summer and winter shading threshold. Without it, April to September is summer (southern hemisphere: October to March).",
           "summer_states": "For example: on, or Summer.",
+          "station_entity": "Optional. A sensor with the hourly global radiation of a station nearby. Solar Twin compares its own light with it per day; a day that is clearly off points at a wrong efficiency or horizon. Only for comparison, never used for the light.",
           "update_interval": "New panel readings are used at once; this keeps the sun position current in between.",
           "forecast_source": "Off by default. With Open-Meteo, the location of Home Assistant, rounded to about one kilometre, is sent to open-meteo.com once an hour. Weather data by Open-Meteo.com (CC BY 4.0), free for non-commercial use only. MeteoSwiss is read from its integration inside Home Assistant, nothing is sent."
         }
@@ -377,6 +381,22 @@
           },
           "quiet": {
             "name": "No sun, none announced"
+          }
+        }
+      },
+      "station_difference_today": {
+        "name": "Difference to the station today",
+        "state_attributes": {
+          "hours": {
+            "name": "Hours compared"
+          }
+        }
+      },
+      "station_difference_yesterday": {
+        "name": "Difference to the station yesterday",
+        "state_attributes": {
+          "hours": {
+            "name": "Hours compared"
           }
         }
       }

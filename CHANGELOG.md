@@ -55,6 +55,12 @@ release notes.
   really delivers against a cloudless sky. It is unknown until 20 such hours
   are collected, and it is only a suggestion: copy it into the surface's
   settings if it convinces you.
+- Optionally compare the light with a weather station: choose a sensor with the
+  hourly global radiation of a station nearby, and Solar Twin shows how far its
+  own light was off today so far and yesterday, in percent, with the number of
+  hours compared. Only full hours that both describe are compared; hours with
+  missing or untrusted light are left out. A day clearly off points at a wrong
+  efficiency or horizon.
 
 ## [v0.0.1] — 2026-12-30
 

@@ -1,6 +1,7 @@
 """Sensors: the light, the facades, the surfaces, every panel and the forecast.
 
-With a weather source, also how well the forecast fared (ADR-0009).
+With a weather source, also how well the forecast fared (ADR-0009); with a
+weather station, how far the light is off its readings (ADR-0010).
 """
 
 from __future__ import annotations
@@ -40,6 +41,7 @@ from .engine.forecast import Energy, Outlook, Peak
 from .engine.light import Light
 from .engine.plant import PanelState, SurfaceState
 from .engine.score import Error, HitRate
+from .engine.station import Difference
 from .entity import TwinEntity
 
 PARALLEL_UPDATES = 0
@@ -132,6 +134,23 @@ PLANT_SENSORS = (
         value=lambda d: round(d.sunshine_today.total_seconds() / 3600, 3),
     ),
 )
+
+
+def _station_difference(day: str) -> TwinSensorDescription:
+    """The light against the station over one local day (ADR-0010)."""
+
+    def read(d: TwinData) -> Difference:
+        return getattr(d.station, day) if d.station else Difference()
+
+    return _percent(
+        f"station_difference_{day}",
+        value=lambda d: _share(read(d).share),
+        attributes=lambda d: {"hours": read(d).hours},
+        suggested_display_precision=1,
+    )
+
+
+STATION_SENSORS = tuple(_station_difference(day) for day in ("today", "yesterday"))
 
 
 # Which day of the forecast, by the field of ForecastEnergy.
@@ -417,6 +436,8 @@ async def async_setup_entry(
     plant = PLANT_SENSORS + (
         PLANT_FORECAST_SENSORS + PLANT_SCORE_SENSORS if with_forecast else ()
     )
+    if coordinator.station is not None:
+        plant += STATION_SENSORS
     async_add_entities(TwinSensor(coordinator, d) for d in plant)
     for subentry in entry.subentries.values():
         descriptions = _descriptions(subentry, with_forecast)

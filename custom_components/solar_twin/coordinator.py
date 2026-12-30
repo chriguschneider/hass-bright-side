@@ -2,8 +2,9 @@
 
 One coordinator per config entry reads the configured sensors, runs the
 calculation core and keeps what must survive a restart: the learned shading,
-today's sunshine, the shading thresholds, the running shading demand and the
-hit rate of the forecast and the clear hours behind the suggested efficiency.
+today's sunshine, the shading thresholds, the running shading demand, the
+hit rate of the forecast, the clear hours behind the suggested efficiency and
+the hours compared with a weather station.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from homeassistant.const import (
     ATTR_UNIT_OF_MEASUREMENT,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
+    UnitOfIrradiance,
     UnitOfPower,
     UnitOfTemperature,
 )
@@ -36,6 +38,7 @@ from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.event import (
     async_track_point_in_utc_time,
     async_track_state_change_event,
+    async_track_state_report_event,
 )
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -54,6 +57,7 @@ from .const import (
     CONF_POWER,
     CONF_PV_INPUT,
     CONF_SEASON,
+    CONF_STATION,
     CONF_SUMMER_STATES,
     CONF_TEMPERATURE,
     CONF_TILT,
@@ -92,6 +96,7 @@ from .engine.plant import (
 )
 from .engine.score import Score, Scorecard, predict
 from .engine.shading import ShadingMap
+from .engine.station import Difference, StationComparison
 from .engine.sun import sun_position
 from .sources import (
     Interval,
@@ -153,6 +158,16 @@ class TwinData:
     score: Score | None = None
     # Direct sun expected on every facade; empty while there is no forecast.
     outlook: dict[str, Outlook] = field(default_factory=dict)
+    # The light against a weather station; None without one (ADR-0010).
+    station: StationDays | None = None
+
+
+@dataclass(frozen=True)
+class StationDays:
+    """Difference to the station of the local day so far and of yesterday."""
+
+    today: Difference
+    yesterday: Difference
 
 
 @dataclass(frozen=True)
@@ -385,6 +400,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             if source == SOURCE_NONE
             else ForecastUpdater(hass, entry, source, self._forecast_updated)
         )
+        self.station = StationComparison() if entry.options.get(CONF_STATION) else None
 
     @callback
     def _forecast_updated(self) -> None:
@@ -542,6 +558,50 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         )
         if self.forecast is not None:
             self.forecast.async_start(self.config_entry)
+        if self.station is not None:
+            self.station.restore(saved.get("station", {}))
+            # A value already there has no known hour; only what arrives
+            # from now on is compared. "Reported" catches an hour with the
+            # same value as the one before.
+            station = self.config_entry.options[CONF_STATION]
+            for track in (
+                async_track_state_change_event,
+                async_track_state_report_event,
+            ):
+                self.config_entry.async_on_unload(
+                    track(self.hass, station, self._async_station_reported)
+                )
+
+    @callback
+    def _async_station_reported(self, event: Event[Any]) -> None:
+        """File the station's value under its hour and show the difference."""
+        if self.station is None:
+            return
+        number = self._number(self.config_entry.options[CONF_STATION])
+        if number is None or number[1] not in (
+            None,
+            UnitOfIrradiance.WATTS_PER_SQUARE_METER,
+        ):
+            return
+        now = dt_util.utcnow()
+        self.station.report(now, number[0])
+        self._schedule_save(now)
+        if self.data is not None:
+            self.async_set_updated_data(
+                replace(self.data, station=self._station_days(now))
+            )
+
+    def _station_days(self, now: datetime) -> StationDays | None:
+        if self.station is None:
+            return None
+        today = dt_util.as_local(now).date()
+        yesterday, midnight, tomorrow = (
+            dt_util.start_of_local_day(today + timedelta(days=n)) for n in (-1, 0, 1)
+        )
+        return StationDays(
+            today=self.station.difference(midnight, tomorrow),
+            yesterday=self.station.difference(yesterday, midnight),
+        )
 
     def _power_entities(self) -> list[str]:
         entities: set[str] = set()
@@ -567,6 +627,10 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         self._count_sunshine(now, day)
         self._sunshine = bool(state.light and state.light.dni > SUNSHINE_DNI)
         threshold = self._threshold(dt_util.as_local(now))
+        if self.station is not None:
+            self.station.observe(
+                now, state.light.ghi if state.valid and state.light else None
+            )
         if self.forecast is not None:
             self.nowcast.observe(now, sun, state.light if state.valid else None)
             self._steps = self._corrected(now)
@@ -597,6 +661,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             demand=dict(self._demand),
             panel_problems=self.plant.monitor.problems(),
             efficiency=self.plant.calibration.suggestions(),
+            station=self._station_days(now),
             **self._forecast_status(now),
         )
 
@@ -745,6 +810,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             "monitor": self.plant.monitor.as_dict(),
             "calibration": self.plant.calibration.as_dict(),
             "score": self.scorecard.as_dict(),
+            "station": self.station.as_dict() if self.station else {},
         }
 
     async def async_save(self) -> None:

@@ -41,6 +41,7 @@ from .const import (
     CONF_POWER,
     CONF_PV_INPUT,
     CONF_SEASON,
+    CONF_STATION,
     CONF_SUMMER_STATES,
     CONF_TEMPERATURE,
     CONF_TILT,
@@ -95,6 +96,8 @@ PLANT_FIELDS: dict[vol.Marker, Any] = {
     vol.Optional(CONF_INVERTER_OUTPUT): _sensor(SensorDeviceClass.POWER),
     vol.Optional(CONF_SEASON): EntitySelector(),
     vol.Optional(CONF_SUMMER_STATES): TextSelector(TextSelectorConfig(multiple=True)),
+    # Compared, never used for the light (ADR-0010).
+    vol.Optional(CONF_STATION): _sensor(SensorDeviceClass.IRRADIANCE),
 }
 PLANT_SCHEMA = vol.Schema(PLANT_FIELDS)
 OPTIONS_SCHEMA = vol.Schema(
