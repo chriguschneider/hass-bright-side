@@ -7,9 +7,11 @@ today's sunshine, the shading thresholds and the running shading demand.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import math
-from dataclasses import dataclass, field
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -21,9 +23,19 @@ from homeassistant.const import (
     UnitOfPower,
     UnitOfTemperature,
 )
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    callback,
+)
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.debounce import Debouncer
-from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.event import (
+    async_track_point_in_utc_time,
+    async_track_state_change_event,
+)
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
@@ -33,6 +45,7 @@ from .const import (
     CONF_AZIMUTH,
     CONF_BATTERY_SOC,
     CONF_EFFICIENCY,
+    CONF_FORECAST_SOURCE,
     CONF_HORIZON,
     CONF_INVERTER_OUTPUT,
     CONF_PANELS,
@@ -52,6 +65,8 @@ from .const import (
     DEFAULT_THRESHOLD_WINTER,
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
+    SOURCE_NONE,
+    SOURCE_OPEN_METEO,
     SUBENTRY_FACADE,
     SUBENTRY_SURFACE,
     SUNSHINE_DNI,
@@ -61,8 +76,20 @@ from .engine.horizon import parse_horizon
 from .engine.plant import Facade, Plant, PlantState, Readings, Surface
 from .engine.shading import ShadingMap
 from .engine.sun import sun_position
+from .sources import Interval, SourceError, SourceRateLimited, open_meteo
 
 _LOGGER = logging.getLogger(__name__)
+
+# Modules, not functions: looked up at call time, so a test can patch them.
+_SOURCES = {SOURCE_OPEN_METEO: open_meteo}
+
+# Cadence of ADR-0006: hourly at a minute of its own, after a failure 5, 10,
+# 20 and 40 minutes, then hourly again. A 429 waits an hour.
+FORECAST_INTERVAL = timedelta(hours=1)
+FORECAST_RETRIES = tuple(timedelta(minutes=m) for m in (5, 10, 20, 40))
+# The refresh at setup moves the next one to a slot at least this far away,
+# so a restart a minute before the slot does not cost a second request.
+_FORECAST_MIN_GAP = timedelta(minutes=30)
 
 STORAGE_VERSION = 1
 _SAVE_INTERVAL = timedelta(minutes=15)
@@ -85,6 +112,107 @@ class TwinData:
     sunshine_today: timedelta
     threshold: float
     demand: dict[str, bool] = field(default_factory=dict)
+    # None when no weather source is chosen.
+    forecast_source: str | None = None
+    # Minutes since the forecast was fetched; None while there is none.
+    forecast_age: int | None = None
+
+
+class ForecastUpdater:
+    """Keep the forecast of one weather source fresh (ADR-0006).
+
+    Runs beside the measurement and never holds it up. A failed refresh keeps
+    the last forecast until its last interval has passed.
+    """
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        source: str,
+        on_update: Callable[[], None],
+    ) -> None:
+        self.hass = hass
+        self.source = source
+        self._module = _SOURCES[source]
+        self._on_update = on_update
+        self._offset = _slot_offset(entry.entry_id)
+        self._intervals: list[Interval] = []
+        self.updated: datetime | None = None
+        self.failures = 0
+        self.last_error: str | None = None
+        self.next_refresh: datetime | None = None
+        self._unsub: CALLBACK_TYPE | None = None
+
+    @callback
+    def async_start(self, entry: ConfigEntry) -> None:
+        """Fetch in the background now; setup does not wait for it."""
+        entry.async_on_unload(self.async_stop)
+        entry.async_create_background_task(
+            self.hass, self.async_refresh(), f"{DOMAIN} forecast"
+        )
+
+    @callback
+    def async_stop(self) -> None:
+        """Cancel the next refresh."""
+        if self._unsub is not None:
+            self._unsub()
+            self._unsub = None
+
+    async def async_refresh(self, _now: datetime | None = None) -> None:
+        """Fetch the forecast once and schedule the next refresh."""
+        self._unsub = None
+        config = self.hass.config
+        try:
+            intervals = await self._module.async_fetch(
+                async_get_clientsession(self.hass), config.latitude, config.longitude
+            )
+        except SourceError as err:
+            now = dt_util.utcnow()
+            self.failures += 1
+            self.last_error = str(err)
+            # The message carries neither the URL nor the location (ADR-0006).
+            log = _LOGGER.warning if self.failures == 1 else _LOGGER.debug
+            log("Forecast not updated, keeping the last one: %s", err)
+            if isinstance(err, SourceRateLimited):
+                due = now + FORECAST_INTERVAL
+            elif self.failures <= len(FORECAST_RETRIES):
+                due = now + FORECAST_RETRIES[self.failures - 1]
+            else:
+                due = self._next_slot(now)
+        else:
+            now = dt_util.utcnow()
+            self._intervals, self.updated = intervals, now
+            self.failures, self.last_error = 0, None
+            due = self._next_slot(now)
+        self.next_refresh = due
+        self._unsub = async_track_point_in_utc_time(self.hass, self.async_refresh, due)
+        self._on_update()
+
+    def _next_slot(self, now: datetime) -> datetime:
+        slot = now.replace(minute=0, second=0, microsecond=0) + self._offset
+        while slot < now + _FORECAST_MIN_GAP:
+            slot += FORECAST_INTERVAL
+        return slot
+
+    def intervals(self, now: datetime) -> list[Interval]:
+        """The intervals that have not ended yet."""
+        return [interval for interval in self._intervals if interval.end > now]
+
+    def age(self, now: datetime) -> timedelta | None:
+        """Time since the forecast was fetched, None once it has run out."""
+        if self.updated is None or not self.intervals(now):
+            return None
+        return now - self.updated
+
+
+def _slot_offset(entry_id: str) -> timedelta:
+    """A minute within the hour that differs between installations.
+
+    Derived from the entry so it survives a restart; ``hash()`` would not.
+    """
+    digest = hashlib.sha256(entry_id.encode()).digest()
+    return timedelta(seconds=int.from_bytes(digest[:4]) % 3600)
 
 
 @dataclass
@@ -163,6 +291,29 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         self._sunshine_day = ""
         self._last_update: datetime | None = None
         self._save_due: datetime | None = None
+        source = entry.options.get(CONF_FORECAST_SOURCE, SOURCE_NONE)
+        self.forecast = (
+            None
+            if source == SOURCE_NONE
+            else ForecastUpdater(hass, entry, source, self._forecast_updated)
+        )
+
+    @callback
+    def _forecast_updated(self) -> None:
+        """Show the new age without calculating the light again."""
+        if self.data is not None:
+            self.async_set_updated_data(
+                replace(self.data, **self._forecast_status(dt_util.utcnow()))
+            )
+
+    def _forecast_status(self, now: datetime) -> dict[str, Any]:
+        if self.forecast is None:
+            return {}
+        age = self.forecast.age(now)
+        return {
+            "forecast_source": self.forecast.source,
+            "forecast_age": None if age is None else int(age.total_seconds() // 60),
+        }
 
     async def _async_setup(self) -> None:
         """Restore what was learned and start listening to the sensors."""
@@ -183,6 +334,8 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
                 self.hass, self._power_entities(), self._async_source_changed
             )
         )
+        if self.forecast is not None:
+            self.forecast.async_start(self.config_entry)
 
     def _power_entities(self) -> list[str]:
         entities: set[str] = set()
@@ -222,6 +375,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             sunshine_today=self._sunshine_today,
             threshold=threshold,
             demand=dict(self._demand),
+            **self._forecast_status(now),
         )
 
     def _count_sunshine(self, now: datetime, day: str) -> None:
