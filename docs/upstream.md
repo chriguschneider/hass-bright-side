@@ -29,7 +29,34 @@ instead of rewriting history.
   radiation per hour. Whether its timestamp names the start or the end of the
   hour is not settled yet.
 
-## Open-Meteo (planned source, ADR-0005)
+## Open-Meteo (ADR-0006)
 
-- **Radiation values** are means over the preceding hour (Open-Meteo docs,
-  read 2026-12).
+Measured 2026-12-30 with `curl` against `api.open-meteo.com/v1/forecast`.
+
+- **Shape:** `minutely_15.time` is a list of unix seconds,
+  `minutely_15.shortwave_radiation` and `.diffuse_radiation` are lists of the
+  same length in W/m² (`minutely_15_units`). Four days are 384 rows and 8 kB.
+- **Timestamp:** names the **end** of the interval, for 15 minutes and for
+  hours. Proof: `terrestrial_radiation` (radiation above the atmosphere) against
+  the same value from the sun position. Deviation 0.6 % if the interval ends at
+  the timestamp, 9.2 % (15 minutes) and 36.4 % (hour) if it starts there. Four
+  quarters ending at the full hour give the hourly value within 0.02 %.
+- **15 minutes:** native from ICON-D2 in Central Europe and from the NOAA model
+  in North America, interpolated from hours elsewhere (documentation).
+- **Default model:** in Switzerland `best_match` returns the values of ICON-D2
+  for the first two days, then coarser ICON models.
+- **Missing values:** `null` at the end when a single model does not reach that
+  far. `best_match` had none within 7 days.
+- **Errors:** HTTP 400 with `{"error": true, "reason": "..."}`, for example for
+  an unknown variable or more than 16 days.
+- **Location:** the answer contains the centre of the grid cell, so
+  `latitude` and `longitude` of a response identify the area and are private.
+- **Limits:** 600 calls per minute, 5 000 per hour, 10 000 per day, 300 000 per
+  month, non-commercial use only. This request costs 1.0
+  (`X-RateLimit-Cost`). More than 10 variables or 14 days cost more
+  ([terms](https://open-meteo.com/en/terms),
+  [pricing](https://open-meteo.com/en/pricing), read 2026-12-30).
+- **Licence:** data CC BY 4.0, link "Weather data by Open-Meteo.com" next to the
+  data ([licence](https://open-meteo.com/en/licence)).
+- **Privacy:** server logs may contain coordinates and are deleted after 90 days
+  (terms).
