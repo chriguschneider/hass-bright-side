@@ -74,7 +74,8 @@ Copy `custom_components/solar_twin/` into your Home Assistant
    three sensors that reveal a throttled plant, and an entity that knows summer
    from winter.
 2. **Add panel surface**, once per orientation: direction, tilt and rated power,
-   plus either one power sensor or all sensors of its panels.
+   plus the power sensors of all its panels. Every panel is then calculated on
+   its own. Without a reading per panel, choose one sensor for the surface.
 3. **Add facade**, once per wall or roof window that interests you.
 
 The **horizon** of a surface describes what stands in front of it: one line per

@@ -75,8 +75,8 @@
             "azimuth": "Ausrichtung",
             "tilt": "Neigung",
             "peak_power": "Nennleistung der ganzen Fläche",
-            "power_entity": "Leistung der Fläche",
-            "panel_entities": "Leistung der einzelnen Panels",
+            "power_entity": "Leistung der ganzen Fläche",
+            "panel_entities": "Leistung jedes Panels (empfohlen)",
             "efficiency": "Wirkungsgrad",
             "used_for_light": "Für die Lichtberechnung verwenden",
             "horizon": "Horizont"
@@ -85,8 +85,8 @@
             "azimuth": "Blickrichtung: 0 Nord, 90 Ost, 180 Süd, 270 West.",
             "tilt": "0 ist flach, 90 ist eine Wand.",
             "peak_power": "Summe der Nennleistung aller Panels dieser Fläche.",
-            "power_entity": "Ein Sensor für die ganze Fläche, zum Beispiel der String. Nicht nötig, wenn einzelne Panels gewählt sind.",
-            "panel_entities": "Ein Sensor pro Panel, zum Beispiel von Optimierern oder Mikrowechselrichtern. Alle Panels der Fläche wählen: Die Nennleistung wird durch ihre Anzahl geteilt.",
+            "power_entity": "Nur wenn es keine Messung pro Panel gibt: ein Sensor für die ganze Fläche, zum Beispiel der String. Mit einzelnen Panels springt er ein, wenn alle schweigen.",
+            "panel_entities": "Ein Sensor pro Panel, zum Beispiel von Optimierern oder Mikrowechselrichtern. Jedes Panel wird dann einzeln gerechnet. Alle Panels der Fläche wählen: Die Nennleistung wird durch ihre Anzahl geteilt.",
             "efficiency": "Anteil der Nennleistung, der nach Schmutz, Kabeln und Wechselrichter wirklich ankommt. Üblich sind 87 bis 93 %.",
             "used_for_light": "Bei einer stark beschatteten Fläche ausschalten. Sie wird weiter berechnet, bestimmt aber das Licht nicht mehr mit.",
             "horizon": "Eine Zeile pro Punkt: Richtung und Höhe der Horizontlinie in Grad, zum Beispiel 120 15. Leer bedeutet freie Sicht."
@@ -100,8 +100,8 @@
             "azimuth": "Ausrichtung",
             "tilt": "Neigung",
             "peak_power": "Nennleistung der ganzen Fläche",
-            "power_entity": "Leistung der Fläche",
-            "panel_entities": "Leistung der einzelnen Panels",
+            "power_entity": "Leistung der ganzen Fläche",
+            "panel_entities": "Leistung jedes Panels (empfohlen)",
             "efficiency": "Wirkungsgrad",
             "used_for_light": "Für die Lichtberechnung verwenden",
             "horizon": "Horizont"
@@ -110,8 +110,8 @@
             "azimuth": "Blickrichtung: 0 Nord, 90 Ost, 180 Süd, 270 West.",
             "tilt": "0 ist flach, 90 ist eine Wand.",
             "peak_power": "Summe der Nennleistung aller Panels dieser Fläche.",
-            "power_entity": "Ein Sensor für die ganze Fläche, zum Beispiel der String. Nicht nötig, wenn einzelne Panels gewählt sind.",
-            "panel_entities": "Ein Sensor pro Panel, zum Beispiel von Optimierern oder Mikrowechselrichtern. Alle Panels der Fläche wählen: Die Nennleistung wird durch ihre Anzahl geteilt.",
+            "power_entity": "Nur wenn es keine Messung pro Panel gibt: ein Sensor für die ganze Fläche, zum Beispiel der String. Mit einzelnen Panels springt er ein, wenn alle schweigen.",
+            "panel_entities": "Ein Sensor pro Panel, zum Beispiel von Optimierern oder Mikrowechselrichtern. Jedes Panel wird dann einzeln gerechnet. Alle Panels der Fläche wählen: Die Nennleistung wird durch ihre Anzahl geteilt.",
             "efficiency": "Anteil der Nennleistung, der nach Schmutz, Kabeln und Wechselrichter wirklich ankommt. Üblich sind 87 bis 93 %.",
             "used_for_light": "Bei einer stark beschatteten Fläche ausschalten. Sie wird weiter berechnet, bestimmt aber das Licht nicht mehr mit.",
             "horizon": "Eine Zeile pro Punkt: Richtung und Höhe der Horizontlinie in Grad, zum Beispiel 120 15. Leer bedeutet freie Sicht."
@@ -122,7 +122,7 @@
         "reconfigure_successful": "Gespeichert."
       },
       "error": {
-        "no_power": "Einen Leistungssensor für die Fläche oder die Sensoren ihrer Panels wählen.",
+        "no_power": "Die Sensoren der Panels wählen oder einen Leistungssensor für die ganze Fläche.",
         "horizon_invalid": "Nicht lesbar: {detail}. Erwartet: Richtung 0 bis 360 in steigender Reihenfolge, dann Höhe 0 bis 90."
       }
     },

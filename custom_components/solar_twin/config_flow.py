@@ -98,8 +98,9 @@ SURFACE_SCHEMA = vol.Schema(
         vol.Required(CONF_AZIMUTH): _number(0, 360, "°"),
         vol.Required(CONF_TILT): _number(0, 90, "°"),
         vol.Required(CONF_PEAK_POWER): _number(1, 1_000_000, UnitOfPower.WATT),
-        vol.Optional(CONF_POWER): _sensor(SensorDeviceClass.POWER),
+        # Panels first: calculating every panel is the default (ADR-0004).
         vol.Optional(CONF_PANELS): _sensor(SensorDeviceClass.POWER, multiple=True),
+        vol.Optional(CONF_POWER): _sensor(SensorDeviceClass.POWER),
         vol.Required(CONF_EFFICIENCY, default=90): _number(50, 110, "%", 0.1),
         vol.Required(CONF_USED_FOR_LIGHT, default=True): BooleanSelector(),
         vol.Optional(CONF_HORIZON): TextSelector(TextSelectorConfig(multiline=True)),

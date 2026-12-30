@@ -178,6 +178,8 @@ docs/validation.md       # how good the method is, measured
   (ADR-0002).
 - **Efficiency is never fitted together with the light**, and facades get the
   direct beam only (ADR-0003).
+- **Every panel is calculated on its own**, surfaces and the plant are sums of
+  panels; a surface without panel readings is the fallback (ADR-0004).
 - **Learned shading never feeds back into the light** (ADR-0004).
 - **No network access** until a weather source has its own ADR (ADR-0005).
 - **A constant in the engine is measured or cited.** Changing one means

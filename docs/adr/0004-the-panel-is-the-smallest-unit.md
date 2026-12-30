@@ -38,3 +38,17 @@ error of the expected power per panel on a roof with partial shade. On
 surfaces without partial shade it gains nothing. The map takes a season to
 fill, because the sun visits each bin only on some weeks of the year. It is
 stored in `.storage` and removed with the entry.
+
+## Amendment 2026-12-30
+
+Calculating every panel on its own is the **default**, not an option next to
+others. Decided by: owner.
+
+- The setup form asks for the panel sensors first and recommends them. One
+  sensor for the whole surface is the fallback for plants without a reading
+  per panel.
+- Everything that is added later (yield forecast, hit rate, monitoring) is
+  calculated per panel and summed up to the surface and the plant. A
+  calculation that only knows the surface needs a reason in its ADR.
+- The rules above stay: the panels of a surface still give one reading for the
+  light, and learned shading does not feed back into it.
