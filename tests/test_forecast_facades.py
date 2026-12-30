@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from math import radians, sin
 
@@ -95,6 +96,30 @@ def test_sun_already_there_starts_with_the_current_interval() -> None:
     for minute in (0, 7, 14):
         now = noon + timedelta(minutes=minute)
         assert look(steps, "south", now, SUMMER).first_sun == noon
+
+
+def test_nothing_expected_within_24_hours_is_unknown() -> None:
+    steps = days(WINTER, 3, 600)
+    # A sun later than a day ahead does not count.
+    now = WINTER + timedelta(days=1, hours=18)
+    late = [s for s in steps if s.start >= now + timedelta(hours=25)]
+    assert look(late, "south", now, WINTER).first_sun is None
+
+
+def test_a_passing_cloud_moves_the_first_sun_by_one_step_at_most() -> None:
+    steps = days(SUMMER, 1, 700)
+    noon = SUMMER + timedelta(hours=12)
+    clouded = [
+        replace(s, facades={**s.facades, "south": 0.0}) if s.start == noon + QUARTER else s
+        for s in steps
+    ]
+    seen = [
+        look(clouded, "south", noon + timedelta(minutes=m), SUMMER).first_sun
+        for m in range(0, 60, 5)
+    ]
+    assert None not in seen
+    jumps = [b - a for a, b in zip(seen, seen[1:], strict=False)]
+    assert all(timedelta(0) <= j <= QUARTER for j in jumps)
 
 
 def test_only_the_beam_counts() -> None:

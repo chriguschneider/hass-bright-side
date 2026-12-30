@@ -20,6 +20,9 @@ from .sun import sun_position
 # How finely a gap in the forecast is checked for daylight.
 _DARK_CHECK = timedelta(minutes=15)
 
+# How far ahead the first sun is looked for; beyond it the value is unknown.
+FIRST_SUN_HORIZON = timedelta(hours=24)
+
 
 @dataclass(frozen=True, slots=True)
 class Step:
@@ -191,11 +194,27 @@ def outlook(
         best = max(inside, key=lambda s: s.facades.get(facade, 0.0))
         return Peak(best.facades.get(facade, 0.0), best.start)
 
+    def sunny(index: int) -> bool:
+        step = ordered[index]
+        if step.facades.get(facade, 0.0) >= threshold:
+            return True
+        # One dull step between two sunny ones is a passing cloud, not an end of
+        # the sun: bridging it keeps the value within one step while it passes.
+        if 0 < index < len(ordered) - 1:
+            before, after = ordered[index - 1], ordered[index + 1]
+            return (
+                before.end == step.start
+                and after.start == step.end
+                and before.facades.get(facade, 0.0) >= threshold
+                and after.facades.get(facade, 0.0) >= threshold
+            )
+        return False
+
     first = next(
         (
             s
-            for s in ordered
-            if s.end > now and s.facades.get(facade, 0.0) >= threshold
+            for i, s in enumerate(ordered)
+            if s.end > now and s.start < now + FIRST_SUN_HORIZON and sunny(i)
         ),
         None,
     )
