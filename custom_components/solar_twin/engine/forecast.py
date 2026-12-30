@@ -8,13 +8,16 @@ measurement; surfaces and the plant are sums of panels (ADR-0004).
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from .light import light_from_horizontal
 from .plant import DEFAULT_AMBIENT, Plant
 from .sun import sun_position
+
+# How finely a gap in the forecast is checked for daylight.
+_DARK_CHECK = timedelta(minutes=15)
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,3 +64,71 @@ def forecast(
         surfaces = {s.id: sum(panels[p] for p in s.units) for s in plant.surfaces}
         steps.append(Step(start, end, panels, surfaces))
     return steps
+
+
+@dataclass(frozen=True, slots=True)
+class Energy:
+    """Energy in Wh over a period, per panel and per surface."""
+
+    panels: dict[str, float]
+    surfaces: dict[str, float]
+
+    @property
+    def total(self) -> float:
+        """Energy of the whole plant."""
+        return sum(self.surfaces.values())
+
+
+def energy(
+    steps: Sequence[Step],
+    start: datetime,
+    end: datetime,
+    latitude: float,
+    longitude: float,
+) -> Energy | None:
+    """Energy between ``start`` and ``end``; None where the forecast has a gap.
+
+    A step that only partly overlaps counts with that part of its mean power.
+    A gap is never filled with 0 (ADR-0006), unless the sun is below the
+    horizon all through it: then 0 is not an estimate but a fact.
+    """
+    panels: dict[str, float] = {}
+    surfaces: dict[str, float] = {}
+    covered = start
+    for step in sorted(steps, key=lambda s: s.start):
+        low, high = max(step.start, start), min(step.end, end)
+        if high <= low:
+            continue
+        if low > covered and not _dark(covered, low, latitude, longitude):
+            return None
+        hours = (high - low).total_seconds() / 3600
+        for key, power in step.panels.items():
+            panels[key] = panels.get(key, 0.0) + power * hours
+        for key, power in step.surfaces.items():
+            surfaces[key] = surfaces.get(key, 0.0) + power * hours
+        covered = max(covered, high)
+    if not surfaces or (covered < end and not _dark(covered, end, latitude, longitude)):
+        return None
+    return Energy(panels, surfaces)
+
+
+def hourly(steps: Iterable[Step]) -> dict[datetime, float]:
+    """Energy of the whole plant in Wh per hour, keyed by the start of the hour.
+
+    Steps of a quarter hour fall into the hour they start in.
+    """
+    hours: dict[datetime, float] = {}
+    for step in steps:
+        hour = step.start.replace(minute=0, second=0, microsecond=0)
+        hours[hour] = hours.get(hour, 0.0) + step.energy
+    return dict(sorted(hours.items()))
+
+
+def _dark(start: datetime, end: datetime, latitude: float, longitude: float) -> bool:
+    moment = start
+    while True:
+        if sun_position(moment, latitude, longitude).elevation > 0:
+            return False
+        if moment >= end:
+            return True
+        moment = min(moment + _DARK_CHECK, end)

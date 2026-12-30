@@ -269,6 +269,30 @@
       },
       "panel_performance": {
         "name": "Panel {panel} performance"
+      },
+      "forecast_energy_today": {
+        "name": "Forecast energy today",
+        "state_attributes": {
+          "panels": {
+            "name": "Panels"
+          }
+        }
+      },
+      "forecast_energy_remaining_today": {
+        "name": "Forecast energy remaining today",
+        "state_attributes": {
+          "panels": {
+            "name": "Panels"
+          }
+        }
+      },
+      "forecast_energy_tomorrow": {
+        "name": "Forecast energy tomorrow",
+        "state_attributes": {
+          "panels": {
+            "name": "Panels"
+          }
+        }
       }
     }
   },

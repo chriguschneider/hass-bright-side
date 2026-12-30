@@ -29,6 +29,10 @@ release notes.
   delivers less than half of what its neighbours deliver on three sunny days in
   a row, and names the panel and the size of the loss. Shade that is learned,
   or a surface that is weaker as a whole, is not reported.
+- With a weather forecast chosen: expected energy today, remaining today and
+  tomorrow, for the plant and every surface, with the value of every panel as
+  an attribute of its surface. Solar Twin can be chosen as the production
+  forecast in the Energy dashboard.
 
 ## [v0.0.1] — 2026-12-30
 

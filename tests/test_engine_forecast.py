@@ -8,7 +8,12 @@ from math import radians, sin
 import pytest
 
 from custom_components.solar_twin.engine.clearsky import clear_sky_dni
-from custom_components.solar_twin.engine.forecast import forecast
+from custom_components.solar_twin.engine.forecast import (
+    Step,
+    energy,
+    forecast,
+    hourly,
+)
 from custom_components.solar_twin.engine.light import light_from_horizontal
 from custom_components.solar_twin.engine.plant import Plant
 from custom_components.solar_twin.sources import Interval
@@ -142,6 +147,48 @@ def test_beam_is_split_from_the_horizontal_values() -> None:
     low = sun(NIGHT + timedelta(hours=4))
     assert 0 < low.elevation < 5
     assert light_from_horizontal(low, 200, 0).dni <= 1.02 * clear_sky_dni(low)
+
+
+def test_energy_counts_the_overlap_of_a_step() -> None:
+    steps = [
+        Step(NOON, NOON + QUARTER, {"a": 400.0, "b": 200.0}, {"s": 600.0}),
+        Step(NOON + QUARTER, NOON + 2 * QUARTER, {"a": 800.0, "b": 0.0}, {"s": 800.0}),
+    ]
+    # Half of the first step and the whole second one.
+    result = energy(steps, NOON + QUARTER / 2, NOON + 2 * QUARTER, LATITUDE, LONGITUDE)
+    assert result.panels == {"a": pytest.approx(250), "b": pytest.approx(25)}
+    assert result.surfaces == {"s": pytest.approx(275)}
+    assert result.total == pytest.approx(275)
+    assert energy(steps, NIGHT, NIGHT + QUARTER, LATITUDE, LONGITUDE) is None
+
+
+def test_a_gap_counts_as_zero_only_in_the_dark() -> None:
+    plant = Plant((ROOF, NORTH, WALL))
+    steps = run(plant, day(700, 90))
+    whole = energy(steps, NIGHT, NIGHT + timedelta(days=1), LATITUDE, LONGITUDE)
+    assert whole.total == pytest.approx(sum(s.energy for s in steps))
+
+    dark = [s for s in steps if s.start >= NIGHT + timedelta(hours=1)]
+    assert sun(NIGHT + timedelta(hours=1)).elevation < 0
+    at_night = energy(dark, NIGHT, NIGHT + timedelta(days=1), LATITUDE, LONGITUDE)
+    assert at_night.total == pytest.approx(whole.total)
+
+    lit = [s for s in steps if s.start + QUARTER / 2 != NOON]
+    assert energy(lit, NIGHT, NIGHT + timedelta(days=1), LATITUDE, LONGITUDE) is None
+    short = [s for s in steps if s.end <= NOON]
+    assert energy(short, NIGHT, NIGHT + timedelta(days=1), LATITUDE, LONGITUDE) is None
+
+
+def test_hourly_sums_the_quarters_of_an_hour() -> None:
+    plant = Plant((ROOF, NORTH, WALL))
+    steps = run(plant, day(700, 90))
+    hours = hourly(steps)
+    # The invented day is centred on the full quarters, so its first step
+    # starts 7.5 minutes before midnight.
+    assert all(h.minute == 0 for h in hours)
+    assert sum(hours.values()) == pytest.approx(sum(s.energy for s in steps))
+    noon = sum(s.energy for s in steps if s.start.hour == 12)
+    assert hours[NOON] == pytest.approx(noon)
 
 
 def test_measurement_is_unchanged() -> None:

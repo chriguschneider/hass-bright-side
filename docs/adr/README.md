@@ -48,3 +48,4 @@ becomes `Superseded by ADR-NNNN`.
 - [0005 — Weather sources are pluggable and optional](0005-weather-sources-are-pluggable.md)
 - [0006 — Open-Meteo is the first weather source](0006-open-meteo-as-the-first-weather-source.md)
 - [0007 — MeteoSwiss is read through its integration](0007-meteoswiss-through-its-integration.md)
+- [0008 — Forecast energy as sensors and for the Energy dashboard](0008-forecast-energy-and-the-energy-dashboard.md)

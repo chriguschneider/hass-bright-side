@@ -17,6 +17,8 @@ from . import Interval, SourceFormatError, SourceRateLimited, SourceUnavailable
 URL = "https://api.open-meteo.com/v1/forecast"
 TIMEOUT = 30  # seconds, ADR-0006
 STEP = timedelta(minutes=15)
+# Required next to the data by the licence, CC BY 4.0 (ADR-0006).
+ATTRIBUTION = "Weather data by Open-Meteo.com"
 
 _GLOBAL = "shortwave_radiation"
 _DIFFUSE = "diffuse_radiation"
