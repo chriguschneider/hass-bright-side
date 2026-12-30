@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.components.binary_sensor import (
+    BinarySensorDeviceClass,
     BinarySensorEntity,
     BinarySensorEntityDescription,
 )
@@ -48,6 +49,11 @@ CURTAILED = TwinBinaryDescription(
     value=lambda d: d.curtailed,
 )
 SHADE = BinarySensorEntityDescription(key="shade", translation_key="shade")
+WEAK_PANEL = BinarySensorEntityDescription(
+    key="weak_panel",
+    translation_key="weak_panel",
+    device_class=BinarySensorDeviceClass.PROBLEM,
+)
 
 
 async def async_setup_entry(
@@ -65,6 +71,11 @@ async def async_setup_entry(
         if subentry.subentry_type == SUBENTRY_FACADE:
             async_add_entities(
                 [ShadeSensor(coordinator, SHADE, subentry)],
+                config_subentry_id=subentry.subentry_id,
+            )
+        elif subentry.subentry_id in coordinator.plant.monitor.watched:
+            async_add_entities(
+                [WeakPanelSensor(coordinator, WEAK_PANEL, subentry)],
                 config_subentry_id=subentry.subentry_id,
             )
 
@@ -102,3 +113,28 @@ class ShadeSensor(TwinEntity, BinarySensorEntity):
     def is_on(self) -> bool:
         """Return the demand."""
         return self.coordinator.data.demand.get(self._facade, False)
+
+
+class WeakPanelSensor(TwinEntity, BinarySensorEntity):
+    """On while a panel has delivered clearly less than its neighbours for days."""
+
+    def __init__(self, coordinator, description, subentry) -> None:
+        super().__init__(coordinator, description, subentry)
+        self._surface = subentry.subentry_id
+
+    @property
+    def _weak(self) -> dict[str, float]:
+        return self.coordinator.data.panel_problems.get(self._surface, {})
+
+    @property
+    def is_on(self) -> bool:
+        """Return whether a panel is weak."""
+        return bool(self._weak)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Name the panels and the share of their output that is missing, in %."""
+        return {
+            "panels": sorted(self._weak),
+            "loss": {p: round(v * 100) for p, v in sorted(self._weak.items())},
+        }

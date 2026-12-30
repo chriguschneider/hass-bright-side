@@ -19,6 +19,7 @@ from .geometry import (
 )
 from .horizon import FLAT, Horizon
 from .light import Light, Row, coefficients, make_light, solve_light
+from .monitor import PanelMonitor
 from .shading import ShadingMap
 from .sun import Sun
 
@@ -210,6 +211,7 @@ class Plant:
         self.shading = {
             p: known.get(p, ShadingMap()) for s in self.surfaces for p in s.units
         }
+        self.monitor = PanelMonitor({s.id: s.panels for s in self.surfaces})
 
     def evaluate(self, sun: Sun, readings: Readings, day: str) -> PlantState:
         """Work out the state for one moment and learn from it.
@@ -253,6 +255,9 @@ class Plant:
             surface_states[surface.id] = self._surface(
                 surface, sun, light, measured, panels, panel_states, ambient, day
             )
+        self.monitor.observe(
+            sun, day, light.dni, {p: s.performance for p, s in panel_states.items()}
+        )
         return PlantState(
             sun, reason, light, facades, surface_states, panel_states, error
         )

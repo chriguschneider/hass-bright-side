@@ -193,6 +193,9 @@
       },
       "shade": {
         "name": "Beschatten"
+      },
+      "weak_panel": {
+        "name": "Schwaches Modul"
       }
     },
     "number": {

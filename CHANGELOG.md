@@ -25,6 +25,10 @@ release notes.
   an hour, keeps the last forecast while the service is down, and never holds
   up the measurement. Its age is shown as the attribute `forecast_age` of the
   global horizontal irradiance.
+- A problem sensor per surface with several panels: it turns on when a panel
+  delivers less than half of what its neighbours deliver on three sunny days in
+  a row, and names the panel and the size of the loss. Shade that is learned,
+  or a surface that is weaker as a whole, is not reported.
 
 ## [v0.0.1] — 2026-12-30
 
