@@ -12,6 +12,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
+from .demand import RELEASE_SHARE
 from .geometry import beam_on_plane
 from .light import light_from_horizontal
 from .plant import DEFAULT_AMBIENT, Plant
@@ -19,6 +20,8 @@ from .sun import sun_position
 
 # How finely a gap in the forecast is checked for daylight.
 _DARK_CHECK = timedelta(minutes=15)
+# A sun that comes later than this is not announced yet.
+FIRST_SUN_HORIZON = timedelta(hours=24)
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,7 +153,8 @@ class Outlook:
     # Mean over the window that starts now, in W/m².
     next_hours: float | None
     # Start of the first interval at the threshold. While the sun is there, the
-    # start of the current interval: "now" would change at every update.
+    # start of the current interval: "now" would change at every update. None
+    # when nothing is expected within FIRST_SUN_HORIZON.
     first_sun: datetime | None
     peak_today: Peak | None
     peak_tomorrow: Peak | None
@@ -165,14 +169,28 @@ def outlook(
     days: Sequence[tuple[datetime, datetime]],
     latitude: float,
     longitude: float,
+    announced: datetime | None = None,
 ) -> Outlook:
     """Direct sun on a facade in the window after ``now`` and on two local days.
 
     ``days`` are the bounds of today and tomorrow. A window or day with a gap
     in the forecast has no value; a gap is never filled with 0 (ADR-0006),
     unless the sun is below the horizon all through it.
+
+    ``announced`` is the first sun of the previous call. It stays until the
+    forecast there falls below the share of the threshold that also ends the
+    shading demand: a passing cloud lowers the measured light, and with it the
+    corrected forecast, and would make the time jump back and forth.
     """
     ordered = sorted(steps, key=lambda s: s.start)
+
+    def reaches(step: Step) -> bool:
+        # The announced interval or, once that is over, the one after it.
+        held = announced is not None and (
+            timedelta() <= step.start - announced <= step.end - step.start
+        )
+        needed = threshold * (RELEASE_SHARE if held else 1)
+        return step.facades.get(facade, 0.0) >= needed
 
     def mean(start: datetime, end: datetime) -> float | None:
         if not _complete(ordered, start, end, latitude, longitude):
@@ -195,7 +213,7 @@ def outlook(
         (
             s
             for s in ordered
-            if s.end > now and s.facades.get(facade, 0.0) >= threshold
+            if s.end > now and s.start < now + FIRST_SUN_HORIZON and reaches(s)
         ),
         None,
     )
