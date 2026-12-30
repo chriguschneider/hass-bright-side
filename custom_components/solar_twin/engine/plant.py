@@ -10,7 +10,10 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
+from math import radians, sin
 
+from .calibration import Calibration
+from .clearsky import CLEAR_BEAM_SHARE, clear_sky_dni
 from .geometry import (
     angle_between,
     beam_on_plane,
@@ -18,7 +21,7 @@ from .geometry import (
     expected_diffuse_weight,
 )
 from .horizon import FLAT, Horizon
-from .light import Light, Row, coefficients, make_light, solve_light
+from .light import Light, Row, coefficients, fit, make_light, solve_light
 from .monitor import PanelMonitor
 from .shading import ShadingMap
 from .sun import Sun
@@ -192,6 +195,24 @@ def _distinct_orientations(surfaces: Sequence[Surface]) -> bool:
     )
 
 
+def _sky_per_beam(sun: Sun, rows: Sequence[Row]) -> float | None:
+    """Diffuse over direct normal light while the sky is clear, else None.
+
+    The same for every efficiency, as long as all are wrong by the same factor.
+    Fitted without the ceiling on the beam: it would change the ratio whenever
+    the efficiency is set too low, exactly when a suggestion is needed.
+    """
+    fitted = fit(rows)
+    if fitted is None or fitted[0] <= 0 or fitted[1] < 0:
+        return None
+    dni, dhi = fitted
+    beam = dni * sin(radians(sun.elevation))
+    if beam < CLEAR_BEAM_SHARE * (beam + dhi):
+        # More sky than a cloudless one has: clouds or haze.
+        return None
+    return dhi / dni
+
+
 def _ratio(measured: float, expected: float) -> float | None:
     return measured / expected if expected >= _COMPARE_MIN else None
 
@@ -212,11 +233,16 @@ class Plant:
             p: known.get(p, ShadingMap()) for s in self.surfaces for p in s.units
         }
         self.monitor = PanelMonitor({s.id: s.panels for s in self.surfaces})
+        self.calibration = Calibration([s.id for s in self.surfaces])
 
-    def evaluate(self, sun: Sun, readings: Readings, day: str) -> PlantState:
+    def evaluate(
+        self, sun: Sun, readings: Readings, day: str, hour: str | None = None
+    ) -> PlantState:
         """Work out the state for one moment and learn from it.
 
         ``day`` is the local date; the shading maps count days, not samples.
+        ``hour`` names the local clock hour; without it the efficiency is not
+        calibrated.
         """
         ambient = DEFAULT_AMBIENT if readings.ambient is None else readings.ambient
         panels: dict[str, float] = {}
@@ -242,6 +268,13 @@ class Plant:
                 panels[surface.id] = measured[surface.id]
 
         light, reason, error = self._solve(sun, measured, readings.curtailed)
+        if hour is not None:
+            ratios = (
+                {}
+                if light is None
+                else self._clear_ratios(sun, readings, measured, ambient)
+            )
+            self.calibration.observe(hour, ratios)
         seen = {s: SurfaceState(irradiance=v) for s, v in measured.items()}
         if light is None:
             return PlantState(sun, reason, surfaces=seen)
@@ -317,6 +350,65 @@ class Plant:
                 off = (abs(r.poa - m) for r, m in zip(rows, modelled, strict=True))
                 error = sum(off) / total
         return light, Reason.OK, error
+
+    def _clear_ratios(
+        self,
+        sun: Sun,
+        readings: Readings,
+        measured: dict[str, float],
+        ambient: float,
+    ) -> dict[str, float]:
+        """Measured over clear-sky power at 100 %, per surface (engine/calibration).
+
+        Empty unless the sky is clear right now. Only the ratio of sky to beam
+        is taken from the measurement, the beam itself from the clear-sky
+        model, so no efficiency enters the reference (ADR-0003).
+        """
+        clear_dni = clear_sky_dni(sun)
+        if clear_dni < _LEARN_DNI:
+            return {}
+        used = [s for s in self.surfaces if s.used_for_light and s.id in measured]
+        rows = [Row(*self._weights(s, sun), measured[s.id]) for s in used]
+        if (sky := _sky_per_beam(sun, rows)) is None:
+            return {}
+        # A panel warms up with the light that is really there, not with the
+        # light a wrong efficiency makes of its power. Fit once more with the
+        # temperature taken at the clear sky, so the ratio does not depend on it.
+        rows = [
+            Row(
+                r.beam,
+                r.diffuse,
+                r.poa
+                * _temperature_factor(ambient, r.poa)
+                / _temperature_factor(ambient, clear_dni * (r.beam + r.diffuse * sky)),
+            )
+            for r in rows
+        ]
+        if (sky := _sky_per_beam(sun, rows)) is None:
+            return {}
+        result: dict[str, float] = {}
+        for surface in self.surfaces:
+            cos_inc = cos_incidence(sun, surface.azimuth, surface.tilt)
+            if cos_inc < _LEARN_COS or not self._open(surface, sun):
+                continue
+            beam_weight, diffuse_weight = self._weights(surface, sun, 1.0)
+            poa = clear_dni * (beam_weight + diffuse_weight * sky)
+
+            def ratio(power: float, peak: float, poa: float = poa) -> float:
+                return max(power, 0.0) / _to_power(poa, peak, 1.0, ambient)
+
+            # The same reading as for the light: shade on a few panels does
+            # not count, and learned shading stays out of it (ADR-0004).
+            own = [
+                ratio(power, surface.panel_peak)
+                for p in surface.panels
+                if (power := readings.panels.get(p)) is not None
+            ]
+            if own:
+                result[surface.id] = _upper_quartile(own)
+            elif (power := readings.surfaces.get(surface.id)) is not None:
+                result[surface.id] = ratio(power, surface.peak_power)
+        return result
 
     @staticmethod
     def _open(surface: Surface, sun: Sun) -> float:
