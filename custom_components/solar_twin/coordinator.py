@@ -76,6 +76,8 @@ from .engine.demand import shading_demand
 from .engine.forecast import Energy, Step, energy, hourly
 from .engine.forecast import forecast as forecast_steps
 from .engine.horizon import parse_horizon
+from .engine.nowcast import HORIZON as NOWCAST_HORIZON
+from .engine.nowcast import Nowcast, correct
 from .engine.plant import (
     BLACKOUT_ELEVATION,
     Facade,
@@ -343,7 +345,10 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         self._sunshine_day = ""
         self._last_update: datetime | None = None
         self._save_due: datetime | None = None
+        # The weather source as it is, and moved towards the measurement.
+        self._forecast_steps: list[Step] = []
         self._steps: list[Step] = []
+        self.nowcast = Nowcast()
         self.scorecard = Scorecard([], [])
         source = entry.options.get(CONF_FORECAST_SOURCE, SOURCE_NONE)
         self.forecast = (
@@ -359,13 +364,15 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             # Hourly, on the loop: the plant's shading maps are only safe to
             # read here, where the measurement writes them.
             config = self.hass.config
-            self._steps = forecast_steps(
+            now = dt_util.utcnow()
+            self._forecast_steps = forecast_steps(
                 self.plant,
                 self.forecast.intervals(),
                 config.latitude,
                 config.longitude,
             )
-            self._predict_tomorrow(dt_util.utcnow())
+            self._steps = self._corrected(now)
+            self._predict_tomorrow(now)
         if self.data is not None:
             self.async_set_updated_data(
                 replace(self.data, **self._forecast_status(dt_util.utcnow()))
@@ -382,13 +389,42 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             "score": self.scorecard.score(dt_util.as_local(now).date().isoformat()),
         }
 
+    def _corrected(self, now: datetime) -> list[Step]:
+        """The forecast with its next hours moved towards the measurement.
+
+        Only the intervals within reach of the correction are calculated
+        again; the rest is the forecast as the source delivered it.
+        """
+        if self.forecast is None:
+            return self._forecast_steps
+        config = self.hass.config
+        elevation = sun_position(now, config.latitude, config.longitude).elevation
+        level = self.nowcast.level(now, elevation)
+        if level is None:
+            return self._forecast_steps
+        near = [
+            i for i in self.forecast.intervals(now) if i.start < now + NOWCAST_HORIZON
+        ]
+        moved = forecast_steps(
+            self.plant,
+            correct(near, level, now, config.latitude, config.longitude),
+            config.latitude,
+            config.longitude,
+        )
+        by_start = {step.start: step for step in moved}
+        return [by_start.get(step.start, step) for step in self._forecast_steps]
+
     def _predict_tomorrow(self, now: datetime) -> None:
-        """Keep the forecast of tomorrow; the last one before midnight counts."""
+        """Keep the forecast of tomorrow; the last one before midnight counts.
+
+        The hit rate judges the weather source, so the measurement of today
+        stays out of it.
+        """
         today = dt_util.as_local(now).date()
         tomorrow = today + timedelta(days=1)
         config = self.hass.config
         prediction = predict(
-            self._steps,
+            self._forecast_steps,
             dt_util.start_of_local_day(tomorrow),
             dt_util.start_of_local_day(tomorrow + timedelta(days=1)),
             config.latitude,
@@ -472,6 +508,8 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         self._sunshine = bool(state.light and state.light.dni > SUNSHINE_DNI)
         threshold = self._threshold(dt_util.as_local(now))
         if self.forecast is not None:
+            self.nowcast.observe(now, sun, state.light if state.valid else None)
+            self._steps = self._corrected(now)
             self.scorecard.observe(
                 now,
                 day,

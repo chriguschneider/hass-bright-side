@@ -55,3 +55,9 @@ facades takes about 82 KB in `.storage` (budget: 100 KB, #16), checked by
   is honest, but a plant that restarts every day never gets a score.
 - The forecast is still not corrected by the measurement; this is the yardstick
   for doing so later.
+
+## Amendment 2026-12-30 (#13)
+
+The forecast is now corrected by the measurement for the next six hours. The
+prediction for tomorrow is taken from the uncorrected steps, so the hit rate
+keeps judging the weather source. Decided by: ADR-0008 amendment (#13).

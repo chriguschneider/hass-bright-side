@@ -115,6 +115,33 @@ ICON-D2 were averaged to hours and split again:
 | The same value four times | 14.6 % | 12.8 % |
 | **In proportion to the clear sky** (used) | 9.7 % | 8.0 % |
 
+### The next hours from the measurement
+
+Measured 2026-12-30 (#13), hourly means of the same plant, 148 days, newest
+Open-Meteo run. With `k = ghi / clear_sky_ghi` and `b = dni / clear_sky_dni`
+(`engine/clearsky.py`), an interval whose middle lies `h` hours after the
+measurement gets `k = k_forecast + w * (k_measured - k_forecast)`, the same
+for `b`, with `w = 0.5 ** h` and `w = 0` beyond 6 hours. The horizontal beam
+is capped at the global radiation, diffuse is the rest. `k_measured` and
+`b_measured` are means of the valid light of the last 15 to 60 minutes;
+without 15 valid minutes, or with the sun below 6°, nothing is corrected.
+
+Error of the global radiation:
+
+| Hours ahead | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| August to October, uncorrected | 16.0 % | 15.7 % | 16.2 % | 16.6 % | 17.2 % | 18.0 % |
+| corrected | 13.7 % | 15.4 % | 16.1 % | 16.7 % | 17.3 % | 18.1 % |
+| November and December, uncorrected | 38.3 % | 37.6 % | 37.2 % | 38.7 % | 40.6 % | 42.8 % |
+| corrected | 27.6 % | 33.2 % | 35.6 % | 37.9 % | 40.0 % | 42.6 % |
+
+Error of the direct beam one hour ahead: 25.1 to 20.3 % (August to October)
+and 57.1 to 43.6 % (November and December). The half-life of one hour was
+chosen on the same data out of 0.75, 1, 1.5, 2, 3 and 4 hours; longer ones
+help the next hour in winter and hurt autumn after the second hour. Adding the
+present error instead of blending towards the measured level was worse at
+every horizon. The hit rate (ADR-0009) keeps judging the uncorrected forecast.
+
 ## A weak panel
 
 Not measured on recordings yet. Three days (the issue's own number) and "less
