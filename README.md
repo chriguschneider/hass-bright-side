@@ -81,9 +81,9 @@ The **horizon** of a surface describes what stands in front of it: one line per
 point, direction and height in degrees.
 
 ```
-0    5
-100  20
-130  4
+0    3     # hills in the north
+90   12    # the neighbour's house
+150  3
 ```
 
 ### Entities
