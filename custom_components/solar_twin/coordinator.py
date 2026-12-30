@@ -400,9 +400,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             if source == SOURCE_NONE
             else ForecastUpdater(hass, entry, source, self._forecast_updated)
         )
-        self.station = (
-            StationComparison() if entry.options.get(CONF_STATION) else None
-        )
+        self.station = StationComparison() if entry.options.get(CONF_STATION) else None
 
     @callback
     def _forecast_updated(self) -> None:
