@@ -63,6 +63,11 @@ def _sensor(device_class: SensorDeviceClass, multiple: bool = False) -> EntitySe
     )
 
 
+# Without a device class: several inverter integrations report the state of
+# charge as a plain percentage, and the form would hide exactly that sensor.
+_BATTERY = EntitySelector(EntitySelectorConfig(domain=Platform.SENSOR))
+
+
 def _number(low: float, high: float, unit: str, step: float = 1) -> NumberSelector:
     return NumberSelector(
         NumberSelectorConfig(
@@ -77,7 +82,7 @@ def _number(low: float, high: float, unit: str, step: float = 1) -> NumberSelect
 
 PLANT_FIELDS: dict[vol.Marker, Any] = {
     vol.Optional(CONF_TEMPERATURE): _sensor(SensorDeviceClass.TEMPERATURE),
-    vol.Optional(CONF_BATTERY_SOC): _sensor(SensorDeviceClass.BATTERY),
+    vol.Optional(CONF_BATTERY_SOC): _BATTERY,
     vol.Optional(CONF_PV_INPUT): _sensor(SensorDeviceClass.POWER),
     vol.Optional(CONF_INVERTER_OUTPUT): _sensor(SensorDeviceClass.POWER),
     vol.Optional(CONF_SEASON): EntitySelector(),
