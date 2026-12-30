@@ -9,7 +9,7 @@ from pathlib import Path
 ENGINE = (
     Path(__file__).resolve().parent.parent
     / "custom_components"
-    / "solar_twin"
+    / "bright_side"
     / "engine"
 )
 

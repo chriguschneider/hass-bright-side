@@ -18,7 +18,7 @@ from .conftest import shine
 from .synthetic import NIGHT, NOON, sun
 from .test_forecast_sensors import fetch, set_up  # noqa: F401
 
-PLANT = "sensor.solar_twin_forecast_error_{}"
+PLANT = "sensor.bright_side_forecast_error_{}"
 STEP = timedelta(minutes=10)
 
 

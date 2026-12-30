@@ -23,16 +23,16 @@ What you expected to happen.
 
 ## Logs
 
-Relevant lines from Settings → System → Logs (filter for `solar_twin`).
+Relevant lines from Settings → System → Logs (filter for `bright_side`).
 For more detail, enable debug logging first: Settings → Devices & services →
-Solar Twin → ⋮ → *Enable debug logging*, reproduce the problem, then disable it
+Bright Side → ⋮ → *Enable debug logging*, reproduce the problem, then disable it
 again (the log file downloads).
 
 ## Environment
 
 - **Home Assistant version**: (e.g., 2026.10.0)
 - **Integration version**: (e.g., 0.1.0)
-- **Diagnostics**: Settings → Devices & services → Solar Twin → ⋮ →
+- **Diagnostics**: Settings → Devices & services → Bright Side → ⋮ →
   *Download diagnostics*, and attach the file here. Secrets and location are
   redacted; have a look before you upload it.
 

@@ -7,9 +7,9 @@ from math import radians, sin
 
 import pytest
 
-from custom_components.solar_twin.engine.clearsky import clear_sky_dni, clear_sky_ghi
-from custom_components.solar_twin.engine.light import light_from_horizontal, make_light
-from custom_components.solar_twin.engine.nowcast import Level, Nowcast, correct, weight
+from custom_components.bright_side.engine.clearsky import clear_sky_dni, clear_sky_ghi
+from custom_components.bright_side.engine.light import light_from_horizontal, make_light
+from custom_components.bright_side.engine.nowcast import Level, Nowcast, correct, weight
 
 from .synthetic import LATITUDE, LONGITUDE, MORNING, NIGHT, NOON, sun
 

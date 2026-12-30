@@ -1,4 +1,4 @@
-"""Data update coordinator for Solar Twin.
+"""Data update coordinator for Bright Side.
 
 One coordinator per config entry reads the configured sensors, runs the
 calculation core and keeps what must survive a restart: the learned shading,

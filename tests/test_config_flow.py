@@ -7,7 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.solar_twin.const import DOMAIN
+from custom_components.bright_side.const import DOMAIN
 
 SURFACE = {
     "name": "Garage",
@@ -32,7 +32,7 @@ async def test_user_flow_creates_entry(hass: HomeAssistant) -> None:
 
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "Solar Twin"
+    assert result["title"] == "Bright Side"
 
 
 async def test_half_filled_groups_are_refused(hass: HomeAssistant) -> None:

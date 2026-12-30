@@ -11,14 +11,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.solar_twin.const import (
+from custom_components.bright_side.const import (
     CONF_FORECAST_SOURCE,
     CONF_UPDATE_INTERVAL,
     SOURCE_NONE,
     SOURCE_OPEN_METEO,
 )
 
-FETCH = "custom_components.solar_twin.sources.open_meteo.async_fetch"
+FETCH = "custom_components.bright_side.sources.open_meteo.async_fetch"
 
 
 async def test_options_update_and_reload(

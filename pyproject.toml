@@ -1,4 +1,4 @@
-# Tooling config for Solar Twin.
+# Tooling config for Bright Side.
 # No build system: this repo ships the integration as source.
 
 [tool.ruff]

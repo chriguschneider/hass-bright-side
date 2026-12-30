@@ -18,22 +18,22 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
 )
 
-from custom_components.solar_twin.const import (
+from custom_components.bright_side.const import (
     CONF_FORECAST_SOURCE,
     SOURCE_OPEN_METEO,
 )
-from custom_components.solar_twin.energy import async_get_solar_forecast
-from custom_components.solar_twin.engine.forecast import Step, power_curve
-from custom_components.solar_twin.sources import Interval
+from custom_components.bright_side.energy import async_get_solar_forecast
+from custom_components.bright_side.engine.forecast import Step, power_curve
+from custom_components.bright_side.sources import Interval
 
 from .conftest import shine
 from .synthetic import LATITUDE, LONGITUDE, NIGHT, NOON, sun
 
-FETCH = "custom_components.solar_twin.sources.open_meteo.async_fetch"
+FETCH = "custom_components.bright_side.sources.open_meteo.async_fetch"
 QUARTER = timedelta(minutes=15)
 # The observatory's own zone: local midnight is 23:00 UTC in June.
 TIME_ZONE = "Europe/London"
-PLANT = "sensor.solar_twin_forecast_energy_{}"
+PLANT = "sensor.bright_side_forecast_energy_{}"
 SURFACES = ("roof", "back_roof", "wall")
 SURFACE_IDS = ("roof", "back", "wall")
 DAYS = ("today", "remaining_today", "tomorrow")

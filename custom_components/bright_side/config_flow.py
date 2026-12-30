@@ -180,7 +180,7 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None and not (errors := _plant_errors(user_input)):
             return self.async_create_entry(
-                title="Solar Twin", data={}, options=user_input
+                title="Bright Side", data={}, options=user_input
             )
         return self.async_show_form(
             step_id="user",

@@ -8,15 +8,15 @@ import pytest
 from astral import Observer
 from astral.sun import azimuth, elevation
 
-from custom_components.solar_twin.engine.clearsky import clear_sky_dni, clear_sky_ghi
-from custom_components.solar_twin.engine.demand import shading_demand
-from custom_components.solar_twin.engine.geometry import (
+from custom_components.bright_side.engine.clearsky import clear_sky_dni, clear_sky_ghi
+from custom_components.bright_side.engine.demand import shading_demand
+from custom_components.bright_side.engine.geometry import (
     beam_on_plane,
     cos_incidence,
     sky_view,
 )
-from custom_components.solar_twin.engine.horizon import HorizonError, parse_horizon
-from custom_components.solar_twin.engine.sun import Sun, sun_position
+from custom_components.bright_side.engine.horizon import HorizonError, parse_horizon
+from custom_components.bright_side.engine.sun import Sun, sun_position
 
 
 @pytest.mark.parametrize(

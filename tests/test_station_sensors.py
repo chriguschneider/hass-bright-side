@@ -13,8 +13,8 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.json import ExtendedJSONEncoder
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.solar_twin.const import CONF_STATION
-from custom_components.solar_twin.diagnostics import (
+from custom_components.bright_side.const import CONF_STATION
+from custom_components.bright_side.diagnostics import (
     async_get_config_entry_diagnostics,
 )
 
@@ -24,9 +24,9 @@ from .test_entities import tick, value
 
 STATION = "sensor.invented_station_global_radiation"
 WM2 = {"unit_of_measurement": "W/m²"}
-TODAY = "sensor.solar_twin_difference_to_the_station_today"
-YESTERDAY = "sensor.solar_twin_difference_to_the_station_yesterday"
-GHI = "sensor.solar_twin_global_horizontal_irradiance"
+TODAY = "sensor.bright_side_difference_to_the_station_today"
+YESTERDAY = "sensor.bright_side_difference_to_the_station_yesterday"
+GHI = "sensor.bright_side_global_horizontal_irradiance"
 
 
 @pytest.fixture

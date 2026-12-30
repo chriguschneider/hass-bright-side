@@ -7,16 +7,16 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from custom_components.solar_twin.engine.geometry import (
+from custom_components.bright_side.engine.geometry import (
     ALBEDO,
     cos_incidence,
     expected_diffuse_weight,
     facing,
     sky_view,
 )
-from custom_components.solar_twin.engine.horizon import parse_horizon
-from custom_components.solar_twin.engine.light import coefficients
-from custom_components.solar_twin.engine.plant import (
+from custom_components.bright_side.engine.horizon import parse_horizon
+from custom_components.bright_side.engine.light import coefficients
+from custom_components.bright_side.engine.plant import (
     Facade,
     Plant,
     Readings,
@@ -24,8 +24,8 @@ from custom_components.solar_twin.engine.plant import (
     Surface,
     _to_power,
 )
-from custom_components.solar_twin.engine.shading import KEEP_DAYS, ShadingMap
-from custom_components.solar_twin.engine.sun import Sun
+from custom_components.bright_side.engine.shading import KEEP_DAYS, ShadingMap
+from custom_components.bright_side.engine.sun import Sun
 
 from .synthetic import AMBIENT, MORNING, NIGHT, NOON, power, powers, sun
 

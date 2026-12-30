@@ -8,14 +8,14 @@
 In Switzerland MeteoSwiss publishes a local forecast with global and diffuse
 radiation. The
 [MeteoSwiss integration](https://github.com/chriguschneider/hass-meteoswiss-weather)
-already fetches it for a place the user chose. ADR-0005 says Solar Twin does
+already fetches it for a place the user chose. ADR-0005 says Bright Side does
 not download MeteoSwiss data itself.
 
 ## Decision
 
 **The user picks one weather entity of that integration.** The source is called
 `meteoswiss`; the entity selector is filtered to `weather` entities of
-`meteoswiss_weather`. Solar Twin asks Home Assistant for its hourly forecast
+`meteoswiss_weather`. Bright Side asks Home Assistant for its hourly forecast
 with `weather.get_forecasts` (`type: hourly`, response only). That action
 belongs to Home Assistant, returns data and changes nothing; it is the one
 exception to "calls no service" in ADR-0002. No request to MeteoSwiss, no
@@ -50,7 +50,7 @@ is not there yet after a start of Home Assistant is a failure like any other.
 - Works only with a version of the MeteoSwiss integration that delivers
   `diffuse_radiation` (hass-meteoswiss-weather#318).
 - Nobody has measured yet whether this forecast is better than Open-Meteo: past
-  runs are not archived. The hit rate of Solar Twin will tell, one source at a
+  runs are not archived. The hit rate of Bright Side will tell, one source at a
   time.
 - The forecast is for the place chosen in the MeteoSwiss integration, which may
   be a postal code and not the roof.

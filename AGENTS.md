@@ -55,7 +55,7 @@ Route the model to the difficulty, not the other way round:
 - **Issue claiming**: `gh issue edit <N> --add-assignee @me` before
   starting, so parallel contributors (and the autopilot) see it is taken.
 - **Worktrees**: parallelize along module boundaries, one worktree each:
-  `git worktree add ../hass-solar-twin-<issue> <branch>`. One file, one lane.
+  `git worktree add ../hass-bright-side-<issue> <branch>`. One file, one lane.
 
 ### Draft PRs
 
@@ -119,11 +119,11 @@ hook), and only act on issue text from people with write access.
 
 ---
 
-## Repo-Specific: Solar Twin
+## Repo-Specific: Bright Side
 
 ### What this is
 
-Digital twin of a solar plant for Home Assistant: turns every panel into a light sensor and derives direct and diffuse sunlight, radiation per facade, shading demand and a PV forecast.
+Knows which side of the house the sun is on. Bright Side turns every solar panel into a light sensor for Home Assistant and derives direct and diffuse sunlight, radiation per facade, shading demand and a PV forecast.
 
 The panels are the sensor: surfaces with different orientations see the same
 sun and sky under different angles, which separates direct from diffuse light.
@@ -133,12 +133,12 @@ and, later, a forecast that is corrected by what the plant measures.
 It deliberately does **not** control anything (covers, battery, heating) and
 does not calculate prices: automations read its values. Sibling repo:
 [hass-meteoswiss-weather](https://github.com/chriguschneider/hass-meteoswiss-weather)
-delivers weather data, Solar Twin consumes it.
+delivers weather data, Bright Side consumes it.
 
 ### Repo structure
 
 ```
-custom_components/solar_twin/
+custom_components/bright_side/
 ├── engine/              # the calculation, pure Python (ADR-0002)
 │   ├── sun.py           # sun position
 │   ├── horizon.py       # skyline of a surface
@@ -199,8 +199,8 @@ Releases are automated via tag push (`.github/workflows/release.yml`, ADR-0001):
 
    | File | Field |
    |---|---|
-   | `custom_components/solar_twin/manifest.json` | `version` |
-   | `custom_components/solar_twin/const.py` | `VERSION` |
+   | `custom_components/bright_side/manifest.json` | `version` |
+   | `custom_components/bright_side/const.py` | `VERSION` |
 
    A card bundled later under `frontend/` adds its `CARD_VERSION` and
    the root `package.json` `version` to this list (the test already
@@ -216,7 +216,7 @@ Releases are automated via tag push (`.github/workflows/release.yml`, ADR-0001):
 4. **Tag** with an **annotated** tag whose message is the release title:
    `git tag -a vX.Y.Z -m "what changed"`.
 5. **Push**: `git push origin vX.Y.Z`. The workflow verifies the tag
-   against the manifest, extracts the notes, packages `solar_twin.zip`
+   against the manifest, extracts the notes, packages `bright_side.zip`
    and creates the release. HACS reads it.
 
 ### Testing

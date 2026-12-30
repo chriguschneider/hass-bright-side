@@ -7,8 +7,8 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from custom_components.solar_twin.engine.forecast import Step
-from custom_components.solar_twin.engine.score import (
+from custom_components.bright_side.engine.forecast import Step
+from custom_components.bright_side.engine.score import (
     CURTAILED,
     KEEP,
     MISSING,

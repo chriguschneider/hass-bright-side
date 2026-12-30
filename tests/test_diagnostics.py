@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.json import ExtendedJSONEncoder
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.solar_twin.diagnostics import (
+from custom_components.bright_side.diagnostics import (
     async_get_config_entry_diagnostics,
 )
 

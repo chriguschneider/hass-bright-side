@@ -1,33 +1,33 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/chriguschneider/hass-solar-twin/master/docs/images/icon.svg" alt="Solar Twin icon: a solar panel and its digital twin under the sun" width="120" />
+  <img src="https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/icon.svg" alt="Bright Side icon: a solar panel and its calculated counterpart under the sun" width="120" />
 </p>
 
-<h1 align="center">Solar Twin</h1>
+<h1 align="center">Bright Side</h1>
 
-<p align="center"><strong>Digital twin of a solar plant for Home Assistant: turns every panel into a light sensor and derives direct and diffuse sunlight, radiation per facade, shading demand and a PV forecast.</strong></p>
+<p align="center"><strong>Knows which side of your house the sun is on. Turns every solar panel into a light sensor for Home Assistant: direct and diffuse sunlight, sun per facade, shading demand and a PV forecast.</strong></p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg" /></a>
   <a href="https://hacs.xyz/"><img alt="HACS Custom" src="https://img.shields.io/badge/HACS-Custom-orange.svg" /></a>
-  <a href="https://github.com/chriguschneider/hass-solar-twin/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/chriguschneider/hass-solar-twin/total" /></a>
-  <a href="https://github.com/chriguschneider/hass-solar-twin/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/chriguschneider/hass-solar-twin/ci.yml?branch=master&label=CI" /></a>
-  <a href="https://github.com/chriguschneider/hass-solar-twin/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/chriguschneider/hass-solar-twin" /></a>
-  <a href="https://github.com/chriguschneider/hass-solar-twin/commits/master"><img alt="Last commit" src="https://img.shields.io/github/last-commit/chriguschneider/hass-solar-twin" /></a>
+  <a href="https://github.com/chriguschneider/hass-bright-side/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/chriguschneider/hass-bright-side/total" /></a>
+  <a href="https://github.com/chriguschneider/hass-bright-side/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/chriguschneider/hass-bright-side/ci.yml?branch=master&label=CI" /></a>
+  <a href="https://github.com/chriguschneider/hass-bright-side/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/chriguschneider/hass-bright-side" /></a>
+  <a href="https://github.com/chriguschneider/hass-bright-side/commits/master"><img alt="Last commit" src="https://img.shields.io/github/last-commit/chriguschneider/hass-bright-side" /></a>
   <a href="https://buymeacoffee.com/chriguschneider"><img alt="Buy Me a Coffee" src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00.svg" /></a>
   <a href="#ai-assisted-development"><img alt="AI Assisted" src="https://img.shields.io/badge/AI-assisted-2196F3.svg" /></a>
 </p>
 
 <p align="center">
-  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=chriguschneider&repository=hass-solar-twin&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open in HACS" /></a>
+  <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=chriguschneider&repository=hass-bright-side&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open in HACS" /></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/chriguschneider/hass-solar-twin/issues">Issues</a>
+  <a href="https://github.com/chriguschneider/hass-bright-side/issues">Issues</a>
   &nbsp;·&nbsp;
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
 ## What it does
 
-Your solar panels already know how strong the sun is. Solar Twin reads that
+Your solar panels already know how strong the sun is. Bright Side reads that
 out of them.
 
 - **Sun and sky, separated.** Panels that face different ways reveal how much
@@ -36,10 +36,10 @@ out of them.
 - **Every facade.** How much sun is on the south windows, the east wall or a
   roof window right now, and whether that calls for shading. No light sensor
   needed there.
-- **Every panel.** With optimizers or microinverters, Solar Twin learns which
+- **Every panel.** With optimizers or microinverters, Bright Side learns which
   panel is in the shade of the chimney at what time of day, and shows how each
   one performs against what it should deliver.
-- **What comes next, if you want it.** Choose a weather source and Solar Twin
+- **What comes next, if you want it.** Choose a weather source and Bright Side
   forecasts the yield of today and tomorrow and the sun on every facade,
   corrects the next hours by its own measurement, and shows how often it was
   right.
@@ -56,7 +56,7 @@ It only provides values. Moving the blinds stays with your automations.
   power reading (string, microinverter or optimizer). One orientation alone
   cannot separate sun and sky.
 - A plant that is not throttled all the time. With a full battery and no
-  feed-in, panels stop measuring light; Solar Twin detects that.
+  feed-in, panels stop measuring light; Bright Side detects that.
 - Snow on the panels makes the light unusable until it is gone.
 
 ## Installation
@@ -64,13 +64,13 @@ It only provides values. Moving the blinds stays with your automations.
 ### HACS (recommended)
 
 1. Click **Open in HACS** above, or in HACS → ⋮ → *Custom repositories* add
-   `https://github.com/chriguschneider/hass-solar-twin` as type *Integration*.
-2. Download **Solar Twin** and restart Home Assistant.
-3. Settings → Devices & services → **Add integration** → *Solar Twin*.
+   `https://github.com/chriguschneider/hass-bright-side` as type *Integration*.
+2. Download **Bright Side** and restart Home Assistant.
+3. Settings → Devices & services → **Add integration** → *Bright Side*.
 
 ### Manual
 
-Copy `custom_components/solar_twin/` into your Home Assistant
+Copy `custom_components/bright_side/` into your Home Assistant
 `config/custom_components/` folder and restart.
 
 ## Configuration
@@ -96,13 +96,13 @@ point, direction and height in degrees.
 ### Weather forecast
 
 Optional, and off by default. In the options (*Configure*) choose
-**Open-Meteo** or **MeteoSwiss** as the weather forecast. Solar Twin then reads
+**Open-Meteo** or **MeteoSwiss** as the weather forecast. Bright Side then reads
 a forecast of global and diffuse radiation once an hour, at a minute of its
 own. Everything that measures keeps working without it.
 
 - **What leaves Home Assistant:** with Open-Meteo, the location, rounded to
   about one kilometre, goes to `api.open-meteo.com`. The exact location stays
-  local. With MeteoSwiss, nothing: Solar Twin reads the hourly forecast of a
+  local. With MeteoSwiss, nothing: Bright Side reads the hourly forecast of a
   weather entity of the
   [MeteoSwiss integration](https://github.com/chriguschneider/hass-meteoswiss-weather),
   which you choose in a second step.
@@ -110,8 +110,8 @@ own. Everything that measures keeps working without it.
   radiation, with its hourly forecast turned on. The forecast is for the place
   chosen there. Its hours are split into quarters along the course of a clear
   sky. Source: MeteoSwiss.
-- **When it fails,** the last forecast stays until it has run out, and Solar
-  Twin tries again after 5, 10, 20 and 40 minutes, then hourly. The attribute
+- **When it fails,** the last forecast stays until it has run out, and Bright
+  Side tries again after 5, 10, 20 and 40 minutes, then hourly. The attribute
   `forecast_age` of *Global horizontal irradiance* says how many minutes old
   the forecast is.
 - **What you get:** the expected energy of today, of the rest of today and of
@@ -124,14 +124,14 @@ own. Everything that measures keeps working without it.
   offer it. A quarter the forecast does not cover in daylight is left out. The
   attribute is not written to the recorder.
 - **Cautious value:** the attribute `cautious` is a yield to count on when too
-  much hope is expensive. Solar Twin looks at the 15 past days with the most
+  much hope is expensive. Bright Side looks at the 15 past days with the most
   similar forecast and takes the worst of them, so it holds back more in
   unsettled weather than under a clear sky. `cautious_reached` says how often
   that held on your plant, in %, and `cautious_days` over how many days. The
-  value is unknown until 20 days are scored. It is no guarantee, and Solar Twin
+  value is unknown until 20 days are scored. It is no guarantee, and Bright Side
   only offers it; it controls nothing.
 - **Energy dashboard:** under Settings → Dashboards → Energy → Solar panels,
-  choose *Solar Twin* as the forecast of production.
+  choose *Bright Side* as the forecast of production.
 - Weather data by [Open-Meteo.com](https://open-meteo.com/), licensed under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The free service is
   for **non-commercial use only** ([terms](https://open-meteo.com/en/terms)).
@@ -139,7 +139,7 @@ own. Everything that measures keeps working without it.
 ### Weather station
 
 Optional. Choose a sensor with the hourly global radiation of a station nearby
-as *Weather station*, in W/m², from any integration. Solar Twin
+as *Weather station*, in W/m², from any integration. Bright Side
 compares its own light with it and shows the difference of today so far and of
 yesterday in percent; positive means the panels saw more light. Only full hours
 that both describe count: a station value is the mean of the hour that ended
@@ -178,7 +178,7 @@ triggers:
     for: "00:02:00"
 conditions:
   - condition: state
-    entity_id: binary_sensor.solar_twin_irradiance_valid
+    entity_id: binary_sensor.bright_side_irradiance_valid
     state: "on"
 actions:
   - action: cover.close_cover

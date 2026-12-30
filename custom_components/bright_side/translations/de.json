@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Solar Twin",
+        "title": "Bright Side",
         "description": "Alle Felder sind freiwillig. Die Panelflächen und Fassaden danach auf der Seite der Integration hinzufügen.",
         "data": {
           "temperature_entity": "Aussentemperatur",
@@ -20,7 +20,7 @@
           "inverter_output_entity": "Leistung vom Wechselrichter an Haus und Netz.",
           "season_entity": "Entscheidet zwischen der Sommer- und der Winterschwelle für die Beschattung. Ohne Angabe gilt April bis September als Sommer (Südhalbkugel: Oktober bis März).",
           "summer_states": "Zum Beispiel: on, oder Summer.",
-          "station_entity": "Optional. Ein Sensor mit der stündlichen Globalstrahlung einer Station in der Nähe. Solar Twin vergleicht sein eigenes Licht damit pro Tag; ein Tag, der deutlich abweicht, deutet auf einen falschen Wirkungsgrad oder Horizont. Nur zum Vergleich, fliesst nie ins Licht ein."
+          "station_entity": "Optional. Ein Sensor mit der stündlichen Globalstrahlung einer Station in der Nähe. Bright Side vergleicht sein eigenes Licht damit pro Tag; ein Tag, der deutlich abweicht, deutet auf einen falschen Wirkungsgrad oder Horizont. Nur zum Vergleich, fliesst nie ins Licht ein."
         }
       }
     },
@@ -35,7 +35,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Solar Twin Optionen",
+        "title": "Bright Side Optionen",
         "data": {
           "temperature_entity": "Aussentemperatur",
           "battery_soc_entity": "Ladestand der Batterie",
@@ -54,14 +54,14 @@
           "inverter_output_entity": "Leistung vom Wechselrichter an Haus und Netz.",
           "season_entity": "Entscheidet zwischen der Sommer- und der Winterschwelle für die Beschattung. Ohne Angabe gilt April bis September als Sommer (Südhalbkugel: Oktober bis März).",
           "summer_states": "Zum Beispiel: on, oder Summer.",
-          "station_entity": "Optional. Ein Sensor mit der stündlichen Globalstrahlung einer Station in der Nähe. Solar Twin vergleicht sein eigenes Licht damit pro Tag; ein Tag, der deutlich abweicht, deutet auf einen falschen Wirkungsgrad oder Horizont. Nur zum Vergleich, fliesst nie ins Licht ein.",
+          "station_entity": "Optional. Ein Sensor mit der stündlichen Globalstrahlung einer Station in der Nähe. Bright Side vergleicht sein eigenes Licht damit pro Tag; ein Tag, der deutlich abweicht, deutet auf einen falschen Wirkungsgrad oder Horizont. Nur zum Vergleich, fliesst nie ins Licht ein.",
           "update_interval": "Neue Messwerte der Panels werden sofort verwendet; dieser Takt hält dazwischen den Sonnenstand aktuell.",
           "forecast_source": "Standardmässig aus. Mit Open-Meteo wird der Standort von Home Assistant, auf etwa einen Kilometer gerundet, einmal pro Stunde an open-meteo.com gesendet. Wetterdaten von Open-Meteo.com (CC BY 4.0), nur für nicht-kommerzielle Nutzung kostenlos. MeteoSchweiz wird aus seiner Integration in Home Assistant gelesen, es wird nichts gesendet."
         }
       },
       "meteoswiss": {
         "title": "Vorhersage von MeteoSchweiz",
-        "description": "Solar Twin liest einmal pro Stunde die stündliche Vorhersage dieser Wetter-Entität. Nötig ist eine Version der MeteoSchweiz-Integration mit diffuser Strahlung und eingeschalteter stündlicher Vorhersage.",
+        "description": "Bright Side liest einmal pro Stunde die stündliche Vorhersage dieser Wetter-Entität. Nötig ist eine Version der MeteoSchweiz-Integration mit diffuser Strahlung und eingeschalteter stündlicher Vorhersage.",
         "data": {
           "weather_entity": "Wetter-Entität"
         },
@@ -151,7 +151,7 @@
       "step": {
         "user": {
           "title": "Fassade hinzufügen",
-          "description": "Eine Wand, ein Fenster oder ein Dachfenster ohne Panels. Solar Twin berechnet, wie viel direkte Sonne darauf fällt.",
+          "description": "Eine Wand, ein Fenster oder ein Dachfenster ohne Panels. Bright Side berechnet, wie viel direkte Sonne darauf fällt.",
           "data": {
             "name": "Name",
             "azimuth": "Ausrichtung",
@@ -164,7 +164,7 @@
         },
         "reconfigure": {
           "title": "Fassade ändern",
-          "description": "Eine Wand, ein Fenster oder ein Dachfenster ohne Panels. Solar Twin berechnet, wie viel direkte Sonne darauf fällt.",
+          "description": "Eine Wand, ein Fenster oder ein Dachfenster ohne Panels. Bright Side berechnet, wie viel direkte Sonne darauf fällt.",
           "data": {
             "name": "Name",
             "azimuth": "Ausrichtung",

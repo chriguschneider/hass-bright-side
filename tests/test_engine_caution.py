@@ -6,7 +6,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from custom_components.solar_twin.engine.caution import (
+from custom_components.bright_side.engine.caution import (
     LOOK_BACK,
     MIN_DAYS,
     MIN_JUDGED,
@@ -15,7 +15,7 @@ from custom_components.solar_twin.engine.caution import (
     cautious_share,
     hindsight,
 )
-from custom_components.solar_twin.engine.clearsky import clear_sky_day
+from custom_components.bright_side.engine.clearsky import clear_sky_day
 
 from .synthetic import LATITUDE, LONGITUDE
 

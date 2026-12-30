@@ -1,13 +1,13 @@
 {
-  "domain": "solar_twin",
-  "name": "Solar Twin",
+  "domain": "bright_side",
+  "name": "Bright Side",
   "codeowners": ["@chriguschneider"],
   "config_flow": true,
   "dependencies": [],
-  "documentation": "https://github.com/chriguschneider/hass-solar-twin",
+  "documentation": "https://github.com/chriguschneider/hass-bright-side",
   "integration_type": "hub",
   "iot_class": "calculated",
-  "issue_tracker": "https://github.com/chriguschneider/hass-solar-twin/issues",
+  "issue_tracker": "https://github.com/chriguschneider/hass-bright-side/issues",
   "requirements": [],
   "single_config_entry": true,
   "version": "0.0.1"

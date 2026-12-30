@@ -12,8 +12,8 @@ from pytest_homeassistant_custom_component.common import (
     async_fire_time_changed,
 )
 
-from custom_components.solar_twin.const import DOMAIN
-from custom_components.solar_twin.coordinator import IntegrationData
+from custom_components.bright_side.const import DOMAIN
+from custom_components.bright_side.coordinator import IntegrationData
 
 from .conftest import PANELS
 from .synthetic import NOON
@@ -61,7 +61,7 @@ async def test_learned_data_is_saved_while_running(
 
 async def test_empty_plant_loads(hass: HomeAssistant) -> None:
     """Right after the setup there is no surface yet."""
-    entry = MockConfigEntry(domain=DOMAIN, title="Solar Twin", data={})
+    entry = MockConfigEntry(domain=DOMAIN, title="Bright Side", data={})
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()

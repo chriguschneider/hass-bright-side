@@ -1,1 +1,1 @@
-"""Tests for Solar Twin."""
+"""Tests for Bright Side."""

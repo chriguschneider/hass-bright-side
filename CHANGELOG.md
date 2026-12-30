@@ -15,8 +15,8 @@ release notes.
   sunshine now and hours of sunshine today.
 - Direct sun on any facade or roof window, and whether it calls for shading,
   with separate thresholds for summer and winter.
-- Surfaces with one power sensor or one per panel. With single panels, Solar
-  Twin learns which panel is shaded at which position of the sun and shows how
+- Surfaces with one power sensor or one per panel. With single panels, Bright
+  Side learns which panel is shaded at which position of the sun and shows how
   each one performs against what it should deliver. A surface with one sensor
   is calculated as one large panel and learns its shading too.
 - A check that says when the light cannot be trusted, and why: missing data, a
@@ -41,7 +41,7 @@ release notes.
   or a surface that is weaker as a whole, is not reported.
 - With a weather forecast chosen: expected energy today, remaining today and
   tomorrow, for the plant and every surface, with the value of every panel as
-  an attribute of its surface. Solar Twin can be chosen as the production
+  an attribute of its surface. Bright Side can be chosen as the production
   forecast in the Energy dashboard.
 - With a weather forecast chosen: how well it hits. Every day is compared with
   what the forecast said the evening before, as the error of yesterday's yield
@@ -60,12 +60,12 @@ release notes.
   the 15 past days with a similar forecast brought. `cautious_reached` says how
   often that held on your plant. Unknown until 20 days are scored.
 - A suggested efficiency per surface, so it no longer has to be guessed: from
-  hours that are clear and free of shade, Solar Twin works out what the surface
+  hours that are clear and free of shade, Bright Side works out what the surface
   really delivers against a cloudless sky. It is unknown until 20 such hours
   are collected, and it is only a suggestion: copy it into the surface's
   settings if it convinces you.
 - Optionally compare the light with a weather station: choose a sensor with the
-  hourly global radiation of a station nearby, and Solar Twin shows how far its
+  hourly global radiation of a station nearby, and Bright Side shows how far its
   own light was off today so far and yesterday, in percent, with the number of
   hours compared. Only full hours that both describe are compared; hours with
   missing or untrusted light are left out. A day clearly off points at a wrong
@@ -78,5 +78,5 @@ release notes.
 - Repository scaffold from `repo-standard`: conventions (`AGENTS.md`), ADR
   process, CI, release workflow and opt-in agent automation.
 
-[Unreleased]: https://github.com/chriguschneider/hass-solar-twin/compare/v0.0.1...HEAD
-[v0.0.1]: https://github.com/chriguschneider/hass-solar-twin/releases/tag/v0.0.1
+[Unreleased]: https://github.com/chriguschneider/hass-bright-side/compare/v0.0.1...HEAD
+[v0.0.1]: https://github.com/chriguschneider/hass-bright-side/releases/tag/v0.0.1
