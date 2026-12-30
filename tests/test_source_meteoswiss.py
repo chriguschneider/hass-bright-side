@@ -1,0 +1,394 @@
+"""ADR-0007: MeteoSwiss, read through its integration inside Home Assistant.
+
+The forecast entries are invented; their shape is the one in docs/upstream.md,
+section MeteoSwiss. No network: the weather action is a fake registered here.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from unittest.mock import AsyncMock, patch
+
+import pytest
+import voluptuous as vol
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers.json import ExtendedJSONEncoder
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
+from pytest_homeassistant_custom_component.test_util.aiohttp import (
+    AiohttpClientMocker,
+)
+
+from custom_components.solar_twin.const import (
+    CONF_FORECAST_SOURCE,
+    CONF_WEATHER_ENTITY,
+    SOURCE_METEOSWISS,
+    SOURCE_OPEN_METEO,
+)
+from custom_components.solar_twin.coordinator import FORECAST_RETRIES
+from custom_components.solar_twin.diagnostics import (
+    TO_REDACT,
+    async_get_config_entry_diagnostics,
+)
+from custom_components.solar_twin.sources import (
+    Interval,
+    SourceFormatError,
+    SourceUnavailable,
+)
+from custom_components.solar_twin.sources.meteoswiss import (
+    ATTRIBUTION,
+    async_fetch,
+    parse,
+)
+
+from .conftest import shine
+from .synthetic import NOON
+
+ENTITY = "weather.invented_place"
+HOUR = timedelta(hours=1)
+DNI = "sensor.solar_twin_direct_normal_irradiance"
+GHI = "sensor.solar_twin_global_horizontal_irradiance"
+# The forecast starts at noon: the morning, and so the whole day, is unknown.
+REMAINING = "sensor.solar_twin_forecast_energy_remaining_today"
+OPEN_METEO = "custom_components.solar_twin.sources.open_meteo.async_fetch"
+FETCH = "custom_components.solar_twin.sources.meteoswiss.async_fetch"
+
+
+def entries(first_end: datetime, hours: int, **values: Any) -> list[dict]:
+    """Hourly entries as the weather entity hands them over."""
+    return [
+        {
+            "datetime": (first_end + HOUR * n).isoformat(),
+            "condition": "sunny",
+            "radiation": 500,
+            "diffuse_radiation": 100,
+            **values,
+        }
+        for n in range(hours)
+    ]
+
+
+class FakeWeather:
+    """``weather.get_forecasts`` for the entities it knows, a record of calls."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.forecasts: dict[str, list[dict]] = {}
+        self.calls: list[dict] = []
+        hass.services.async_register(
+            "weather",
+            "get_forecasts",
+            self._handle,
+            supports_response=SupportsResponse.ONLY,
+        )
+
+    async def _handle(self, call: ServiceCall) -> dict:
+        self.calls.append(dict(call.data))
+        wanted = call.data["entity_id"]
+        wanted = [wanted] if isinstance(wanted, str) else wanted
+        return {
+            entity: {"forecast": forecast}
+            for entity, forecast in self.forecasts.items()
+            if entity in wanted
+        }
+
+
+# --- parse ---
+
+
+def test_an_entry_is_the_hour_before_its_datetime() -> None:
+    end = datetime(2026, 6, 21, 12, tzinfo=UTC)
+    result = parse(entries(end, 3))
+    assert result == [
+        Interval(end + HOUR * (n - 1), end + HOUR * n, 500.0, 100.0) for n in range(3)
+    ]
+
+
+def test_local_times_are_kept_as_they_are() -> None:
+    entry = {
+        "datetime": "2026-06-21T14:00:00+02:00",
+        "radiation": 1,
+        "diffuse_radiation": 1,
+    }
+    result = parse([entry])
+    assert result[0].end == datetime(2026, 6, 21, 12, tzinfo=UTC)
+
+
+def test_without_diffuse_it_says_what_to_do() -> None:
+    old = [
+        {k: v for k, v in e.items() if k != "diffuse_radiation"}
+        for e in entries(NOON, 3)
+    ]
+    with pytest.raises(SourceFormatError) as err:
+        parse(old)
+    message = str(err.value)
+    assert "update the MeteoSwiss integration" in message
+    assert "hourly forecast" in message
+
+
+def test_an_empty_forecast_says_to_turn_on_the_hourly_one() -> None:
+    with pytest.raises(SourceFormatError, match="turn on its hourly forecast"):
+        parse([])
+
+
+def test_missing_values_at_the_end_shorten_the_forecast() -> None:
+    forecast = entries(NOON, 5)
+    forecast[3]["diffuse_radiation"] = None
+    del forecast[4]["radiation"]
+    assert len(parse(forecast)) == 3
+
+
+@pytest.mark.parametrize("name", ["radiation", "diffuse_radiation"])
+def test_a_gap_in_the_middle_raises(name: str) -> None:
+    forecast = entries(NOON, 5)
+    forecast[2][name] = None
+    with pytest.raises(SourceFormatError, match=f"{name} missing"):
+        parse(forecast)
+
+
+@pytest.mark.parametrize("value", [-1, "500", True, float("nan")])
+def test_invalid_values_raise(value: object) -> None:
+    forecast = entries(NOON, 2)
+    forecast[0]["radiation"] = value
+    with pytest.raises(SourceFormatError, match="invalid"):
+        parse(forecast)
+
+
+@pytest.mark.parametrize("stamp", ["tomorrow", "2026-06-21T12:00:00", 1782043200])
+def test_a_time_without_zone_raises(stamp: object) -> None:
+    forecast = entries(NOON, 1)
+    forecast[0]["datetime"] = stamp
+    with pytest.raises(SourceFormatError, match="datetime"):
+        parse(forecast)
+
+
+def test_entries_must_be_hourly() -> None:
+    forecast = entries(NOON, 3)
+    del forecast[1]
+    with pytest.raises(SourceFormatError, match="not hourly"):
+        parse(forecast)
+
+
+# --- fetch through Home Assistant ---
+
+
+async def test_fetch_asks_for_the_hourly_forecast(hass: HomeAssistant) -> None:
+    weather = FakeWeather(hass)
+    weather.forecasts[ENTITY] = entries(NOON, 2)
+    result = await async_fetch(hass, ENTITY)
+    assert len(result) == 2
+    assert weather.calls == [{"entity_id": ENTITY, "type": "hourly"}]
+
+
+async def test_fetch_of_a_missing_entity_is_unavailable(hass: HomeAssistant) -> None:
+    FakeWeather(hass)
+    with pytest.raises(SourceUnavailable) as err:
+        await async_fetch(hass, ENTITY)
+    # The entity may name a place; diagnostics show the error.
+    assert ENTITY not in str(err.value)
+
+
+async def test_fetch_without_weather_is_unavailable(hass: HomeAssistant) -> None:
+    with pytest.raises(SourceUnavailable):
+        await async_fetch(hass, ENTITY)
+
+
+# --- in the coordinator ---
+
+
+@pytest.fixture
+def weather(hass: HomeAssistant) -> FakeWeather:
+    weather = FakeWeather(hass)
+    weather.forecasts[ENTITY] = entries(NOON + HOUR, 24)
+    return weather
+
+
+async def set_up(
+    hass: HomeAssistant, entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    hass.config_entries.async_update_entry(
+        entry,
+        options={
+            **entry.options,
+            CONF_FORECAST_SOURCE: SOURCE_METEOSWISS,
+            CONF_WEATHER_ENTITY: ENTITY,
+        },
+    )
+    freezer.move_to(NOON)
+    shine(hass, NOON, 700, 90)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_hours_become_quarters(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    weather: FakeWeather,
+) -> None:
+    await set_up(hass, config_entry, freezer)
+
+    forecast = config_entry.runtime_data.coordinator.forecast
+    assert forecast.source == SOURCE_METEOSWISS
+    quarters = forecast.intervals()
+    assert len(quarters) == 96
+    assert quarters[0].start == NOON
+    assert quarters[0].end - quarters[0].start == timedelta(minutes=15)
+    first_hour = quarters[:4]
+    assert sum(q.global_ for q in first_hour) / 4 == pytest.approx(500)
+    assert hass.states.get(GHI).attributes["forecast_age"] == 0
+    state = hass.states.get(REMAINING)
+    assert float(state.state) > 0
+    assert state.attributes["attribution"] == ATTRIBUTION == "Source: MeteoSwiss"
+
+
+async def test_nothing_is_sent_to_open_meteo(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    weather: FakeWeather,
+    aioclient_mock: AiohttpClientMocker,
+) -> None:
+    with patch(OPEN_METEO, AsyncMock(return_value=[])) as open_meteo:
+        await set_up(hass, config_entry, freezer)
+        later = NOON + timedelta(hours=3)
+        freezer.move_to(later)
+        async_fire_time_changed(hass, later)
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    open_meteo.assert_not_called()
+    assert aioclient_mock.call_count == 0
+    assert len(weather.calls) >= 2
+
+
+async def test_a_missing_entity_is_retried_beside_the_measurement(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    # Right after a start the MeteoSwiss entity may not be there yet.
+    weather = FakeWeather(hass)
+    await set_up(hass, config_entry, freezer)
+
+    coordinator = config_entry.runtime_data.coordinator
+    forecast = coordinator.forecast
+    assert forecast.failures == 1
+    assert forecast.next_refresh == NOON + FORECAST_RETRIES[0]
+    assert coordinator.last_update_success
+    assert float(hass.states.get(DNI).state) == pytest.approx(700, abs=1)
+    assert hass.states.get(GHI).attributes["forecast_age"] is None
+
+    weather.forecasts[ENTITY] = entries(NOON + HOUR, 24)
+    retry = forecast.next_refresh
+    shine(hass, retry, 700, 90)
+    freezer.move_to(retry)
+    async_fire_time_changed(hass, retry)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert forecast.failures == 0
+    assert forecast.intervals(retry)
+    assert hass.states.get(GHI).attributes["forecast_age"] == 0
+    assert float(hass.states.get(DNI).state) == pytest.approx(700, abs=5)
+
+
+async def test_an_old_integration_is_named_in_the_error(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    weather: FakeWeather,
+) -> None:
+    for entry in weather.forecasts[ENTITY]:
+        del entry["diffuse_radiation"]
+    await set_up(hass, config_entry, freezer)
+    error = config_entry.runtime_data.coordinator.forecast.last_error
+    assert "update the MeteoSwiss integration" in error
+
+
+async def test_diagnostics_hide_the_weather_entity(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    weather: FakeWeather,
+) -> None:
+    await set_up(hass, config_entry, freezer)
+    result = json.loads(
+        json.dumps(
+            await async_get_config_entry_diagnostics(hass, config_entry),
+            cls=ExtendedJSONEncoder,
+        )
+    )
+    assert CONF_WEATHER_ENTITY in TO_REDACT
+    assert ENTITY not in json.dumps(result)
+    assert result["entry"]["options"][CONF_WEATHER_ENTITY] == "**REDACTED**"
+    assert result["forecast"]["source"] == SOURCE_METEOSWISS
+    assert result["forecast"]["intervals"] == 96
+
+
+# --- options ---
+
+
+async def test_options_ask_for_the_weather_entity_and_switch_back(
+    hass: HomeAssistant, sunny_plant: MockConfigEntry
+) -> None:
+    with (
+        patch(FETCH, AsyncMock(return_value=[])) as meteoswiss,
+        patch(OPEN_METEO, AsyncMock(return_value=[])) as open_meteo,
+    ):
+        result = await hass.config_entries.options.async_init(sunny_plant.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {CONF_FORECAST_SOURCE: SOURCE_METEOSWISS}
+        )
+        assert result["type"] is FlowResultType.FORM
+        assert result["step_id"] == "meteoswiss"
+
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {CONF_WEATHER_ENTITY: ENTITY}
+        )
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+        assert sunny_plant.options[CONF_FORECAST_SOURCE] == SOURCE_METEOSWISS
+        assert sunny_plant.options[CONF_WEATHER_ENTITY] == ENTITY
+        assert sunny_plant.state is ConfigEntryState.LOADED
+        forecast = sunny_plant.runtime_data.coordinator.forecast
+        assert forecast.source == SOURCE_METEOSWISS
+        meteoswiss.assert_awaited_once_with(hass, ENTITY)
+        open_meteo.assert_not_called()
+
+        # And back: Open-Meteo, without a weather entity left behind.
+        result = await hass.config_entries.options.async_init(sunny_plant.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {CONF_FORECAST_SOURCE: SOURCE_OPEN_METEO}
+        )
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert sunny_plant.options[CONF_FORECAST_SOURCE] == SOURCE_OPEN_METEO
+    assert CONF_WEATHER_ENTITY not in sunny_plant.options
+    assert sunny_plant.runtime_data.coordinator.forecast.source == SOURCE_OPEN_METEO
+    open_meteo.assert_awaited_once()
+    meteoswiss.assert_awaited_once()
+
+
+async def test_options_need_a_weather_entity(
+    hass: HomeAssistant, sunny_plant: MockConfigEntry
+) -> None:
+    result = await hass.config_entries.options.async_init(sunny_plant.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_FORECAST_SOURCE: SOURCE_METEOSWISS}
+    )
+    schema = result["data_schema"].schema
+    (key,) = schema
+    assert key == CONF_WEATHER_ENTITY
+    # Required without a default, or the form could not be left empty.
+    assert isinstance(key, vol.Required)
+    assert key.default is vol.UNDEFINED
+    selector = schema[key].config
+    assert selector["domain"] == ["weather"]
+    assert selector["integration"] == "meteoswiss_weather"

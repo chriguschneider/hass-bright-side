@@ -92,12 +92,20 @@ point, direction and height in degrees.
 ### Weather forecast
 
 Optional, and off by default. In the options (*Configure*) choose
-**Open-Meteo** as the weather forecast. Solar Twin then fetches a forecast of
-global and diffuse radiation once an hour, at a minute of its own. Everything
-that measures keeps working without it.
+**Open-Meteo** or **MeteoSwiss** as the weather forecast. Solar Twin then reads
+a forecast of global and diffuse radiation once an hour, at a minute of its
+own. Everything that measures keeps working without it.
 
-- **What leaves Home Assistant:** the location, rounded to about one kilometre,
-  goes to `api.open-meteo.com`. The exact location stays local.
+- **What leaves Home Assistant:** with Open-Meteo, the location, rounded to
+  about one kilometre, goes to `api.open-meteo.com`. The exact location stays
+  local. With MeteoSwiss, nothing: Solar Twin reads the hourly forecast of a
+  weather entity of the
+  [MeteoSwiss integration](https://github.com/chriguschneider/hass-meteoswiss-weather),
+  which you choose in a second step.
+- **MeteoSwiss** needs a version of that integration that delivers diffuse
+  radiation, with its hourly forecast turned on. The forecast is for the place
+  chosen there. Its hours are split into quarters along the course of a clear
+  sky. Source: MeteoSwiss.
 - **When it fails,** the last forecast stays until it has run out, and Solar
   Twin tries again after 5, 10, 20 and 40 minutes, then hourly. The attribute
   `forecast_age` of *Global horizontal irradiance* says how many minutes old
