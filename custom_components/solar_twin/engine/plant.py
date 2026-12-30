@@ -257,6 +257,25 @@ class Plant:
             sun, reason, light, facades, surface_states, panel_states, error
         )
 
+    def expected_powers(
+        self, sun: Sun, light: Light, ambient: float = DEFAULT_AMBIENT
+    ) -> dict[str, float]:
+        """Power in W every panel should deliver in this light; learns nothing.
+
+        The same calculation as ``evaluate`` (learned shading, else the
+        horizon of the surface), for a light that was not measured.
+        """
+        return {
+            p: _to_power(
+                self._expected(surface, p, sun, light),
+                surface.panel_peak,
+                surface.efficiency,
+                ambient,
+            )
+            for surface in self.surfaces
+            for p in surface.units
+        }
+
     def _solve(
         self, sun: Sun, measured: dict[str, float], curtailed: bool
     ) -> tuple[Light | None, Reason, float | None]:
