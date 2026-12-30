@@ -311,6 +311,10 @@ async def test_diagnostics_hide_coordinates_and_url(
     assert forecast["intervals"] == 96
     assert forecast["failures"] == 0
     assert result["coordinator"]["data"]["forecast_age"] == 0
+    # The power curve tells sunrise and sunset, and with them the place.
+    energy = result["coordinator"]["data"]["forecast_energy"]
+    assert energy["today_curve"] == energy["tomorrow_curve"] == "**REDACTED**"
+    assert "remaining_today" in energy
 
 
 async def test_diagnostics_without_source(

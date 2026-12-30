@@ -40,6 +40,9 @@ TO_REDACT = {
     "clear_sky_dni",
     "clear_sky_index",
     "direct_horizontal",
+    # Sunrise and sunset of the power curve locate the plant just as well.
+    "today_curve",
+    "tomorrow_curve",
     # The skyline around the house.
     CONF_HORIZON,
     "serial",

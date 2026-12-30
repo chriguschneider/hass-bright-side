@@ -28,6 +28,7 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from .const import CONF_PANELS, SUBENTRY_SURFACE
 from .coordinator import (
@@ -157,30 +158,55 @@ STATION_SENSORS = tuple(_station_difference(day) for day in ("today", "yesterday
 FORECAST_DAYS = ("today", "remaining_today", "tomorrow")
 
 
+# Days that carry the power curve and the cautious value (issue #12).
+CURVE_DAYS = ("today", "tomorrow")
+
+
 def _forecast_energy(
     key: str,
-    read: Callable[[Energy], float],
+    surface: str | None = None,
     panels: dict[str, str] | None = None,
 ) -> TwinSensorDescription:
-    """Expected energy of one day in kWh, from the Wh of the engine."""
+    """Expected energy of one day in kWh, from the Wh of the engine.
+
+    ``surface`` None is the whole plant, the sum of its surfaces.
+    """
+
+    def part(values: dict[str, float]) -> float:
+        if surface is None:
+            return sum(values.values())
+        return values.get(surface, 0.0)
 
     def energy(d: TwinData) -> Energy | None:
         days: ForecastEnergy | None = d.forecast_energy
         return None if days is None else getattr(days, key)
 
     def value(d: TwinData) -> float | None:
-        return None if (e := energy(d)) is None else read(e) / 1000
+        return None if (e := energy(d)) is None else part(e.surfaces) / 1000
 
     def attributes(d: TwinData) -> dict[str, Any]:
-        # Panels get no entities of their own: a surface of twenty panels
-        # would add sixty forecast sensors nobody asked for.
+        result: dict[str, Any] = {}
         e = energy(d)
-        return {
-            "panels": {
+        if panels:
+            # Panels get no entities of their own: a surface of twenty panels
+            # would add sixty forecast sensors nobody asked for.
+            result["panels"] = {
                 label: None if e is None else round(e.panels[p] / 1000, 3)
-                for p, label in (panels or {}).items()
+                for p, label in panels.items()
             }
-        }
+        if key in CURVE_DAYS:
+            days: ForecastEnergy | None = d.forecast_energy
+            curve = {} if days is None else getattr(days, f"{key}_curve")
+            result["watts"] = {
+                dt_util.as_local(at).isoformat(): round(part(power))
+                for at, power in curve.items()
+            }
+            wh = None if days is None else getattr(days, f"{key}_cautious").get(surface)
+            result["cautious"] = None if wh is None else round(wh / 1000, 3)
+            held = None if days is None else days.hindsight.get(surface)
+            result["cautious_reached"] = None if held is None else _share(held.reached)
+            result["cautious_days"] = 0 if held is None else held.days
+        return result
 
     return TwinSensorDescription(
         key=f"forecast_energy_{key}",
@@ -189,23 +215,18 @@ def _forecast_energy(
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         suggested_display_precision=2,
         value=value,
-        attributes=attributes if panels else None,
+        attributes=attributes if panels or key in CURVE_DAYS else None,
         forecast=True,
     )
 
 
-PLANT_FORECAST_SENSORS = tuple(
-    _forecast_energy(day, lambda e: e.total) for day in FORECAST_DAYS
-)
+PLANT_FORECAST_SENSORS = tuple(_forecast_energy(day) for day in FORECAST_DAYS)
 
 
 def _surface_forecast_sensors(
     surface: str, panels: dict[str, str]
 ) -> tuple[TwinSensorDescription, ...]:
-    return tuple(
-        _forecast_energy(day, lambda e: e.surfaces[surface], panels)
-        for day in FORECAST_DAYS
-    )
+    return tuple(_forecast_energy(day, surface, panels) for day in FORECAST_DAYS)
 
 
 def _error_sensors(
@@ -473,6 +494,9 @@ class TwinSensor(TwinEntity, RestoreSensor):
     """A value calculated by the twin."""
 
     entity_description: TwinSensorDescription
+    # A hundred quarter hours, rewritten at every update, would fill the
+    # database with a curve that is outdated an hour later.
+    _unrecorded_attributes = frozenset({"watts"})
 
     def __init__(
         self,

@@ -142,6 +142,28 @@ help the next hour in winter and hurt autumn after the second hour. Adding the
 present error instead of blending towards the measured level was worse at
 every horizon. The hit rate (ADR-0009) keeps judging the uncorrected forecast.
 
+## The cautious value
+
+Measured 2026-12-30 (#12): the global radiation forecast the day before, against
+a public weather station in Switzerland, August to December 2026. Light, not
+yield. The rules were run with `engine/caution.py`, each day only with what was
+known the evening before, 126 days. *Turned worse*: 32 days on which the share
+of the clear sky fell by more than 25 points against the day before.
+
+| Rule | held, all days | turned worse | value / forecast |
+|---|---|---|---|
+| The forecast itself | 54 % | | 1.00 |
+| One share for all days: 30 days, one in ten below | 84 % | 75 % | 0.82 |
+| Worst of the 15 most similar forecasts of 60 days | 92 % | 88 % | 0.76 |
+
+With three other weather models the second rule held on 81 to 83 %, the third
+on 88 to 92 %. In November and December the third held on 91 % (one model: 83 %).
+
+- The rule was picked out of about a dozen on the same days it is judged on, so
+  expect a little less. `cautious_reached` counts it on the plant itself.
+- Similarity was measured on a horizontal plane. For a steep surface the
+  brightness also drifts with the season; within 60 days that is small.
+
 ## A weak panel
 
 Not measured on recordings yet. Three days (the issue's own number) and "less

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from .clearsky import clear_sky_ghi
 from .demand import RELEASE_SHARE
@@ -23,6 +23,8 @@ from .sun import sun_position
 _DARK_CHECK = timedelta(minutes=15)
 # A sun that comes later than this is not announced yet.
 FIRST_SUN_HORIZON = timedelta(hours=24)
+# The power curve comes in the steps other solar forecasts use (issue #12).
+CURVE_STEP = timedelta(minutes=15)
 # Longer intervals of a source are split into these (ADR-0007).
 QUARTER = timedelta(minutes=15)
 
@@ -169,6 +171,44 @@ def hourly(steps: Iterable[Step]) -> dict[datetime, float]:
         hour = step.start.replace(minute=0, second=0, microsecond=0)
         hours[hour] = hours.get(hour, 0.0) + step.energy
     return dict(sorted(hours.items()))
+
+
+def power_curve(
+    steps: Sequence[Step],
+    start: datetime,
+    end: datetime,
+    latitude: float,
+    longitude: float,
+) -> dict[datetime, dict[str, float]]:
+    """Mean power in W per surface for every quarter hour from ``start`` on.
+
+    Keyed by the start of the quarter. Coarser steps are spread over their
+    quarters. A quarter the forecast does not cover in daylight is left out: a
+    gap is never 0 (ADR-0006), unless the sun is below the horizon.
+    """
+    # Two local times of one zone add and subtract on the wall clock, which
+    # would make the day of a clock change 24 hours long.
+    start, end = start.astimezone(UTC), end.astimezone(UTC)
+    inside = sorted(
+        (s for s in steps if s.end > start and s.start < end), key=lambda s: s.start
+    )
+    curve: dict[datetime, dict[str, float]] = {}
+    moment = start
+    while moment < end:
+        upto = min(moment + CURVE_STEP, end)
+        quarter = [s for s in inside if s.end > moment and s.start < upto]
+        if quarter and _complete(quarter, moment, upto, latitude, longitude):
+            seconds = (upto - moment).total_seconds()
+            power: dict[str, float] = {}
+            for step in quarter:
+                share = (min(step.end, upto) - max(step.start, moment)).total_seconds()
+                for key, value in step.surfaces.items():
+                    power[key] = power.get(key, 0.0) + value * share / seconds
+            curve[moment] = power
+        elif not quarter and _dark(moment, upto, latitude, longitude):
+            curve[moment] = {}
+        moment = upto
+    return curve
 
 
 @dataclass(frozen=True, slots=True)

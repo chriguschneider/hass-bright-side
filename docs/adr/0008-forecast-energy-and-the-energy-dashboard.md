@@ -60,3 +60,28 @@ every refresh; at every update of the measurement, the intervals of the next
 six hours are calculated again from the corrected radiation and replace those
 steps. That is a few dozen steps, on the loop like before. The sensors and the
 Energy dashboard show the corrected forecast. Decided by: owner (#13).
+
+## Amendment 2026-12-30 (#12)
+
+**Power curve.** *Forecast energy today* and *tomorrow* of the plant and of
+every surface carry the attribute `watts`: mean power in W per quarter hour of
+the local day, keyed by the start of the quarter in ISO 8601 with its UTC
+offset. On the day the clock changes the day has 92 or 100 quarters and every
+key stays distinct. A coarser source is spread over its quarters; a quarter not
+fully covered in daylight is left out, never 0 (ADR-0006). The curve is
+calculated once per update in the coordinator, from the corrected steps, and is
+excluded from the recorder: about a hundred values rewritten at every update
+would only fill the database.
+
+**Cautious value.** The same two sensors carry `cautious` in kWh, a share of
+the forecast of that day: of the 15 days out of the last 60 whose forecast was
+as bright, the worst one decides (`engine/caution.py`). How bright a forecast
+is, is its yield against the clear-sky light of its date. One share for all days
+was tried first and rejected by the owner: it promised nine days in ten and held
+on 84 %, and on 75 % when the weather turned worse (docs/validation.md). The
+share is not capped at 1. Below 20 scored days it is unknown.
+
+`cautious_reached` is how often the value would have held on the last 60 days,
+`cautious_days` how many could be judged. Each day is judged only by what was
+known the evening before, from the days ADR-0009 stores anyway; it is unknown
+below ten judged days. Decided by: owner (#12, 2026-12-30).

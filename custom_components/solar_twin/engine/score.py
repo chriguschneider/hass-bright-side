@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from .caution import Outcome
+from .clearsky import clear_sky_day
 from .forecast import Step, energy
 
 # Days the error and the hit rate look back (issue #16).
@@ -281,28 +283,44 @@ class Scorecard:
                 bias=_share(sum(f - m for f, m in known), measured),
             )
 
-        def surface(s: str) -> Callable[[Day], tuple[float, float] | None]:
-            def pair(d: Day) -> tuple[float, float] | None:
-                f, m = d.surfaces.get(s, (None, None))
-                return None if f is None or m is None else (f, m)
-
-            return pair
-
-        def plant(d: Day) -> tuple[float, float] | None:
-            pairs = [p for s in self._surfaces if (p := surface(s)(d)) is not None]
-            if not pairs:
-                return None
-            return sum(f for f, _ in pairs), sum(m for _, m in pairs)
-
         return Score(
-            plant=errors(plant),
-            surfaces={s: errors(surface(s)) for s in self._surfaces},
+            plant=errors(self._pair),
+            surfaces={
+                s: errors(lambda d, s=s: self._pair(d, s)) for s in self._surfaces
+            },
             facades={f: self._hit_rate(f, scored) for f in self._facades},
             days=len(scored),
             curtailed=sum(d.left_out == CURTAILED for d in window),
             missing=sum(d.left_out == MISSING for d in window),
             yesterday_left_out=yesterday.left_out if yesterday else None,
         )
+
+    def _pair(
+        self, day: Day, surface: str | None = None
+    ) -> tuple[float, float] | None:
+        """(forecast, measured) of a surface, or of the plant as their sum."""
+        pairs = [
+            (f, m)
+            for s in (self._surfaces if surface is None else (surface,))
+            for f, m in (day.surfaces.get(s, (None, None)),)
+            if f is not None and m is not None
+        ]
+        if not pairs:
+            return None
+        return sum(f for f, _ in pairs), sum(m for _, m in pairs)
+
+    def outcomes(
+        self, surface: str | None, latitude: float, longitude: float
+    ) -> list[Outcome]:
+        """The scored days of a surface or, with None, of the plant."""
+        out = []
+        for key, day in self._days.items():
+            if day.left_out is not None or (p := self._pair(day, surface)) is None:
+                continue
+            when = date.fromisoformat(key)
+            clear = clear_sky_day(when, latitude, longitude)
+            out.append(Outcome(when, p[0] / clear if clear > 0 else 0.0, *p))
+        return out
 
     @staticmethod
     def _hit_rate(facade: str, days: Iterable[Day]) -> HitRate:

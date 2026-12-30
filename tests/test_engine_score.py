@@ -140,6 +140,26 @@ def test_error_over_the_window() -> None:
     assert len(card.days) == WINDOW + 5
 
 
+def test_outcomes_per_surface_and_for_the_plant() -> None:
+    card = new_card()
+    promise(card, 1, roof=24000)
+    live(card, 1)
+    promise(card, 2)
+    live(card, 2, curtailed=True)
+    promise(card, 3)
+    live(card, 3)
+    live(card, 4)
+    plant = card.outcomes(None, LATITUDE, LONGITUDE)
+    # The throttled day says nothing about the forecast.
+    assert [o.day.isoformat() for o in plant] == [day_of(1), day_of(3)]
+    assert plant[0].forecast == 30000
+    assert plant[0].measured == pytest.approx(18000)
+    roof = card.outcomes("roof", LATITUDE, LONGITUDE)
+    assert (roof[0].forecast, roof[0].measured) == (24000, pytest.approx(12000))
+    # Twice the forecast on nearly the same day of the year: twice as bright.
+    assert roof[0].brightness == pytest.approx(2 * roof[1].brightness, rel=0.01)
+
+
 def test_curtailed_and_missing_days_are_left_out_and_counted() -> None:
     card = new_card()
     for n in range(1, 6):

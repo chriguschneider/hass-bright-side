@@ -114,6 +114,18 @@ own. Everything that measures keeps working without it.
   tomorrow, for the plant and for every surface, in kWh. The surface sensors
   break it down per panel in the attribute `panels`. A day the forecast does
   not fully cover in daylight is *unknown*, not 0.
+- **Power curve:** *Forecast energy today* and *tomorrow* carry the attribute
+  `watts`: the expected power in W per quarter hour, keyed by local time with
+  offset (`2026-06-21T13:15:00+02:00`), as other solar forecast integrations
+  offer it. A quarter the forecast does not cover in daylight is left out. The
+  attribute is not written to the recorder.
+- **Cautious value:** the attribute `cautious` is a yield to count on when too
+  much hope is expensive. Solar Twin looks at the 15 past days with the most
+  similar forecast and takes the worst of them, so it holds back more in
+  unsettled weather than under a clear sky. `cautious_reached` says how often
+  that held on your plant, in %, and `cautious_days` over how many days. The
+  value is unknown until 20 days are scored. It is no guarantee, and Solar Twin
+  only offers it; it controls nothing.
 - **Energy dashboard:** under Settings → Dashboards → Energy → Solar panels,
   choose *Solar Twin* as the forecast of production.
 - Weather data by [Open-Meteo.com](https://open-meteo.com/), licensed under
