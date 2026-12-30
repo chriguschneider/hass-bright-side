@@ -143,6 +143,7 @@ class ForecastUpdater:
         self.last_error: str | None = None
         self.next_refresh: datetime | None = None
         self._unsub: CALLBACK_TYPE | None = None
+        self._stopped = False
 
     @callback
     def async_start(self, entry: ConfigEntry) -> None:
@@ -155,6 +156,7 @@ class ForecastUpdater:
     @callback
     def async_stop(self) -> None:
         """Cancel the next refresh."""
+        self._stopped = True
         if self._unsub is not None:
             self._unsub()
             self._unsub = None
@@ -185,6 +187,10 @@ class ForecastUpdater:
             self._intervals, self.updated = intervals, now
             self.failures, self.last_error = 0, None
             due = self._next_slot(now)
+        if self._stopped:
+            # A refresh fired by the timer is no entry task, so unload does
+            # not cancel it; scheduling now would outlive the entry.
+            return
         self.next_refresh = due
         self._unsub = async_track_point_in_utc_time(self.hass, self.async_refresh, due)
         self._on_update()
