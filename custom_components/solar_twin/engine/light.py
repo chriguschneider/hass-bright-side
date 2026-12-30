@@ -88,6 +88,20 @@ def make_light(sun: Sun, dni: float, dhi: float) -> Light:
     )
 
 
+def light_from_horizontal(sun: Sun, ghi: float, dhi: float) -> Light:
+    """Split global and diffuse radiation on a horizontal plane (a forecast).
+
+    The beam is what the sky does not explain, seen from straight on. Low sun
+    amplifies every error of the forecast by 1/sin(elevation), so the beam is
+    held to the same ceiling as the solved one.
+    """
+    ghi = max(ghi, 0.0)
+    dhi = min(max(dhi, 0.0), ghi)
+    sin_el = sin(radians(sun.elevation))
+    dni = (ghi - dhi) / sin_el if sin_el > 0 else 0.0
+    return make_light(sun, min(dni, _CEILING * clear_sky_dni(sun)), dhi)
+
+
 def solve_light(sun: Sun, rows: Sequence[Row]) -> Light | None:
     """Fit beam and diffuse light to the surfaces (least squares).
 
