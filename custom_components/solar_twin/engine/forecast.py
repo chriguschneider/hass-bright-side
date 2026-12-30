@@ -132,6 +132,102 @@ def hourly(steps: Iterable[Step]) -> dict[datetime, float]:
     return dict(sorted(hours.items()))
 
 
+@dataclass(frozen=True, slots=True)
+class Peak:
+    """The strongest interval: mean direct sun in W/m² and when it starts."""
+
+    value: float
+    at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class Outlook:
+    """What the forecast says about the direct sun on one facade (ADR-0003).
+
+    Each value is None where the forecast cannot say.
+    """
+
+    # Mean over the window that starts now, in W/m².
+    next_hours: float | None
+    # When the sun first reaches the threshold; now if it already does.
+    first_sun: datetime | None
+    peak_today: Peak | None
+    peak_tomorrow: Peak | None
+
+
+def outlook(
+    steps: Sequence[Step],
+    facade: str,
+    threshold: float,
+    now: datetime,
+    window: timedelta,
+    days: Sequence[tuple[datetime, datetime]],
+    latitude: float,
+    longitude: float,
+) -> Outlook:
+    """Direct sun on a facade in the window after ``now`` and on two local days.
+
+    ``days`` are the bounds of today and tomorrow. A window or day with a gap
+    in the forecast has no value; a gap is never filled with 0 (ADR-0006),
+    unless the sun is below the horizon all through it.
+    """
+    ordered = sorted(steps, key=lambda s: s.start)
+
+    def mean(start: datetime, end: datetime) -> float | None:
+        if not _complete(ordered, start, end, latitude, longitude):
+            return None
+        total = 0.0
+        for step in ordered:
+            low, high = max(step.start, start), min(step.end, end)
+            if high > low:
+                total += step.facades.get(facade, 0.0) * (high - low).total_seconds()
+        return total / (end - start).total_seconds()
+
+    def peak(start: datetime, end: datetime) -> Peak | None:
+        if not _complete(ordered, start, end, latitude, longitude):
+            return None
+        inside = [s for s in ordered if s.end > start and s.start < end]
+        best = max(inside, key=lambda s: s.facades.get(facade, 0.0))
+        return Peak(best.facades.get(facade, 0.0), best.start)
+
+    first = next(
+        (
+            s
+            for s in ordered
+            if s.end > now and s.facades.get(facade, 0.0) >= threshold
+        ),
+        None,
+    )
+    today, tomorrow = days
+    return Outlook(
+        next_hours=mean(now, now + window),
+        first_sun=None if first is None else max(first.start, now),
+        peak_today=peak(*today),
+        peak_tomorrow=peak(*tomorrow),
+    )
+
+
+def _complete(
+    steps: Sequence[Step],
+    start: datetime,
+    end: datetime,
+    latitude: float,
+    longitude: float,
+) -> bool:
+    """Whether the sorted steps leave no gap in daylight between the bounds."""
+    covered = start
+    seen = False
+    for step in steps:
+        low, high = max(step.start, start), min(step.end, end)
+        if high <= low:
+            continue
+        if low > covered and not _dark(covered, low, latitude, longitude):
+            return False
+        seen = True
+        covered = max(covered, high)
+    return seen and (covered >= end or _dark(covered, end, latitude, longitude))
+
+
 def _dark(start: datetime, end: datetime, latitude: float, longitude: float) -> bool:
     moment = start
     while True:

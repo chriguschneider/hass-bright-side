@@ -31,6 +31,18 @@
       "facade_irradiance": {
         "default": "mdi:home-import-outline"
       },
+      "facade_next_hours": {
+        "default": "mdi:weather-sunset-up"
+      },
+      "facade_sun_expected_at": {
+        "default": "mdi:clock-start"
+      },
+      "facade_peak_today": {
+        "default": "mdi:chart-bell-curve"
+      },
+      "facade_peak_tomorrow": {
+        "default": "mdi:chart-bell-curve"
+      },
       "surface_irradiance": {
         "default": "mdi:solar-panel"
       },
