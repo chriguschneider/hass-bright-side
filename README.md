@@ -123,7 +123,7 @@ own. Everything that measures keeps working without it.
 ### Weather station
 
 Optional. Choose a sensor with the hourly global radiation of a station nearby
-as *Weather station*, for example from the MeteoSwiss integration. Solar Twin
+as *Weather station*, in W/m², from any integration. Solar Twin
 compares its own light with it and shows the difference of today so far and of
 yesterday in percent; positive means the panels saw more light. Only full hours
 that both describe count: a station value is the mean of the hour that ended
