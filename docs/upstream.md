@@ -20,14 +20,21 @@ instead of rewriting history.
   Home Assistant reloads. Daylight without any power is therefore treated as
   missing data.
 
-## MeteoSwiss (planned source, ADR-0005)
+## MeteoSwiss (ADR-0007)
 
 - **Station data (SMN, hourly):** the timestamp names the **end** of the hour.
   Measured 2026-12 by shifting it against a plant's own light: correlation
   0.976 with the end, 0.905 with the start.
-- **Local forecast:** offers global (`gre000h0`) and diffuse (`ods000h0`)
-  radiation per hour. Whether its timestamp names the start or the end of the
-  hour is not settled yet.
+- **Local forecast:** global (`gre000h0`) and diffuse (`ods000h0`) radiation as
+  integer hourly means in W/m². The timestamp names the **end** of the hour,
+  measured 2026-12-30 over 20 977 hours with light: read as the start, 2 329 of
+  them would be bright with the sun below the horizon, read as the end none.
+  Diffuse is never larger than global. Details in `docs/ogd.md` of the
+  MeteoSwiss integration.
+- **In Home Assistant:** the hourly forecast entries of the weather entity carry
+  the end of the hour as `datetime`, the global value as `radiation` and the
+  diffuse value as `diffuse_radiation`. The hourly forecast is an option of that
+  integration and off by default.
 
 ## Open-Meteo (ADR-0006)
 

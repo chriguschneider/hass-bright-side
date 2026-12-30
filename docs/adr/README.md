@@ -47,3 +47,4 @@ becomes `Superseded by ADR-NNNN`.
 - [0004 — The panel is the smallest unit, the surface a group of panels](0004-the-panel-is-the-smallest-unit.md)
 - [0005 — Weather sources are pluggable and optional](0005-weather-sources-are-pluggable.md)
 - [0006 — Open-Meteo is the first weather source](0006-open-meteo-as-the-first-weather-source.md)
+- [0007 — MeteoSwiss is read through its integration](0007-meteoswiss-through-its-integration.md)
