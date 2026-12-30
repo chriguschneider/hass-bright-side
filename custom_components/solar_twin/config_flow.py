@@ -23,6 +23,8 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    SelectSelector,
+    SelectSelectorConfig,
     TextSelector,
     TextSelectorConfig,
 )
@@ -31,6 +33,7 @@ from .const import (
     CONF_AZIMUTH,
     CONF_BATTERY_SOC,
     CONF_EFFICIENCY,
+    CONF_FORECAST_SOURCE,
     CONF_HORIZON,
     CONF_INVERTER_OUTPUT,
     CONF_PANELS,
@@ -45,8 +48,10 @@ from .const import (
     CONF_USED_FOR_LIGHT,
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
+    FORECAST_SOURCES,
     MAX_UPDATE_INTERVAL,
     MIN_UPDATE_INTERVAL,
+    SOURCE_NONE,
     SUBENTRY_FACADE,
     SUBENTRY_SURFACE,
 )
@@ -94,6 +99,13 @@ OPTIONS_SCHEMA = vol.Schema(
         **PLANT_FIELDS,
         vol.Required(CONF_UPDATE_INTERVAL, default=DEFAULT_UPDATE_INTERVAL): vol.All(
             _number(MIN_UPDATE_INTERVAL, MAX_UPDATE_INTERVAL, "min"), vol.Coerce(int)
+        ),
+        # The form text says what leaves Home Assistant (ADR-0006).
+        vol.Required(CONF_FORECAST_SOURCE, default=SOURCE_NONE): SelectSelector(
+            SelectSelectorConfig(
+                options=list(FORECAST_SOURCES),
+                translation_key=CONF_FORECAST_SOURCE,
+            )
         ),
     }
 )

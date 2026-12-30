@@ -41,7 +41,8 @@
           "inverter_output_entity": "Inverter output",
           "season_entity": "Season",
           "summer_states": "States that mean summer",
-          "update_interval": "Update interval"
+          "update_interval": "Update interval",
+          "forecast_source": "Weather forecast"
         },
         "data_description": {
           "temperature_entity": "Warm panels deliver less. Without a sensor, 20 °C is assumed.",
@@ -50,7 +51,8 @@
           "inverter_output_entity": "Power from the inverter to the house and grid.",
           "season_entity": "Decides between the summer and winter shading threshold. Without it, April to September is summer (southern hemisphere: October to March).",
           "summer_states": "For example: on, or Summer.",
-          "update_interval": "New panel readings are used at once; this keeps the sun position current in between."
+          "update_interval": "New panel readings are used at once; this keeps the sun position current in between.",
+          "forecast_source": "Off by default. With Open-Meteo, the location of Home Assistant, rounded to about one kilometre, is sent to open-meteo.com once an hour. Weather data by Open-Meteo.com (CC BY 4.0), free for non-commercial use only."
         }
       }
     },
@@ -209,7 +211,12 @@
         "name": "Diffuse horizontal irradiance"
       },
       "global_horizontal_irradiance": {
-        "name": "Global horizontal irradiance"
+        "name": "Global horizontal irradiance",
+        "state_attributes": {
+          "forecast_age": {
+            "name": "Forecast age"
+          }
+        }
       },
       "direct_horizontal_irradiance": {
         "name": "Direct horizontal irradiance"
@@ -259,6 +266,14 @@
       },
       "panel_performance": {
         "name": "Panel {panel} performance"
+      }
+    }
+  },
+  "selector": {
+    "forecast_source": {
+      "options": {
+        "none": "None",
+        "open_meteo": "Open-Meteo"
       }
     }
   }

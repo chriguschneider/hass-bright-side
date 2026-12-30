@@ -21,6 +21,10 @@ release notes.
   is calculated as one large panel and learns its shading too.
 - A check that says when the light cannot be trusted, and why: missing data, a
   throttled plant, or a sun position that does not allow it.
+- Optional weather forecast from Open-Meteo, off by default. It refreshes once
+  an hour, keeps the last forecast while the service is down, and never holds
+  up the measurement. Its age is shown as the attribute `forecast_age` of the
+  global horizontal irradiance.
 
 ## [v0.0.1] — 2026-12-30
 

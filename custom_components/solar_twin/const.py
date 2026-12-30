@@ -16,6 +16,13 @@ CONF_PV_INPUT = "pv_input_entity"
 CONF_INVERTER_OUTPUT = "inverter_output_entity"
 CONF_SEASON = "season_entity"
 CONF_SUMMER_STATES = "summer_states"
+CONF_FORECAST_SOURCE = "forecast_source"
+
+# Weather sources (ADR-0005). None is the default: the location only leaves
+# Home Assistant after the user chose a source (ADR-0006).
+SOURCE_NONE = "none"
+SOURCE_OPEN_METEO = "open_meteo"
+FORECAST_SOURCES = (SOURCE_NONE, SOURCE_OPEN_METEO)
 
 # The sun moves half a degree in two minutes; optimizers report every five.
 DEFAULT_UPDATE_INTERVAL = 2  # minutes

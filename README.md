@@ -88,6 +88,23 @@ point, direction and height in degrees.
 150  3
 ```
 
+### Weather forecast
+
+Optional, and off by default. In the options (*Configure*) choose
+**Open-Meteo** as the weather forecast. Solar Twin then fetches a forecast of
+global and diffuse radiation once an hour, at a minute of its own. Everything
+that measures keeps working without it.
+
+- **What leaves Home Assistant:** the location, rounded to about one kilometre,
+  goes to `api.open-meteo.com`. The exact location stays local.
+- **When it fails,** the last forecast stays until it has run out, and Solar
+  Twin tries again after 5, 10, 20 and 40 minutes, then hourly. The attribute
+  `forecast_age` of *Global horizontal irradiance* says how many minutes old
+  the forecast is.
+- Weather data by [Open-Meteo.com](https://open-meteo.com/), licensed under
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The free service is
+  for **non-commercial use only** ([terms](https://open-meteo.com/en/terms)).
+
 ### Entities
 
 | Where | Entity | Meaning |

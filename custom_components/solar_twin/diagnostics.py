@@ -21,9 +21,10 @@ from homeassistant.const import (
     CONF_USERNAME,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from .const import CONF_HORIZON, VERSION
-from .coordinator import IntegrationConfigEntry
+from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
 
 TO_REDACT = {
     CONF_API_KEY,
@@ -44,6 +45,8 @@ TO_REDACT = {
     "serial",
     "serial_number",
     "unique_id",
+    # The request URL carries the location (ADR-0006).
+    "url",
 }
 
 
@@ -82,6 +85,24 @@ async def async_get_config_entry_diagnostics(
                 "update_interval": str(coordinator.update_interval),
                 "data": data,
             },
+            "forecast": _forecast(coordinator),
         },
         TO_REDACT,
     )
+
+
+def _forecast(coordinator: IntegrationCoordinator) -> dict[str, Any] | None:
+    """State of the weather source: when, how much, and the last error."""
+    if (forecast := coordinator.forecast) is None:
+        return None
+    intervals = forecast.intervals(dt_util.utcnow())
+    return {
+        "source": forecast.source,
+        "updated": forecast.updated,
+        "intervals": len(intervals),
+        "first_start": intervals[0].start if intervals else None,
+        "last_end": intervals[-1].end if intervals else None,
+        "failures": forecast.failures,
+        "last_error": forecast.last_error,
+        "next_refresh": forecast.next_refresh,
+    }
