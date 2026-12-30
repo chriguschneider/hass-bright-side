@@ -59,6 +59,7 @@ from .const import (
     CONF_TILT,
     CONF_UPDATE_INTERVAL,
     CONF_USED_FOR_LIGHT,
+    CONF_WEATHER_ENTITY,
     CURTAILED_MATCH,
     CURTAILED_MIN_INPUT,
     CURTAILED_SOC,
@@ -66,6 +67,7 @@ from .const import (
     DEFAULT_THRESHOLD_WINTER,
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
+    SOURCE_METEOSWISS,
     SOURCE_NONE,
     SOURCE_OPEN_METEO,
     SUBENTRY_FACADE,
@@ -74,7 +76,7 @@ from .const import (
 )
 from .engine.calibration import Suggestion
 from .engine.demand import shading_demand
-from .engine.forecast import Energy, Outlook, Step, energy, hourly, outlook
+from .engine.forecast import Energy, Outlook, Step, energy, hourly, outlook, split
 from .engine.forecast import forecast as forecast_steps
 from .engine.horizon import parse_horizon
 from .engine.nowcast import HORIZON as NOWCAST_HORIZON
@@ -91,12 +93,18 @@ from .engine.plant import (
 from .engine.score import Score, Scorecard, predict
 from .engine.shading import ShadingMap
 from .engine.sun import sun_position
-from .sources import Interval, SourceError, SourceRateLimited, open_meteo
+from .sources import (
+    Interval,
+    SourceError,
+    SourceRateLimited,
+    meteoswiss,
+    open_meteo,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 # Modules, not functions: looked up at call time, so a test can patch them.
-_SOURCES = {SOURCE_OPEN_METEO: open_meteo}
+_SOURCES = {SOURCE_OPEN_METEO: open_meteo, SOURCE_METEOSWISS: meteoswiss}
 
 # Cadence of ADR-0006: hourly at a minute of its own, after a failure 5, 10,
 # 20 and 40 minutes, then hourly again. A 429 waits an hour.
@@ -174,6 +182,7 @@ class ForecastUpdater:
         self.source = source
         self._module = _SOURCES[source]
         self.attribution: str = self._module.ATTRIBUTION
+        self._entity: str | None = entry.options.get(CONF_WEATHER_ENTITY)
         self._on_update = on_update
         self._offset = _slot_offset(entry.entry_id)
         self._intervals: list[Interval] = []
@@ -205,9 +214,7 @@ class ForecastUpdater:
         self._unsub = None
         config = self.hass.config
         try:
-            intervals = await self._module.async_fetch(
-                async_get_clientsession(self.hass), config.latitude, config.longitude
-            )
+            intervals = await self._fetch()
         except SourceError as err:
             now = dt_util.utcnow()
             self.failures += 1
@@ -223,7 +230,12 @@ class ForecastUpdater:
                 due = self._next_slot(now)
         else:
             now = dt_util.utcnow()
-            self._intervals = _keep_past(self._intervals, intervals)
+            # Hours become quarters, whatever the source (ADR-0007).
+            quarters = [
+                Interval(*i)
+                for i in split(intervals, config.latitude, config.longitude)
+            ]
+            self._intervals = _keep_past(self._intervals, quarters)
             self.updated = now
             self.failures, self.last_error = 0, None
             due = self._next_slot(now)
@@ -234,6 +246,16 @@ class ForecastUpdater:
         self.next_refresh = due
         self._unsub = async_track_point_in_utc_time(self.hass, self.async_refresh, due)
         self._on_update()
+
+    async def _fetch(self) -> list[Interval]:
+        if self._module is meteoswiss:
+            if not self._entity:
+                raise SourceError("No MeteoSwiss weather entity chosen")
+            return await meteoswiss.async_fetch(self.hass, self._entity)
+        config = self.hass.config
+        return await self._module.async_fetch(
+            async_get_clientsession(self.hass), config.latitude, config.longitude
+        )
 
     def _next_slot(self, now: datetime) -> datetime:
         slot = now.replace(minute=0, second=0, microsecond=0) + self._offset

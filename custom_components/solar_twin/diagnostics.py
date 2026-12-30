@@ -23,7 +23,7 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_HORIZON, VERSION
+from .const import CONF_HORIZON, CONF_WEATHER_ENTITY, VERSION
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
 
 TO_REDACT = {
@@ -47,6 +47,8 @@ TO_REDACT = {
     "unique_id",
     # The request URL carries the location (ADR-0006).
     "url",
+    # Often named after the place of the forecast (ADR-0007).
+    CONF_WEATHER_ENTITY,
 }
 
 

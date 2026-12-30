@@ -52,7 +52,17 @@
           "season_entity": "Decides between the summer and winter shading threshold. Without it, April to September is summer (southern hemisphere: October to March).",
           "summer_states": "For example: on, or Summer.",
           "update_interval": "New panel readings are used at once; this keeps the sun position current in between.",
-          "forecast_source": "Off by default. With Open-Meteo, the location of Home Assistant, rounded to about one kilometre, is sent to open-meteo.com once an hour. Weather data by Open-Meteo.com (CC BY 4.0), free for non-commercial use only."
+          "forecast_source": "Off by default. With Open-Meteo, the location of Home Assistant, rounded to about one kilometre, is sent to open-meteo.com once an hour. Weather data by Open-Meteo.com (CC BY 4.0), free for non-commercial use only. MeteoSwiss is read from its integration inside Home Assistant, nothing is sent."
+        }
+      },
+      "meteoswiss": {
+        "title": "MeteoSwiss forecast",
+        "description": "Solar Twin reads the hourly forecast of this weather entity once an hour. It needs a version of the MeteoSwiss integration with diffuse radiation, and its hourly forecast turned on.",
+        "data": {
+          "weather_entity": "Weather entity"
+        },
+        "data_description": {
+          "weather_entity": "A weather entity of the MeteoSwiss integration. The forecast is for the place chosen there."
         }
       }
     },
@@ -376,7 +386,8 @@
     "forecast_source": {
       "options": {
         "none": "None",
-        "open_meteo": "Open-Meteo"
+        "open_meteo": "Open-Meteo",
+        "meteoswiss": "MeteoSwiss (integration)"
       }
     }
   }

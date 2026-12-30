@@ -12,6 +12,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
+from .clearsky import clear_sky_ghi
 from .demand import RELEASE_SHARE
 from .geometry import beam_on_plane
 from .light import light_from_horizontal
@@ -22,6 +23,41 @@ from .sun import sun_position
 _DARK_CHECK = timedelta(minutes=15)
 # A sun that comes later than this is not announced yet.
 FIRST_SUN_HORIZON = timedelta(hours=24)
+# Longer intervals of a source are split into these (ADR-0007).
+QUARTER = timedelta(minutes=15)
+
+type Radiation = tuple[datetime, datetime, float, float]
+
+
+def split(
+    intervals: Iterable[Radiation], latitude: float, longitude: float
+) -> list[Radiation]:
+    """Split every (start, end, global, diffuse) longer than a quarter hour.
+
+    Global and diffuse follow the clear sky in the middle of each quarter and
+    keep the mean of the interval: this missed real quarters by 9.7 and 8.0 %,
+    a flat split by 14.6 and 12.8 % (ADR-0007, docs/validation.md). An interval
+    in which the clear sky delivers nothing stays flat; one of a quarter hour
+    or less passes through as it is.
+    """
+    out: list[Radiation] = []
+    for item in intervals:
+        start, end, ghi, dhi = item
+        count = round((end - start) / QUARTER)
+        if count <= 1:
+            out.append(item)
+            continue
+        length = (end - start) / count
+        starts = [start + length * n for n in range(count)]
+        weights = [
+            clear_sky_ghi(sun_position(s + length / 2, latitude, longitude))
+            for s in starts
+        ]
+        total = sum(weights)
+        for low, weight in zip(starts, weights, strict=True):
+            share = count * weight / total if total > 0 else 1.0
+            out.append((low, low + length, ghi * share, dhi * share))
+    return out
 
 
 @dataclass(frozen=True, slots=True)

@@ -25,6 +25,9 @@ release notes.
   an hour, keeps the last forecast while the service is down, and never holds
   up the measurement. Its age is shown as the attribute `forecast_age` of the
   global horizontal irradiance.
+- MeteoSwiss as a weather source, read from the hourly forecast of a weather
+  entity of the MeteoSwiss integration, without a request of its own. Its
+  hours are split into quarters along the course of a clear sky.
 - With a weather source, every facade shows the direct sun expected in the next
   three hours, when it first reaches the shading threshold, and the peak of
   today and tomorrow, so a morning decision does not have to wait for the sun.

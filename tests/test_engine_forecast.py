@@ -7,12 +7,13 @@ from math import radians, sin
 
 import pytest
 
-from custom_components.solar_twin.engine.clearsky import clear_sky_dni
+from custom_components.solar_twin.engine.clearsky import clear_sky_dni, clear_sky_ghi
 from custom_components.solar_twin.engine.forecast import (
     Step,
     energy,
     forecast,
     hourly,
+    split,
 )
 from custom_components.solar_twin.engine.light import light_from_horizontal
 from custom_components.solar_twin.engine.plant import Plant
@@ -198,3 +199,48 @@ def test_measurement_is_unchanged() -> None:
     state = plant.evaluate(where, panel_readings(where, 700, 90, {}), "day-0")
     expected = plant.expected_powers(where, state.light, AMBIENT)
     assert expected == {p: s.expected_power for p, s in state.panels.items()}
+
+
+def test_split_keeps_the_mean_of_an_hour() -> None:
+    hour = Interval(MORNING, MORNING + timedelta(hours=1), 400.0, 150.0)
+    quarters = split([hour], LATITUDE, LONGITUDE)
+
+    assert [q[0] for q in quarters] == [MORNING + QUARTER * n for n in range(4)]
+    assert [q[1] for q in quarters] == [MORNING + QUARTER * n for n in range(1, 5)]
+    assert sum(q[2] for q in quarters) / 4 == pytest.approx(400)
+    assert sum(q[3] for q in quarters) / 4 == pytest.approx(150)
+    # The morning sun climbs, and the quarters with it.
+    assert [q[2] for q in quarters] == sorted(q[2] for q in quarters)
+    assert quarters[0][2] < 400 < quarters[3][2]
+
+
+def test_split_follows_the_clear_sky() -> None:
+    hour = Interval(MORNING, MORNING + timedelta(hours=1), 400.0, 150.0)
+    quarters = split([hour], LATITUDE, LONGITUDE)
+    clear = [clear_sky_ghi(sun(q[0] + QUARTER / 2)) for q in quarters]
+    for (_, _, ghi, dhi), weight in zip(quarters, clear, strict=True):
+        assert ghi / 400 == pytest.approx(4 * weight / sum(clear))
+        assert dhi / 150 == pytest.approx(4 * weight / sum(clear))
+
+
+def test_split_at_sunrise_keeps_the_light_after_it() -> None:
+    # Sunrise in the middle: the dark quarters get nothing, the mean is kept.
+    start = NIGHT + timedelta(hours=3, minutes=30)
+    quarters = split(
+        [Interval(start, start + timedelta(hours=1), 20.0, 15.0)], LATITUDE, LONGITUDE
+    )
+    assert [q[2] for q in quarters[:2]] == [0, 0]
+    assert quarters[3][2] > quarters[2][2] > 0
+    assert sum(q[2] for q in quarters) / 4 == pytest.approx(20)
+    assert sum(q[3] for q in quarters) / 4 == pytest.approx(15)
+
+
+def test_split_leaves_a_dark_hour_flat() -> None:
+    hour = Interval(NIGHT, NIGHT + timedelta(hours=1), 2.0, 1.0)
+    quarters = split([hour], LATITUDE, LONGITUDE)
+    assert [(q[2], q[3]) for q in quarters] == [(2.0, 1.0)] * 4
+
+
+def test_split_passes_quarters_through() -> None:
+    quarters = day(700, 90)
+    assert split(quarters, LATITUDE, LONGITUDE) == quarters
