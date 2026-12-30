@@ -27,7 +27,9 @@ release notes.
   global horizontal irradiance.
 - MeteoSwiss as a weather source, read from the hourly forecast of a weather
   entity of the MeteoSwiss integration, without a request of its own. Its
-  hours are split into quarters along the course of a clear sky.
+  hours are split into quarters along the course of a clear sky. The hours of
+  today that have passed are kept across a restart, so the forecast of today
+  stays known although MeteoSwiss starts at the running hour.
 - With a weather source, every facade shows the direct sun expected in the next
   three hours, when it first reaches the shading threshold, and the peak of
   today and tomorrow, so a morning decision does not have to wait for the sun.

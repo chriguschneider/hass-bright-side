@@ -18,6 +18,7 @@ from pytest_homeassistant_custom_component.common import (
 
 from custom_components.solar_twin.const import (
     CONF_FORECAST_SOURCE,
+    DOMAIN,
     SOURCE_OPEN_METEO,
 )
 from custom_components.solar_twin.coordinator import (
@@ -265,6 +266,30 @@ async def test_unload_cancels_the_next_refresh(
     assert await hass.config_entries.async_unload(forecast_plant.entry_id)
     await move(hass, freezer, due + timedelta(minutes=1))
     fetch.assert_awaited_once()
+
+
+async def test_the_last_day_is_stored_and_restored(
+    hass: HomeAssistant,
+    forecast_plant: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    fetch: AsyncMock,
+    hass_storage: dict,
+) -> None:
+    later = NOON + timedelta(hours=25)
+    freezer.move_to(later)
+    assert await hass.config_entries.async_unload(forecast_plant.entry_id)
+    await hass.async_block_till_done()
+    saved = hass_storage[f"{DOMAIN}.{forecast_plant.entry_id}"]["data"]["forecast"]
+    assert saved["source"] == SOURCE_OPEN_METEO
+    # Only what ended within the last day; the first hour is older.
+    assert len(saved["intervals"]) == 92
+
+    fetch.side_effect = SourceUnavailable("Open-Meteo could not be reached")
+    assert await hass.config_entries.async_setup(forecast_plant.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    forecast = updater(forecast_plant)
+    assert forecast.intervals() == intervals(NOON, 24)[4:]
+    assert forecast_age(hass) is None
 
 
 async def test_diagnostics_hide_coordinates_and_url(

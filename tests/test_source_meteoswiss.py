@@ -29,10 +29,11 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
 from custom_components.solar_twin.const import (
     CONF_FORECAST_SOURCE,
     CONF_WEATHER_ENTITY,
+    DOMAIN,
     SOURCE_METEOSWISS,
     SOURCE_OPEN_METEO,
 )
-from custom_components.solar_twin.coordinator import FORECAST_RETRIES
+from custom_components.solar_twin.coordinator import FORECAST_RETRIES, STORAGE_VERSION
 from custom_components.solar_twin.diagnostics import (
     TO_REDACT,
     async_get_config_entry_diagnostics,
@@ -57,6 +58,11 @@ DNI = "sensor.solar_twin_direct_normal_irradiance"
 GHI = "sensor.solar_twin_global_horizontal_irradiance"
 # The forecast starts at noon: the morning, and so the whole day, is unknown.
 REMAINING = "sensor.solar_twin_forecast_energy_remaining_today"
+TODAY = "sensor.solar_twin_forecast_energy_today"
+# The observatory's own zone: the local day starts at 23:00 UTC in June.
+TIME_ZONE = "Europe/London"
+# 03:00 local, before sunrise: a forecast from here covers the daylight of today.
+MORNING = NOON - timedelta(hours=10)
 OPEN_METEO = "custom_components.solar_twin.sources.open_meteo.async_fetch"
 FETCH = "custom_components.solar_twin.sources.meteoswiss.async_fetch"
 
@@ -210,7 +216,10 @@ def weather(hass: HomeAssistant) -> FakeWeather:
 
 
 async def set_up(
-    hass: HomeAssistant, entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    when: datetime = NOON,
 ) -> None:
     hass.config_entries.async_update_entry(
         entry,
@@ -220,8 +229,8 @@ async def set_up(
             CONF_WEATHER_ENTITY: ENTITY,
         },
     )
-    freezer.move_to(NOON)
-    shine(hass, NOON, 700, 90)
+    freezer.move_to(when)
+    shine(hass, when, 700, 90)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
 
@@ -295,6 +304,121 @@ async def test_a_missing_entity_is_retried_beside_the_measurement(
     assert forecast.intervals(retry)
     assert hass.states.get(GHI).attributes["forecast_age"] == 0
     assert float(hass.states.get(DNI).state) == pytest.approx(700, abs=5)
+
+
+# --- across a restart ---
+
+
+def stored(intervals: list[Interval], source: str = SOURCE_METEOSWISS) -> dict:
+    """What the store of the entry holds of a forecast."""
+    return {
+        "source": source,
+        "intervals": [
+            [i.start.isoformat(), i.end.isoformat(), i.global_, i.diffuse]
+            for i in intervals
+        ],
+    }
+
+
+def store(hass_storage: dict, entry: MockConfigEntry, forecast: dict) -> None:
+    key = f"{DOMAIN}.{entry.entry_id}"
+    hass_storage[key] = {
+        "version": STORAGE_VERSION,
+        "minor_version": 1,
+        "key": key,
+        "data": {"forecast": forecast},
+    }
+
+
+def today(hass: HomeAssistant) -> str:
+    return hass.states.get(TODAY).state
+
+
+async def test_without_a_stored_forecast_today_stays_a_gap(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    weather: FakeWeather,
+) -> None:
+    await hass.config.async_set_time_zone(TIME_ZONE)
+    await set_up(hass, config_entry, freezer)
+    # The morning is daylight the forecast does not cover: unknown, never 0.
+    assert today(hass) == "unknown"
+    assert float(hass.states.get(REMAINING).state) > 0
+
+
+async def test_today_survives_a_restart_at_noon(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    weather: FakeWeather,
+) -> None:
+    await hass.config.async_set_time_zone(TIME_ZONE)
+    weather.forecasts[ENTITY] = entries(MORNING + HOUR, 46)
+    await set_up(hass, config_entry, freezer, MORNING)
+    shine(hass, NOON, 700, 90)
+    freezer.move_to(NOON)
+    async_fire_time_changed(hass, NOON)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    before = float(today(hass))
+    assert before > 0
+
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    # After the restart the source starts at the running hour.
+    weather.forecasts[ENTITY] = entries(NOON + HOUR, 24)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    forecast = config_entry.runtime_data.coordinator.forecast
+    assert forecast.intervals()[0].start == MORNING
+    assert hass.states.get(GHI).attributes["forecast_age"] == 0
+    assert float(today(hass)) == pytest.approx(before)
+
+
+@pytest.mark.parametrize(
+    "forecast",
+    [
+        stored(parse(entries(MORNING + HOUR, 10)), SOURCE_OPEN_METEO),
+        stored(parse(entries(NOON - timedelta(days=2), 24))),
+        {"source": SOURCE_METEOSWISS, "intervals": [["noon", "later", 1, 1]]},
+    ],
+    ids=["another source", "older than a day", "unreadable"],
+)
+async def test_a_stored_forecast_that_does_not_fit_is_dropped(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    weather: FakeWeather,
+    hass_storage: dict,
+    forecast: dict,
+) -> None:
+    await hass.config.async_set_time_zone(TIME_ZONE)
+    store(hass_storage, config_entry, forecast)
+    await set_up(hass, config_entry, freezer)
+
+    assert config_entry.runtime_data.coordinator.forecast.intervals()[0].start == NOON
+    assert today(hass) == "unknown"
+
+
+async def test_a_restored_forecast_is_no_fresh_one(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    hass_storage: dict,
+) -> None:
+    # The entity is not there yet: the first fetch fails.
+    FakeWeather(hass)
+    morning = parse(entries(MORNING + HOUR, 22))
+    store(hass_storage, config_entry, stored(morning))
+    await set_up(hass, config_entry, freezer)
+
+    forecast = config_entry.runtime_data.coordinator.forecast
+    assert forecast.failures == 1
+    assert forecast.intervals() == morning
+    assert forecast.updated is None
+    assert hass.states.get(GHI).attributes["forecast_age"] is None
+    assert today(hass) == "unknown"
 
 
 async def test_an_old_integration_is_named_in_the_error(
