@@ -93,6 +93,9 @@ def config_entry(hass: HomeAssistant) -> MockConfigEntry:
     hass.config.latitude, hass.config.longitude = LATITUDE, LONGITUDE
     entry = MockConfigEntry(
         domain=DOMAIN,
+        # The minute of the hourly forecast request follows from this id. With
+        # a random one, every run would test a different timing.
+        entry_id="solar_twin_test",
         title="Solar Twin",
         data={},
         options={"temperature_entity": "sensor.outside"},
