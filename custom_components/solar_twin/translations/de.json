@@ -273,6 +273,14 @@
       "performance": {
         "name": "Leistung gegenüber Erwartung"
       },
+      "suggested_efficiency": {
+        "name": "Vorgeschlagener Wirkungsgrad",
+        "state_attributes": {
+          "clear_hours": {
+            "name": "Klare Stunden"
+          }
+        }
+      },
       "surface_shading": {
         "name": "Verschattung",
         "state_attributes": {

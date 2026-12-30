@@ -273,6 +273,14 @@
       "performance": {
         "name": "Performance"
       },
+      "suggested_efficiency": {
+        "name": "Suggested efficiency",
+        "state_attributes": {
+          "clear_hours": {
+            "name": "Clear hours"
+          }
+        }
+      },
       "surface_shading": {
         "name": "Shading",
         "state_attributes": {

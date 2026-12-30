@@ -35,6 +35,7 @@ from .coordinator import (
     IntegrationCoordinator,
     TwinData,
 )
+from .engine.calibration import Suggestion
 from .engine.forecast import Energy, Outlook, Peak
 from .engine.light import Light
 from .engine.plant import PanelState, SurfaceState
@@ -74,8 +75,7 @@ def _percent(key: str, **kwargs: Any) -> TwinSensorDescription:
         key=key,
         native_unit_of_measurement=PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=0,
-        **{"translation_key": key, **kwargs},
+        **{"translation_key": key, "suggested_display_precision": 0, **kwargs},
     )
 
 
@@ -312,6 +312,10 @@ def _surface_sensors(surface: str) -> tuple[TwinSensorDescription, ...]:
         )
 
     performance = read("performance")
+
+    def suggestion(d: TwinData) -> Suggestion:
+        return d.efficiency.get(surface) or Suggestion(None, 0)
+
     return (
         _irradiance("surface_irradiance", value=read("irradiance")),
         TwinSensorDescription(
@@ -324,6 +328,15 @@ def _surface_sensors(surface: str) -> tuple[TwinSensorDescription, ...]:
             value=read("expected_power"),
         ),
         _percent("performance", value=lambda d: _share(performance(d)), hold=True),
+        # Compared by the user with the efficiency set in the surface; a
+        # suggestion only, nothing applies it (#18).
+        _percent(
+            "suggested_efficiency",
+            value=lambda d: _share(suggestion(d).efficiency),
+            attributes=lambda d: {"clear_hours": suggestion(d).hours},
+            suggested_display_precision=1,
+            entity_category=EntityCategory.DIAGNOSTIC,
+        ),
     )
 
 
