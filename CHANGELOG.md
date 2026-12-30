@@ -28,6 +28,8 @@ release notes.
 - With a weather source, every facade shows the direct sun expected in the next
   three hours, when it first reaches the shading threshold, and the peak of
   today and tomorrow, so a morning decision does not have to wait for the sun.
+  The time is unknown when no sun is expected within 24 hours, and it does not
+  jump while a cloud passes.
 - A problem sensor per surface with several panels: it turns on when a panel
   delivers less than half of what its neighbours deliver on three sunny days in
   a row, and names the panel and the size of the loss. Shade that is learned,

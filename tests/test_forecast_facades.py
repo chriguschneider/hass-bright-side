@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from math import radians, sin
 
@@ -11,7 +10,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.solar_twin.engine.clearsky import clear_sky_dni, clear_sky_ghi
 from custom_components.solar_twin.engine.forecast import Step, forecast, outlook
+from custom_components.solar_twin.engine.light import make_light
+from custom_components.solar_twin.engine.nowcast import Nowcast, correct
 from custom_components.solar_twin.engine.plant import Facade, Plant
 from custom_components.solar_twin.engine.sun import sun_position
 from custom_components.solar_twin.sources import Interval
@@ -98,28 +100,106 @@ def test_sun_already_there_starts_with_the_current_interval() -> None:
         assert look(steps, "south", now, SUMMER).first_sun == noon
 
 
-def test_nothing_expected_within_24_hours_is_unknown() -> None:
-    steps = days(WINTER, 3, 600)
-    # A sun later than a day ahead does not count.
-    now = WINTER + timedelta(days=1, hours=18)
-    late = [s for s in steps if s.start >= now + timedelta(hours=25)]
-    assert look(late, "south", now, WINTER).first_sun is None
-
-
-def test_a_passing_cloud_moves_the_first_sun_by_one_step_at_most() -> None:
-    steps = days(SUMMER, 1, 700)
+def test_nothing_within_24_hours_is_unknown() -> None:
+    steps = days(SUMMER, 3, 700)
     noon = SUMMER + timedelta(hours=12)
-    clouded = [
-        replace(s, facades={**s.facades, "south": 0.0}) if s.start == noon + QUARTER else s
-        for s in steps
-    ]
-    seen = [
-        look(clouded, "south", noon + timedelta(minutes=m), SUMMER).first_sun
-        for m in range(0, 60, 5)
-    ]
-    assert None not in seen
-    jumps = [b - a for a, b in zip(seen, seen[1:], strict=False)]
-    assert all(timedelta(0) <= j <= QUARTER for j in jumps)
+    late = [s for s in steps if s.start >= noon + timedelta(hours=24)]
+    assert late[0].facades["south"] >= THRESHOLD
+    assert look(late, "south", noon, SUMMER).first_sun is None
+    # A quarter of an hour later it is within reach.
+    later = noon + QUARTER
+    assert look(late, "south", later, SUMMER).first_sun == late[0].start
+
+
+def through_a_cloud(facade: Facade, start: datetime, dark: int, hold: bool):
+    """The first sun at every update while a cloud covers the sun.
+
+    The sky is clear, as forecast, for an hour; then a cloud hides the sun for
+    ``dark`` minutes. The measurement corrects the forecast as in operation.
+    """
+    plant = Plant((ROOF,), [facade])
+    quarters = []
+    for n in range(96):
+        begin = SUMMER + QUARTER * n
+        sun = sun_position(begin + QUARTER / 2, LATITUDE, LONGITUDE)
+        ghi = clear_sky_ghi(sun)
+        beam = clear_sky_dni(sun) * sin(radians(max(sun.elevation, 0)))
+        quarters.append((begin, begin + QUARTER, ghi, max(ghi - beam, 0)))
+    nowcast, seen, announced = Nowcast(), [], None
+    for minute in range(-60, dark + 90, 5):
+        now = start + timedelta(minutes=minute)
+        sun = sun_position(now, LATITUDE, LONGITUDE)
+        dni = 0.0 if 0 <= minute < dark else clear_sky_dni(sun)
+        nowcast.observe(now, sun, make_light(sun, dni, 80))
+        level = nowcast.level(now, sun.elevation)
+        if minute < 0 or level is None:
+            continue
+        steps = forecast(
+            plant,
+            correct(quarters, level, now, LATITUDE, LONGITUDE),
+            LATITUDE,
+            LONGITUDE,
+        )
+        day = (SUMMER, SUMMER + timedelta(days=1))
+        announced = outlook(
+            steps,
+            facade.id,
+            THRESHOLD,
+            now,
+            WINDOW,
+            [day, day],
+            LATITUDE,
+            LONGITUDE,
+            announced if hold else None,
+        ).first_sun
+        seen.append(announced)
+    return seen
+
+
+def jumps(seen: list[datetime | None]) -> bool:
+    """Whether the time was lost or moved by more than one step."""
+    return None in seen or any(
+        abs(b - a) > QUARTER for a, b in zip(seen, seen[1:], strict=False)
+    )
+
+
+@pytest.mark.parametrize(
+    ("azimuth", "minutes"),
+    [
+        (90, 6 * 60),
+        (135, 7 * 60),  # before the sun arrives
+        (180, 7 * 60 + 30),  # just as it arrives
+        (225, 10 * 60),
+        (165, 12 * 60 + 30),  # close to the threshold while it leaves
+    ],
+)
+@pytest.mark.parametrize("dark", [5, 10, 20])
+def test_a_passing_cloud_does_not_make_the_time_jump(
+    azimuth: int, minutes: int, dark: int
+) -> None:
+    start = SUMMER + timedelta(minutes=minutes)
+    wall = Facade(id="wall", azimuth=azimuth)
+    assert not jumps(through_a_cloud(wall, start, dark, True)[: dark // 5 + 6])
+
+
+def test_without_the_announced_time_the_cloud_would_show() -> None:
+    start = SUMMER + timedelta(hours=12, minutes=30)
+    wall = Facade(id="wall", azimuth=165)
+    assert jumps(through_a_cloud(wall, start, 20, False)[:15])
+    assert not jumps(through_a_cloud(wall, start, 20, True)[:15])
+
+
+def test_an_announced_time_does_not_outlive_its_sun() -> None:
+    def announced(value: float) -> datetime | None:
+        steps = [Step(NOON, NOON + QUARTER, {}, {}, {"south": value})]
+        day = (SUMMER, SUMMER + timedelta(days=1))
+        where = (LATITUDE, LONGITUDE)
+        return outlook(
+            steps, "south", THRESHOLD, NOON, WINDOW, [day, day], *where, NOON
+        ).first_sun
+
+    assert announced(THRESHOLD * 0.76) == NOON
+    assert announced(THRESHOLD * 0.74) is None
 
 
 def test_only_the_beam_counts() -> None:

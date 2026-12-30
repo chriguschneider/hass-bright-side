@@ -406,6 +406,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         ]
         threshold = self._threshold(dt_util.as_local(now))
         config = self.hass.config
+        before = {} if self.data is None else self.data.outlook
         return {
             f.id: outlook(
                 self._steps,
@@ -416,6 +417,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
                 bounds,
                 config.latitude,
                 config.longitude,
+                before[f.id].first_sun if f.id in before else None,
             )
             for f in self.plant.facades
         }
