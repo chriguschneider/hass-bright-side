@@ -38,3 +38,9 @@ The core can be replayed against private recordings outside the repo in
 seconds, which is how every constant was checked. A feature that wants to
 control something belongs in an automation or blueprint. A new weather source
 needs an ADR of its own (ADR-0005).
+
+## Amendment 2026-12-30 (#23)
+
+"Calls no service of another integration" has one exception:
+`weather.get_forecasts`, an action of Home Assistant that only returns data, for
+the source in ADR-0007. Decided by: ADR-0007.

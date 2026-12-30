@@ -105,6 +105,16 @@ In November and December `best_match` misses by 23.6 % (same day) and 36.4 %
 (day before) per day and forecasts 8 and 13 % too much. The diffuse share was
 not checked: the station does not publish it.
 
+### Hours split into quarters
+
+A source with hourly means has to be split. Seven days of 15-minute values from
+ICON-D2 were averaged to hours and split again:
+
+| Split | Global | Diffuse |
+|---|---|---|
+| The same value four times | 14.6 % | 12.8 % |
+| **In proportion to the clear sky** (used) | 9.7 % | 8.0 % |
+
 ## Known limits
 
 - **A roof facing away from the sun is still expected too high in winter**
