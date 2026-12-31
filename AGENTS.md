@@ -244,9 +244,13 @@ Lessons from real integrations; several shipped with every test green.
   re-renders when the entity it watches writes a new state, and coordinator
   entities only write state when the coordinator calls its listeners. Data
   that changes outside `_async_update_data` (a forecast, a service call, a
-  push message) must go through `coordinator.async_set_updated_data(...)`
-  or `coordinator.async_update_listeners()`; changing an attribute and
-  waiting does nothing for an open card.
+  push message) must go through `coordinator.async_update_listeners()`
+  (after setting `coordinator.data`) or `coordinator.async_set_updated_data(...)`;
+  changing an attribute and waiting does nothing for an open card.
+  `async_set_updated_data` also cancels the pending refresh and restarts the
+  update timer, so a source that pushes more often than the interval starves
+  the regular update. For frequent pushes set `data` and call
+  `async_update_listeners()` instead.
 - **Availability follows the data, not the last poll.** An entity is
   available when the coordinator has data it can show
   (`coordinator.data is not None`), not only when the last update

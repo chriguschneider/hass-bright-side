@@ -146,6 +146,24 @@ async def test_refreshes_hourly_at_the_same_minute(
     assert forecast_age(hass) == 0
 
 
+async def test_new_forecast_does_not_move_the_next_update(
+    hass: HomeAssistant,
+    forecast_plant: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    coordinator = forecast_plant.runtime_data.coordinator
+    with patch.object(
+        coordinator, "_async_update_data", wraps=coordinator._async_update_data
+    ) as update:
+        freezer.move_to(NOON + timedelta(seconds=100))
+        coordinator._forecast_updated()
+        await hass.async_block_till_done()
+        assert update.await_count == 0
+
+        await move(hass, freezer, NOON + timedelta(minutes=2, seconds=10))
+        assert update.await_count == 1
+
+
 async def test_failure_keeps_the_forecast_and_the_measurement(
     hass: HomeAssistant,
     forecast_plant: MockConfigEntry,
