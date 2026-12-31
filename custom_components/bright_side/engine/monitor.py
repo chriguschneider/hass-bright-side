@@ -126,18 +126,19 @@ class PanelMonitor:
         }
 
     def restore(self, data: Mapping[str, Any]) -> None:
-        """Take over what ``as_dict`` wrote; panels no longer watched are dropped."""
+        """Take over what ``as_dict`` wrote; panels no longer watched are dropped.
+
+        Raises on anything else and then changes nothing.
+        """
         known = {p for panels in self._groups.values() for p in panels}
-        self._day = data.get("day", "")
-        self._positions = set(data.get("positions", ()))
-        self._today = {
+        day = str(data.get("day", ""))
+        positions = {str(p) for p in data.get("positions", ())}
+        today = {
             p: [float(t[0]), int(t[1])]
             for p, t in data.get("today", {}).items()
             if p in known
         }
-        self._streak = {
-            p: int(n) for p, n in data.get("streak", {}).items() if p in known
-        }
-        self._loss = {
-            p: float(v) for p, v in data.get("loss", {}).items() if p in known
-        }
+        streak = {p: int(n) for p, n in data.get("streak", {}).items() if p in known}
+        loss = {p: float(v) for p, v in data.get("loss", {}).items() if p in known}
+        self._day, self._positions, self._today = day, positions, today
+        self._streak, self._loss = streak, loss

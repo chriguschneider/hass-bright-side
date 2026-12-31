@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
-from math import radians, sin
+from math import isclose, radians, sin
 
 from .calibration import Calibration
 from .clearsky import CLEAR_BEAM_SHARE, clear_sky_dni
@@ -234,6 +234,58 @@ class Plant:
         }
         self.monitor = PanelMonitor({s.id: s.panels for s in self.surfaces})
         self.calibration = Calibration([s.id for s in self.surfaces])
+
+    def learned_with(self) -> dict[str, dict[str, float]]:
+        """What the learned shading and calibration of every surface rest on."""
+        return {
+            s.id: {
+                "azimuth": s.azimuth,
+                "tilt": s.tilt,
+                "unit_peak": s.panel_peak,
+                "efficiency": s.efficiency,
+            }
+            for s in self.surfaces
+        }
+
+    def carry_over(self, before: Mapping[str, Mapping[str, float]]) -> None:
+        """Fit what was learned to surfaces that changed since (``learned_with``).
+
+        A new direction or tilt moves the sun to other bins and the beam to
+        other angles: shading and calibration of the surface start over.
+
+        A new rated power or efficiency turns the same power into another
+        light. The learned shading cannot follow by a factor: a shaded bin
+        holds mostly sky light, and the surface's light enters the solved
+        light. Converted, a map stays 4 to 27 % off one learned anew, far
+        beyond the 2 % of issue #60 (tests/test_engine_carry_over.py), so it
+        starts over as well. The calibration is taken at 100 % and scales
+        exactly with the rated power; a new efficiency leaves it alone, so an
+        accepted suggestion is not counted twice.
+
+        A value missing in ``before`` counts as the present one. Raises on
+        unreadable values and then changes nothing.
+        """
+        changes: list[tuple[Surface, bool, float, bool]] = []
+        for surface in self.surfaces:
+            if (old := before.get(surface.id)) is None:
+                continue
+            azimuth = float(old.get("azimuth", surface.azimuth))
+            tilt = float(old.get("tilt", surface.tilt))
+            peak = float(old.get("unit_peak", surface.panel_peak)) / surface.panel_peak
+            efficiency = float(old.get("efficiency", surface.efficiency))
+            moved = not (
+                isclose(azimuth, surface.azimuth) and isclose(tilt, surface.tilt)
+            )
+            rated = not (isclose(peak, 1.0) and isclose(efficiency, surface.efficiency))
+            changes.append((surface, moved, peak, rated))
+        for surface, moved, peak, rated in changes:
+            if moved or rated:
+                for p in surface.units:
+                    self.shading[p] = ShadingMap()
+            if moved:
+                self.calibration.forget(surface.id)
+            elif not isclose(peak, 1.0):
+                self.calibration.scale(surface.id, peak)
 
     def evaluate(
         self, sun: Sun, readings: Readings, day: str, hour: str | None = None
