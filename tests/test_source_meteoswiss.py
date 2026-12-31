@@ -156,6 +156,12 @@ def test_missing_values_at_the_end_shorten_the_forecast() -> None:
     assert len(parse(forecast)) == 3
 
 
+def test_entries_without_global_radiation_raise() -> None:
+    # Counted as success, it would replace the last forecast with nothing.
+    with pytest.raises(SourceFormatError, match="MeteoSwiss forecast contains no"):
+        parse(entries(NOON, 5, radiation=None))
+
+
 @pytest.mark.parametrize("name", ["radiation", "diffuse_radiation"])
 def test_a_gap_in_the_middle_raises(name: str) -> None:
     forecast = entries(NOON, 5)
@@ -329,7 +335,9 @@ async def appear(hass: HomeAssistant, weather: FakeWeather, state: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "before", [None, "unavailable"], ids=["missing", "unavailable"]
+    "before",
+    [None, "unavailable", "unknown"],
+    ids=["missing", "unavailable", "unknown"],
 )
 async def test_the_forecast_follows_the_entity_without_waiting(
     hass: HomeAssistant,
@@ -377,6 +385,25 @@ async def test_an_available_entity_is_not_watched(
     hass.states.async_set(ENTITY, "sunny")
     await hass.async_block_till_done(wait_background_tasks=True)
     assert len(weather.calls) == 1
+
+
+async def test_entries_without_global_radiation_keep_the_old_forecast(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    weather: FakeWeather,
+) -> None:
+    await set_up(hass, config_entry, freezer)
+    forecast = config_entry.runtime_data.coordinator.forecast
+    before = forecast.intervals()
+
+    weather.forecasts[ENTITY] = entries(NOON + 2 * HOUR, 24, radiation=None)
+    await move(hass, freezer, forecast.next_refresh)
+
+    assert forecast.failures == 1
+    assert forecast.intervals() == before
+    assert hass.states.get(GHI).attributes["forecast_age"] > 0
+    assert float(hass.states.get(REMAINING).state) > 0
 
 
 async def test_a_failure_of_an_available_entity_waits_for_the_retry(
@@ -530,12 +557,13 @@ async def test_a_stored_forecast_that_does_not_fit_is_dropped(
     assert today(hass) == "unknown"
 
 
-async def test_a_restored_forecast_is_no_fresh_one(
+async def test_a_store_without_its_time_is_read_without_an_age(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
     hass_storage: dict,
 ) -> None:
+    # Stores written before the time of the fetch was kept have no "updated".
     # The entity is not there yet: the first fetch fails.
     FakeWeather(hass)
     morning = parse(entries(MORNING + HOUR, 22))
