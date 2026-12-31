@@ -90,7 +90,9 @@ def test_learned_shade_at_noon_lowers_noon_only() -> None:
         if not 150 < azimuth < 210:
             assert step.panels["p0"] == pytest.approx(step.panels["p1"], rel=0.02)
     assert all(s.panels["p1"] == s.panels["p7"] for s in steps)
-    assert noon.surfaces["south"] == pytest.approx(sum(noon.panels[p] for p in PANELS))
+    assert noon.surfaces["south"] == pytest.approx(
+        sum(noon.panels[p] for p in PANELS)
+    )
 
 
 def test_surface_without_panel_readings_is_one_panel() -> None:

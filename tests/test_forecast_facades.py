@@ -45,7 +45,9 @@ def days(start: datetime, count: int, dni: float, dhi: float = 90) -> list[Step]
 def look(steps: list[Step], facade: str, now: datetime, midnight: datetime):
     day = timedelta(days=1)
     bounds = [(midnight, midnight + day), (midnight + day, midnight + 2 * day)]
-    return outlook(steps, facade, THRESHOLD, now, WINDOW, bounds, LATITUDE, LONGITUDE)
+    return outlook(
+        steps, facade, THRESHOLD, now, WINDOW, bounds, LATITUDE, LONGITUDE
+    )
 
 
 SUMMER = datetime(2026, 6, 21, tzinfo=UTC)
