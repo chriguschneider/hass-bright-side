@@ -125,7 +125,10 @@ async def test_nothing_allows_the_sun_to_be_derived(
     assert data["plant"]["reason"] == "ok"
     assert data["forecast_source"] == coordinator.data.forecast_source
     assert data["outlook_facades"] == 2
-    assert data["station"]["today"]["hours"] == 0
+    assert data["station"] == {
+        "today": coordinator.data.station.today.share,
+        "yesterday": coordinator.data.station.yesterday.share,
+    }
     assert result["forecast"]["source"] == coordinator.forecast.source
     assert result["forecast"]["intervals"] > 0
     assert result["forecast"]["age_minutes"] == 0

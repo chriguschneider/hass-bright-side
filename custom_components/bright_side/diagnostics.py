@@ -152,7 +152,16 @@ def _twin_data(data: TwinData) -> dict[str, Any]:
         ),
         "score": asdict(data.score) if data.score else None,
         "outlook_facades": len(data.outlook),
-        "station": asdict(data.station) if data.station else None,
+        # The share only: the hours of a whole day are about the length of the
+        # day, and that gives away the latitude.
+        "station": (
+            {
+                "today": data.station.today.share,
+                "yesterday": data.station.yesterday.share,
+            }
+            if data.station
+            else None
+        ),
     }
 
 

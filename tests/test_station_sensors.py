@@ -125,4 +125,4 @@ async def test_diagnostics_hide_the_station(
     )
     assert result["entry"]["options"][CONF_STATION] == REDACTED
     assert STATION not in json.dumps(result)
-    assert result["coordinator"]["data"]["station"]["today"]["hours"] == 0
+    assert "today" in result["coordinator"]["data"]["station"]
