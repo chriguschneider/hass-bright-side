@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import json
+import math
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from custom_components.bright_side.engine.forecast import Step
+from custom_components.bright_side.engine.demand import shading_demand
+from custom_components.bright_side.engine.forecast import Step, outlook
 from custom_components.bright_side.engine.score import (
     CURTAILED,
     KEEP,
     MISSING,
     WINDOW,
+    Day,
     Prediction,
     Scorecard,
     brightest_hours,
@@ -183,6 +186,90 @@ def test_curtailed_and_missing_days_are_left_out_and_counted() -> None:
     assert score.yesterday_left_out == MISSING
     assert score.plant.yesterday is None
     assert score.plant.window == pytest.approx(0)
+
+
+def curve_day(
+    card: Scorecard,
+    n: int,
+    hole: tuple[int, int] | None = None,
+    *,
+    restart: bool = False,
+) -> None:
+    """A smooth day with a reading a minute; ``hole`` silences the roof.
+
+    ``hole`` is the first and last minute of the day without a roof value;
+    with ``restart`` the card is saved and restored at its start.
+    """
+    start = datetime.combine(FIRST + timedelta(days=n), datetime.min.time(), UTC)
+    for k in range(24 * 60):
+        now = start + timedelta(minutes=k)
+        if restart and hole and k == hole[0]:
+            again = new_card()
+            again.restore(json.loads(json.dumps(card.as_dict())))
+            card.__dict__.update(again.__dict__)
+        hours = k / 60
+        light = 6 <= hours < 18
+        roof = 1000 * math.sin(math.pi * (hours - 6) / 12) if light else 0.0
+        if hole and hole[0] <= k <= hole[1]:
+            roof = None
+        card.observe(
+            now,
+            day_of(n),
+            light,
+            {"roof": roof, "wall": 500.0 if light else 0.0},
+            {"south": 400.0 if light else 0.0, "north": 0.0},
+            False,
+            THRESHOLD,
+        )
+
+
+def measured_roof(hole: tuple[int, int] | None, *, restart: bool = False) -> Day:
+    card = new_card()
+    promise(card, 1)
+    curve_day(card, 1, hole, restart=restart)
+    live(card, 2)
+    return card.days[day_of(1)]
+
+
+@pytest.mark.parametrize("hole", [(600, 600), (600, 618)])
+def test_a_short_silence_of_one_surface_is_bridged(hole: tuple[int, int]) -> None:
+    whole = measured_roof(None)
+    day = measured_roof(hole)
+    assert day.left_out is None
+    assert day.surfaces["roof"][1] == pytest.approx(whole.surfaces["roof"][1], rel=0.01)
+
+
+def test_a_long_silence_of_one_surface_spoils_the_day() -> None:
+    # 20 missing minutes: 21 between the readings around them.
+    assert measured_roof((600, 619)).left_out == MISSING
+
+
+def test_a_restart_at_noon_with_a_sensor_that_comes_up_later() -> None:
+    day = measured_roof((720, 724), restart=True)
+    assert day.left_out is None
+    assert day.surfaces["roof"][1] == pytest.approx(
+        measured_roof(None).surfaces["roof"][1], rel=0.01
+    )
+
+
+@pytest.mark.parametrize("value", [THRESHOLD, THRESHOLD - 0.4])
+def test_a_value_on_the_threshold_gives_one_answer_everywhere(value: float) -> None:
+    hour = timedelta(hours=1)
+    steps = [Step(NIGHT + hour * 12, NIGHT + hour * 13, {}, {}, {"f": value})]
+    days = [(NIGHT, NIGHT + 24 * hour)] * 2
+    seen = outlook(steps, "f", THRESHOLD, NIGHT, hour, days, LATITUDE, LONGITUDE)
+    assert seen.first_sun == NIGHT + hour * 12
+    assert shading_demand(value, THRESHOLD, False)
+
+    card = new_card()
+    promise(card, 1, south=value)
+    live(card, 1, facades={"south": value, "north": 0})
+    live(card, 2)
+    assert card.score(day_of(2)).facades["south"].hits == 1
+    # The same after the day went through the storage.
+    again = new_card()
+    again.restore(json.loads(json.dumps(card.as_dict())))
+    assert again.score(day_of(2)).facades["south"].hits == 1
 
 
 def test_a_pause_at_night_is_no_gap() -> None:

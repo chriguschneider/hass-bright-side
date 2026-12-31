@@ -56,6 +56,17 @@ facades takes about 82 KB in `.storage` (budget: 100 KB, #16), checked by
 - The forecast is still not corrected by the measurement; this is the yardstick
   for doing so later.
 
+## Amendment 2026-12-31 (#61)
+
+The 20 minutes apply per surface. A surface without a value for up to 20
+minutes in daylight does not spoil the day: its energy is bridged between the
+readings before and after the silence. A longer silence, or a surface that
+reports nothing at all, still leaves the day out. Whether the sun reached the
+threshold is decided by one function, `engine.demand.reaches`, for the shading
+demand, the outlook and the hit rate: both sides are rounded to whole W/m², the
+precision of the stored days, so a day gets the same answer before and after a
+restart. The threshold comparison of the hit rate is now `>=` like the others.
+
 ## Amendment 2026-12-30 (#13)
 
 The forecast is now corrected by the measurement for the next six hours. The

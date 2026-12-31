@@ -19,6 +19,7 @@ from typing import Any
 
 from .caution import Outcome
 from .clearsky import clear_sky_day
+from .demand import reaches
 from .forecast import Step, energy
 
 # Days the error and the hit rate look back (issue #16).
@@ -159,7 +160,9 @@ class Scorecard:
         self._day = ""
         self._last: datetime | None = None
         self._last_daylight = False
+        # Per surface: the last reading and when it was taken.
         self._last_power: dict[str, float] = {}
+        self._last_power_at: dict[str, datetime] = {}
         self._reset()
 
     def _reset(self) -> None:
@@ -204,20 +207,35 @@ class Scorecard:
             if self._day:
                 self._close(day)
             self._reset()
-            self._day, self._last_power = day, {}
+            self._day, self._last_power, self._last_power_at = day, {}, {}
         if daylight and (gap or last is None):
             # The day so far was not seen.
             self._missing = True
         if daylight:
             self._curtailed |= curtailed
-            self._missing |= any(power.get(s) is None for s in self._surfaces)
 
-        if last is not None and not gap:
-            hours = (now - last).total_seconds() / 3600
-            for surface, before in self._last_power.items():
-                if (value := power.get(surface)) is not None:
+        for surface in self._surfaces:
+            value = power.get(surface)
+            seen = self._last_power_at.get(surface)
+            if value is None:
+                if not daylight:
+                    # Nothing to bridge from once the night has passed unseen.
+                    self._last_power.pop(surface, None)
+                    self._last_power_at.pop(surface, None)
+                elif seen is None or now - seen > MAX_GAP:
+                    self._missing = True
+                continue
+            before = self._last_power.get(surface)
+            if seen is not None and before is not None:
+                if now - seen > MAX_GAP:
+                    self._missing |= daylight
+                else:
+                    # A short silence is bridged between the readings around it.
+                    hours = (now - seen).total_seconds() / 3600
                     added = (max(before, 0.0) + max(value, 0.0)) / 2 * hours
                     self._energy[surface] = self._energy.get(surface, 0.0) + added
+            self._last_power[surface] = value
+            self._last_power_at[surface] = now
         hour = now.strftime("%H")
         for facade, value in facades.items() if daylight else ():
             total = self._hours.setdefault(facade, {}).setdefault(hour, [0.0, 0])
@@ -226,7 +244,6 @@ class Scorecard:
 
         self._threshold = threshold
         self._last, self._last_daylight = now, daylight
-        self._last_power = {s: v for s, v in power.items() if v is not None}
 
     def _close(self, next_day: str) -> None:
         """File the day that is over, and the days nobody saw."""
@@ -329,7 +346,8 @@ class Scorecard:
             forecast, measured = day.facades.get(facade, (None, None))
             if forecast is None or measured is None or day.threshold is None:
                 continue
-            announced, seen = forecast > day.threshold, measured > day.threshold
+            announced = reaches(forecast, day.threshold)
+            seen = reaches(measured, day.threshold)
             if announced and seen:
                 counts["hits"] += 1
             elif seen:
@@ -354,6 +372,7 @@ class Scorecard:
             "last": self._last.isoformat() if self._last else None,
             "daylight": self._last_daylight,
             "power": dict(self._last_power),
+            "power_at": {s: t.isoformat() for s, t in self._last_power_at.items()},
             "energy": dict(self._energy),
             "hours": {f: dict(h) for f, h in self._hours.items()},
             "curtailed": self._curtailed,
@@ -403,6 +422,13 @@ class Scorecard:
             s: float(v)
             for s, v in data.get("power", {}).items()
             if s in self._surfaces
+        }
+        # Older data has no per-surface times: the last update stands in.
+        at = data.get("power_at", {})
+        self._last_power_at = {
+            s: datetime.fromisoformat(at[s]) if s in at else self._last
+            for s in self._last_power
+            if s in at or self._last is not None
         }
         self._energy = {
             s: float(v)

@@ -22,7 +22,8 @@ release notes.
 - A check that says when the light cannot be trusted, and why: missing data, a
   throttled plant, or a sun position that does not allow it.
 - Optional weather forecast from Open-Meteo, off by default. It refreshes once
-  an hour, keeps the last forecast while the service is down, and never holds
+  an hour, keeps the last forecast while the service is down, also across a
+  restart without internet, and never holds
   up the measurement. Its age is shown as the attribute `forecast_age` of the
   global horizontal irradiance.
 - MeteoSwiss as a weather source, read from the hourly forecast of a weather
@@ -65,11 +66,13 @@ release notes.
   are collected, and it is only a suggestion: copy it into the surface's
   settings if it convinces you.
 - Optionally compare the light with a weather station: choose a sensor with the
-  hourly global radiation of a station nearby, and Bright Side shows how far its
-  own light was off today so far and yesterday, in percent, with the number of
-  hours compared. Only full hours that both describe are compared; hours with
-  missing or untrusted light are left out. A day clearly off points at a wrong
-  efficiency or horizon.
+  global radiation of a station nearby, and Bright Side shows how far its own
+  light was off today so far and yesterday, in percent, with the number of
+  hours compared. Stations that report every minute or every ten minutes work
+  as well as hourly ones; values of the MeteoSwiss integration are filed under
+  the time they were measured. Only ten minutes that both describe in full are
+  compared; ten minutes with missing or untrusted light are left out. A day
+  clearly off points at a wrong efficiency or horizon.
 
 ## [v0.0.1] — 2026-12-30
 

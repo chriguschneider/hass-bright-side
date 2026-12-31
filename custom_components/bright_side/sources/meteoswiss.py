@@ -14,7 +14,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
-from . import Interval, SourceFormatError, SourceUnavailable
+from . import Interval, SourceFormatError, SourceUnavailable, trim_end
 
 # The integration this source reads; the entity selector is filtered to it.
 INTEGRATION = "meteoswiss_weather"
@@ -70,16 +70,15 @@ def parse(entries: object) -> list[Interval]:
     if not any(entry.get(_DIFFUSE) is not None for entry in entries):
         raise SourceFormatError(f"MeteoSwiss forecast has no {_DIFFUSE}: {_UPDATE}")
 
-    count = len(entries)
-    while count and (
-        entries[count - 1].get(_GLOBAL) is None
-        or entries[count - 1].get(_DIFFUSE) is None
-    ):
-        count -= 1
+    complete = trim_end(
+        entries,
+        lambda entry: entry.get(_GLOBAL) is None or entry.get(_DIFFUSE) is None,
+        "MeteoSwiss",
+    )
 
     intervals: list[Interval] = []
     previous: datetime | None = None
-    for entry in entries[:count]:
+    for entry in complete:
         end = _end(entry.get("datetime"))
         if previous is not None and end - previous != HOUR:
             raise SourceFormatError("MeteoSwiss forecast entries are not hourly")

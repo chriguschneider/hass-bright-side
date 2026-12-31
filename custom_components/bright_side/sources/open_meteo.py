@@ -12,7 +12,13 @@ from math import isfinite
 
 import aiohttp
 
-from . import Interval, SourceFormatError, SourceRateLimited, SourceUnavailable
+from . import (
+    Interval,
+    SourceFormatError,
+    SourceRateLimited,
+    SourceUnavailable,
+    trim_end,
+)
 
 URL = "https://api.open-meteo.com/v1/forecast"
 TIMEOUT = 30  # seconds, ADR-0006
@@ -100,17 +106,15 @@ def parse(payload: object) -> list[Interval]:
     if not len(times) == len(ghi) == len(dhi):
         raise SourceFormatError("Open-Meteo columns differ in length")
 
-    count = len(times)
-    while count and (ghi[count - 1] is None or dhi[count - 1] is None):
-        count -= 1
-    if not count:
-        raise SourceFormatError("Open-Meteo answer contains no values")
+    rows = trim_end(
+        list(zip(times, ghi, dhi, strict=True)),
+        lambda row: row[1] is None or row[2] is None,
+        "Open-Meteo",
+    )
 
     intervals: list[Interval] = []
     previous: int | None = None
-    for stamp, global_, diffuse in zip(
-        times[:count], ghi[:count], dhi[:count], strict=True
-    ):
+    for stamp, global_, diffuse in rows:
         if not _is_number(stamp) or not isinstance(stamp, int):
             raise SourceFormatError("Open-Meteo timestamp is not unix seconds")
         if previous is not None and stamp - previous != STEP.total_seconds():

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
 from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, patch
@@ -44,6 +46,7 @@ from .synthetic import LATITUDE, LONGITUDE, NOON
 FETCH = "custom_components.bright_side.sources.open_meteo.async_fetch"
 GHI = "sensor.bright_side_global_horizontal_irradiance"
 DNI = "sensor.bright_side_direct_normal_irradiance"
+REMAINING = "sensor.bright_side_forecast_energy_remaining_today"
 STEP = timedelta(minutes=15)
 
 
@@ -144,6 +147,24 @@ async def test_refreshes_hourly_at_the_same_minute(
     assert fetch.await_count == 2
     assert forecast.next_refresh == first + FORECAST_INTERVAL
     assert forecast_age(hass) == 0
+
+
+async def test_new_forecast_does_not_move_the_next_update(
+    hass: HomeAssistant,
+    forecast_plant: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    coordinator = forecast_plant.runtime_data.coordinator
+    with patch.object(
+        coordinator, "_async_update_data", wraps=coordinator._async_update_data
+    ) as update:
+        freezer.move_to(NOON + timedelta(seconds=100))
+        coordinator._forecast_updated()
+        await hass.async_block_till_done()
+        assert update.await_count == 0
+
+        await move(hass, freezer, NOON + timedelta(minutes=2, seconds=10))
+        assert update.await_count == 1
 
 
 async def test_failure_keeps_the_forecast_and_the_measurement(
@@ -290,6 +311,86 @@ async def test_the_last_day_is_stored_and_restored(
     forecast = updater(forecast_plant)
     assert forecast.intervals() == intervals(NOON, 24)[4:]
     assert forecast_age(hass) is None
+
+
+async def test_an_unexpected_error_is_retried_and_keeps_the_values(
+    hass: HomeAssistant,
+    forecast_plant: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    fetch: AsyncMock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    forecast = updater(forecast_plant)
+    before = forecast.intervals()
+    # A foreign message may name the request; none of it reaches the log.
+    fetch.side_effect = KeyError(f"{URL}?latitude={LATITUDE}")
+
+    failed = forecast.next_refresh
+    with caplog.at_level(logging.DEBUG):
+        await move(hass, freezer, failed)
+        assert forecast.failures == 1
+        assert forecast.last_error == "Unexpected error (KeyError)"
+        assert forecast.next_refresh == failed + FORECAST_RETRIES[0]
+        assert forecast.intervals() == before
+        assert forecast_age(hass) == int((failed - NOON).total_seconds() // 60)
+
+        # A second one is no second traceback.
+        await move(hass, freezer, forecast.next_refresh)
+    assert forecast.failures == 2
+    logged = [r for r in caplog.records if "Forecast not updated" in r.getMessage()]
+    assert [r.levelno for r in logged] == [logging.ERROR, logging.DEBUG]
+    # The frames, to find the cause.
+    assert "async_refresh" in logged[0].getMessage()
+    for secret in (URL, "open-meteo.com", str(LATITUDE), f"{LATITUDE:.2f}"):
+        assert secret not in caplog.text
+
+    fetch.side_effect = None
+    await move(hass, freezer, forecast.next_refresh)
+    assert forecast.failures == 0
+    assert forecast.last_error is None
+    assert forecast_age(hass) == 0
+
+
+async def test_cancelling_the_fetch_is_not_swallowed(
+    hass: HomeAssistant, forecast_plant: MockConfigEntry, fetch: AsyncMock
+) -> None:
+    forecast = updater(forecast_plant)
+    fetch.side_effect = asyncio.CancelledError
+    with pytest.raises(asyncio.CancelledError):
+        await forecast.async_refresh()
+    assert forecast.failures == 0
+
+
+async def test_a_restart_without_internet_shows_the_stored_forecast(
+    hass: HomeAssistant,
+    forecast_plant: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    fetch: AsyncMock,
+    hass_storage: dict,
+) -> None:
+    later = NOON + timedelta(hours=2)
+    freezer.move_to(later)
+    shine(hass, later, 700, 90)
+    assert await hass.config_entries.async_unload(forecast_plant.entry_id)
+    await hass.async_block_till_done()
+
+    fetch.side_effect = SourceUnavailable("Open-Meteo could not be reached")
+    assert await hass.config_entries.async_setup(forecast_plant.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    forecast = updater(forecast_plant)
+    assert forecast.failures == 1
+    assert forecast.updated == NOON
+    # The true age, not a fresh forecast and not none at all.
+    assert forecast_age(hass) == 120
+    assert float(hass.states.get(REMAINING).state) > 0
+
+    # Once its last interval has passed, it is gone.
+    end = NOON + timedelta(hours=24, minutes=1)
+    shine(hass, end, 700, 90)
+    await move(hass, freezer, end)
+    assert forecast_age(hass) is None
+    assert hass.states.get(REMAINING).state == "unknown"
 
 
 async def test_diagnostics_hide_coordinates_and_url(

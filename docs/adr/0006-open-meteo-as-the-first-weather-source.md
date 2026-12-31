@@ -65,3 +65,18 @@ library parses.
   after that, a mix may be measured again.
 - In November and December the forecast of the next day misses by a third.
   Automations must be able to see the hit rate, not just the number.
+
+## Amendment 2026-12-31 (#59)
+
+"The last forecast stays" now holds for every failure and across a restart,
+for both sources. Any exception of a fetch, not only a `SourceError`, counts
+as a failure with the retries above; an unexpected one is logged once per run
+of failures with its traceback, as frames and type only, because a foreign
+message may carry the URL or the location. Cancellation is not caught. The
+time of the fetch is stored with the intervals, so after a restart whose first
+fetch fails the stored forecast shows with its true age until it has run out;
+a store without that time is read without an age. A forecast whose values are
+all missing raises instead of replacing the last one with nothing; both sources
+trim the run at the end with one shared helper. A weather entity that is
+missing, `unavailable` or `unknown` is not ready, and one predicate decides it
+for the fetch and for the listener of ADR-0007. Decided by: owner (#59).
