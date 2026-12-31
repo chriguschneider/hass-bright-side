@@ -731,7 +731,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             # A value already there counts only with its measurement time;
             # without one, only what arrives from now on is compared.
             if self._station_time is not None:
-                self._file_measured(dt_util.utcnow())
+                self._file_measured()
             # "Reported" catches a value equal to the one before.
             entities = [e for e in (station, self._station_time) if e]
             for track in (
@@ -777,7 +777,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             return None
         return number[0]
 
-    def _file_measured(self, now: datetime) -> bool:
+    def _file_measured(self) -> bool:
         """File the station's value under its measurement time."""
         if self.station is None or self._station_time is None:
             return False
@@ -803,7 +803,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             if len(self._station_written) < 2:
                 return
             self._station_written.clear()
-            if not self._file_measured(now):
+            if not self._file_measured():
                 return
         elif (value := self._station_value()) is None:
             return
