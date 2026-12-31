@@ -73,8 +73,9 @@ const STYLE = `
   .rim path { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
   .rim .ahead { stroke: var(--secondary-text-color); stroke-opacity: 0.4; }
   .rim .gone { stroke: var(--bs-sun); }
-  .rim text { fill: var(--secondary-text-color); font-size: 12px; font-weight: 600; text-anchor: middle; dominant-baseline: central; }
-  .rim .time { font-size: 10.5px; font-weight: 400; font-variant-numeric: tabular-nums; }
+  .rim text { fill: var(--secondary-text-color); font-size: 11px; font-weight: 600; fill-opacity: 0.7;
+    text-anchor: middle; dominant-baseline: central; }
+  .rim .time { font-size: 10.5px; font-weight: 400; fill-opacity: 1; font-variant-numeric: tabular-nums; }
   .sun { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; display: grid; place-items: center;
     cursor: grab; touch-action: none; outline: none; }
   .sun.fixed { pointer-events: none; }
@@ -506,7 +507,10 @@ export class BrightSideCard extends Base {
     const { share, left, right } = headline(values);
     parts.energy.textContent = `${this._number(values.delivered, 1)} kWh`;
     parts.power.textContent = values.up ? `${this._number(sumOf(values.watts.values()))} W` : '';
-    parts.bar.hidden = share === null;
+    // A time without a recorded forecast keeps the place of the bar free:
+    // a tile that changes its height moves the sun away under the finger.
+    parts.bar.hidden = share === null && !this._forecast.remaining_today;
+    parts.bar.style.visibility = share === null ? 'hidden' : '';
     parts.fill.style.width = `${(share ?? 0) * 100}%`;
     parts.fill.hidden = !share;
     parts.left.textContent = words(left.key);
