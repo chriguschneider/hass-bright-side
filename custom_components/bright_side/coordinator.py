@@ -533,9 +533,9 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             self._steps = self._corrected(now)
             self._predict_tomorrow(now)
         if self.data is not None:
-            self.async_set_updated_data(
-                replace(self.data, **self._forecast_status(dt_util.utcnow()))
-            )
+            # Same pattern as the station: leave the update timer alone.
+            self.data = replace(self.data, **self._forecast_status(dt_util.utcnow()))
+            self.async_update_listeners()
 
     def _forecast_status(self, now: datetime) -> dict[str, Any]:
         if self.forecast is None:
@@ -743,9 +743,10 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         self.station.report(now, number[0])
         self._schedule_save(now)
         if self.data is not None:
-            self.async_set_updated_data(
-                replace(self.data, station=self._station_days(now))
-            )
+            # Not async_set_updated_data: it would restart the update timer, and
+            # a station that reports faster than the interval would starve it.
+            self.data = replace(self.data, station=self._station_days(now))
+            self.async_update_listeners()
 
     def _station_days(self, now: datetime) -> StationDays | None:
         if self.station is None:

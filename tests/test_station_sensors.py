@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
@@ -11,7 +12,10 @@ from homeassistant.components.diagnostics import REDACTED
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.json import ExtendedJSONEncoder
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
 
 from custom_components.bright_side.const import CONF_STATION
 from custom_components.bright_side.diagnostics import (
@@ -126,3 +130,26 @@ async def test_diagnostics_hide_the_station(
     assert result["entry"]["options"][CONF_STATION] == REDACTED
     assert STATION not in json.dumps(result)
     assert result["coordinator"]["data"]["station"]["today"]["hours"] == 0
+
+
+async def test_station_does_not_postpone_the_regular_update(
+    hass: HomeAssistant, station_plant: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    coordinator = station_plant.runtime_data.coordinator
+    start = NOON - timedelta(hours=1)
+    shine(hass, start, 700, 90)
+    with patch.object(
+        coordinator, "_async_update_data", wraps=coordinator._async_update_data
+    ) as update:
+        now = start
+        # The station reports every minute, twice as often as the interval,
+        # while the panel readings stay the same.
+        for _ in range(120):
+            now += timedelta(minutes=1)
+            freezer.move_to(now)
+            hass.states.async_set(STATION, "100", WM2)
+            async_fire_time_changed(hass, now)
+            await hass.async_block_till_done(wait_background_tasks=True)
+
+    assert update.await_count >= 55
+    assert coordinator.last_update_success
