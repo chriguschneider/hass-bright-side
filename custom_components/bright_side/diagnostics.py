@@ -1,8 +1,14 @@
 """Diagnostics download for Bright Side.
 
-Users attach this file to bug reports, and bug reports are public: every
-secret and everything that locates the user is redacted. Add new keys to
-``TO_REDACT`` in the same PR that stores them.
+Users attach this file to bug reports, and bug reports are public, so the file
+must not allow the plant to be located, not even by calculation: the sun
+position follows from the light components (``asin((ghi - dhi) / dni)``), from
+the light on surfaces of known orientation, and from the times of the first sun
+and the peaks. ``coordinator.data`` is therefore built from an explicit list
+(``_twin_data``); a new field of ``TwinData`` stays out of the file until it is
+added there. No time stamps are exported, only ages. On top of that, secrets
+and location keys in what is exported are redacted (``TO_REDACT``); add new
+keys there in the same PR that stores them.
 """
 
 from __future__ import annotations
@@ -24,7 +30,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_HORIZON, CONF_STATION, CONF_WEATHER_ENTITY, VERSION
-from .coordinator import IntegrationConfigEntry, IntegrationCoordinator
+from .coordinator import IntegrationConfigEntry, IntegrationCoordinator, TwinData
 
 TO_REDACT = {
     CONF_API_KEY,
@@ -62,9 +68,7 @@ async def async_get_config_entry_diagnostics(
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
     coordinator = entry.runtime_data.coordinator
-    # async_redact_data only walks dicts and lists; a dataclass would slip
-    # through unredacted.
-    data = asdict(coordinator.data) if coordinator.data else None
+    data = _twin_data(coordinator.data) if coordinator.data else None
     return async_redact_data(
         {
             "version": VERSION,
@@ -98,18 +102,73 @@ async def async_get_config_entry_diagnostics(
     )
 
 
+def _twin_data(data: TwinData) -> dict[str, Any]:
+    """What helps with a bug report, and nothing that gives away the sun.
+
+    Left out on purpose: the light components, the irradiance and expected
+    power of surfaces, facades and panels, the shading at the current sun
+    position, the outlook, the forecast curves and energies, the sunshine
+    duration.
+    """
+    plant = data.plant
+    energy = data.forecast_energy
+    return {
+        "plant": {
+            "reason": plant.reason,
+            "valid": plant.valid,
+            "model_error": plant.model_error,
+            "facades": len(plant.facades),
+            "surfaces": {
+                key: {"performance": state.performance}
+                for key, state in plant.surfaces.items()
+            },
+            "panels": {
+                key: {"learned": state.learned, "performance": state.performance}
+                for key, state in plant.panels.items()
+            },
+        },
+        "curtailed": data.curtailed,
+        "sunshine": data.sunshine,
+        "threshold": data.threshold,
+        "demand": dict(data.demand),
+        "panel_problems": {k: dict(v) for k, v in data.panel_problems.items()},
+        "efficiency": {k: asdict(v) for k, v in data.efficiency.items()},
+        "forecast_source": data.forecast_source,
+        "forecast_age": data.forecast_age,
+        # Whether a value exists, not the value: the energy of a day follows the
+        # length of the day.
+        "forecast_energy": (
+            None
+            if energy is None
+            else {
+                "today": energy.today is not None,
+                "remaining_today": energy.remaining_today is not None,
+                "tomorrow": energy.tomorrow is not None,
+                "hindsight": {
+                    "plant" if key is None else key: asdict(hindsight)
+                    for key, hindsight in energy.hindsight.items()
+                },
+            }
+        ),
+        "score": asdict(data.score) if data.score else None,
+        "outlook_facades": len(data.outlook),
+        "station": asdict(data.station) if data.station else None,
+    }
+
+
 def _forecast(coordinator: IntegrationCoordinator) -> dict[str, Any] | None:
-    """State of the weather source: when, how much, and the last error."""
+    """State of the weather source: how old, how much, and the last error."""
     if (forecast := coordinator.forecast) is None:
         return None
     intervals = forecast.intervals(dt_util.utcnow())
     return {
         "source": forecast.source,
-        "updated": forecast.updated,
+        "age_minutes": (
+            None
+            if forecast.updated is None
+            else int((dt_util.utcnow() - forecast.updated).total_seconds() // 60)
+        ),
         "intervals": len(intervals),
-        "first_start": intervals[0].start if intervals else None,
-        "last_end": intervals[-1].end if intervals else None,
         "failures": forecast.failures,
         "last_error": forecast.last_error,
-        "next_refresh": forecast.next_refresh,
     }

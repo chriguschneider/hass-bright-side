@@ -279,8 +279,7 @@ async def test_today_and_tomorrow_carry_the_power_curve(hass: HomeAssistant) -> 
         energy = sum(watts.values()) / 4 / 1000
         assert energy == pytest.approx(value(hass, PLANT.format(day)), abs=0.05)
         parts = [
-            hass.states.get(surface(name, day)).attributes["watts"]
-            for name in SURFACES
+            hass.states.get(surface(name, day)).attributes["watts"] for name in SURFACES
         ]
         noon = dt_util.as_local(NOON + timedelta(days=day == "tomorrow"))
         assert sum(p[noon.isoformat()] for p in parts) == pytest.approx(
