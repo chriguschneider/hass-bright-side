@@ -183,7 +183,9 @@ def test_a_passing_cloud_does_not_make_the_time_jump(
 
 
 def test_without_the_announced_time_the_cloud_would_show() -> None:
-    start = SUMMER + timedelta(hours=12, minutes=30)
+    # Values are compared rounded (engine.demand.reaches), which moved the
+    # quarter where the cloud lands on the threshold from 12:30 to 12:45.
+    start = SUMMER + timedelta(hours=12, minutes=45)
     wall = Facade(id="wall", azimuth=165)
     assert jumps(through_a_cloud(wall, start, 20, False)[:15])
     assert not jumps(through_a_cloud(wall, start, 20, True)[:15])

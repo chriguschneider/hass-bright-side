@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from .clearsky import clear_sky_ghi
-from .demand import RELEASE_SHARE
+from .demand import RELEASE_SHARE, reaches
 from .geometry import beam_on_plane
 from .light import light_from_horizontal
 from .plant import DEFAULT_AMBIENT, Plant
@@ -260,13 +260,13 @@ def outlook(
     """
     ordered = sorted(steps, key=lambda s: s.start)
 
-    def reaches(step: Step) -> bool:
+    def sunny(step: Step) -> bool:
         # The announced interval or, once that is over, the one after it.
         held = announced is not None and (
             timedelta() <= step.start - announced <= step.end - step.start
         )
         needed = threshold * (RELEASE_SHARE if held else 1)
-        return step.facades.get(facade, 0.0) >= needed
+        return reaches(step.facades.get(facade, 0.0), needed)
 
     def mean(start: datetime, end: datetime) -> float | None:
         if not _complete(ordered, start, end, latitude, longitude):
@@ -289,7 +289,7 @@ def outlook(
         (
             s
             for s in ordered
-            if s.end > now and s.start < now + FIRST_SUN_HORIZON and reaches(s)
+            if s.end > now and s.start < now + FIRST_SUN_HORIZON and sunny(s)
         ),
         None,
     )
