@@ -7,14 +7,15 @@
 // runs. Pure helpers are exported so vitest can test them in Node, where
 // HTMLElement and customElements do not exist.
 
-import { daylight, energyOf, loadDay, numberOf, STEP_MINUTES, sunAt } from './day.js';
+import { EDITOR_TAG } from './bright-side-card-editor.js';
+import { validateConfig } from './config.js';
+import { daylight, energyOf, loadPlant, numberOf, sharedDay, STEP_MINUTES, sunAt } from './day.js';
 import { layoutOf } from './layout.js';
-import { cellKey, Picture, PICTURE_STYLE, tint } from './picture.js';
+import { cellKey, html, Picture, PICTURE_STYLE, tint } from './picture.js';
 import { textFor } from './text.js';
 
 export const CARD_VERSION = '0.1.0-beta.1';
 export const CARD_TAG = 'bright-side-card';
-export const EDITOR_TAG = 'bright-side-card-editor';
 
 const REFRESH_MS = STEP_MINUTES * 60_000;
 // A panel is called weak below this share of the best one of its surface, and
@@ -24,49 +25,6 @@ const WEAK_FROM = 50;
 // Direct sun on a facade that colours its tile fully, W/m².
 const FULL_SUN = 800;
 const SUNSHINE = 10;
-
-const OBSTACLES = ['dormer', 'chimney', 'window'];
-const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-const isPair = (v) => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite);
-
-/** Refuse a configuration the layout cannot draw, with a message that helps. */
-export function validateConfig(config) {
-  const fail = (what) => {
-    throw new Error(`${CARD_TAG}: ${what}`);
-  };
-  if (!isObject(config)) fail('no configuration');
-  if (config.surfaces !== undefined && !isObject(config.surfaces)) {
-    fail('"surfaces" must list the surfaces by name');
-  }
-  for (const [name, changes] of Object.entries(config.surfaces ?? {})) {
-    if (changes === null) continue;
-    if (!isObject(changes)) fail(`"surfaces: ${name}" must be a list of settings`);
-    const { columns, move, panels } = changes;
-    if (columns !== undefined && !(Number.isInteger(columns) && columns > 0)) {
-      fail(`"columns" of ${name} must be a whole number from 1 up`);
-    }
-    if (move !== undefined && !isPair(move)) fail(`"move" of ${name} must be [right, down]`);
-    if (panels !== undefined && !isObject(panels)) fail(`"panels" of ${name} must be label: [row, column]`);
-    for (const [label, place] of Object.entries(panels ?? {})) {
-      if (!isPair(place) || !place.every(Number.isInteger)) {
-        fail(`panel "${label}" of ${name} needs a place like [row, column]`);
-      }
-    }
-  }
-  if (config.obstacles !== undefined && !Array.isArray(config.obstacles)) fail('"obstacles" must be a list');
-  for (const o of config.obstacles ?? []) {
-    if (!isObject(o) || !OBSTACLES.includes(o.type)) fail(`an obstacle needs a "type": ${OBSTACLES.join(', ')}`);
-    if (typeof o.surface !== 'string') fail(`a ${o.type} needs its "surface"`);
-    for (const key of ['row', 'column', 'width', 'height']) {
-      if (!Number.isFinite(o[key])) fail(`a ${o.type} needs a number for "${key}"`);
-    }
-    if (o.width <= 0 || o.height <= 0) fail(`a ${o.type} needs a "width" and "height" above 0`);
-  }
-  return { ...config };
-}
-
-/** Ask the integration what the plant is. */
-export const loadPlant = (hass) => hass.callWS({ type: 'bright_side/layout' });
 
 /** The cells of a surface: one per panel, or the surface as a whole. */
 export function cellsOf(plant) {
@@ -126,14 +84,6 @@ const STYLE = `
   ${PICTURE_STYLE}
 `;
 
-/** An element with properties, attributes in `attributes`, and children. */
-export function html(name, { attributes = {}, ...properties } = {}, ...children) {
-  const element = Object.assign(document.createElement(name), properties);
-  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
-  element.append(...children.filter((c) => c !== null && c !== undefined));
-  return element;
-}
-
 const Base = globalThis.HTMLElement ?? class {};
 
 export class BrightSideCard extends Base {
@@ -141,8 +91,7 @@ export class BrightSideCard extends Base {
     return {};
   }
 
-  static async getConfigElement() {
-    await import('./bright-side-card-editor.js');
+  static getConfigElement() {
     return document.createElement(EDITOR_TAG);
   }
 
@@ -157,9 +106,10 @@ export class BrightSideCard extends Base {
     this._hass = hass;
     if (!before) return void this._refresh();
     // Called on every state change in the house; only the plant matters here.
+    const language = before.locale !== hass.locale || before.language !== hass.language;
+    if (language) this._drawn = null;
     const changed =
-      before.locale !== hass.locale ||
-      before.language !== hass.language ||
+      language ||
       this._watched?.some((id) => before.states[id] !== hass.states[id]);
     if (changed) this._render();
   }
@@ -193,6 +143,7 @@ export class BrightSideCard extends Base {
       const plant = await loadPlant(hass);
       if (JSON.stringify(plant) !== JSON.stringify(this._plant)) {
         this._plant = plant;
+        this._error = null;
         this._cells = cellsOf(plant);
         this._watched = [
           ...this._cells.flatMap((c) => [c.power, c.shading, c.performance]),
@@ -201,14 +152,16 @@ export class BrightSideCard extends Base {
         ].filter(Boolean);
         this._drawn = null;
       }
-      this._error = null;
     } catch (error) {
-      if (!this._plant) this._error = error?.code === 'not_found' || error?.code === 'unknown_command' ? 'missing' : String(error?.message ?? error);
+      if (!this._plant) {
+        this._error = ['not_found', 'unknown_command'].includes(error?.code) ? 'missing' : String(error?.message ?? error);
+        this._drawn = null;
+      }
     }
     this._render();
     if (this._plant) {
       try {
-        this._day = await loadDay(hass, {
+        this._day = await sharedDay(hass, {
           power: this._cells.map((c) => c.power).filter(Boolean),
           irradiance: this._plant.facades.map((f) => f.irradiance).filter(Boolean),
           shade: this._plant.facades.map((f) => f.shade).filter(Boolean),
@@ -285,8 +238,18 @@ export class BrightSideCard extends Base {
       energy: mode('energy'),
       range: html('input', { type: 'range', attributes: { 'aria-label': words('time') } }),
       facades: html('div', { className: 'facades' }),
-      details: html('div', { className: 'details', attributes: { 'aria-live': 'polite' } }),
+      // Filled and hidden, never replaced: a button that is rebuilt with every
+      // new value loses the focus and the click that is just happening.
+      summary: html('div', { className: 'muted' }),
+      name: html('strong'),
+      facts: html('div'),
+      live: html('div', { className: 'muted' }),
+      fault: html('div', { textContent: `⚠ ${words('fault')}` }),
     };
+    const more = html('button', { type: 'button', className: 'link', textContent: words('more'), onclick: () => {
+      this._more(this._cells.find((c) => c.key === this._chosen)?.power);
+    } });
+    parts.panel = html('div', {}, html('div', { className: 'row' }, parts.name, more), parts.facts, parts.live, parts.fault);
     parts.range.addEventListener('input', () => {
       const step = Number(parts.range.value);
       this._step = step > Number(parts.range.max) - 1 ? null : step;
@@ -309,7 +272,7 @@ export class BrightSideCard extends Base {
       picture.root,
       parts.time,
       parts.facades,
-      parts.details,
+      html('div', { className: 'details' }, parts.summary, parts.panel),
     );
     if (globalThis.ResizeObserver) {
       this._size = new ResizeObserver(([entry]) => picture.fit(entry.contentRect.width));
@@ -335,6 +298,12 @@ export class BrightSideCard extends Base {
     if (this._drawn !== 'plant') return;
     const { _parts: parts, _words: words, _hass: hass, _cells: cells } = this;
     const energy = this._mode === 'energy';
+    // A tablet on the wall is never reloaded; without a connection at
+    // midnight it would show yesterday as today.
+    if (this._day && Date.now() >= this._day.end) {
+      this._day = null;
+      this._step = null;
+    }
 
     // The slider covers the light part of the day; its right end is now, also
     // hours after sunset.
@@ -360,7 +329,8 @@ export class BrightSideCard extends Base {
     const most = Math.max(...cells.map((c) => (kwh.get(c.key) ?? 0) / c.rated), 1e-9);
     const values = energy ? kwh : watts;
     const digits = energy ? 2 : 0;
-    const total = [...values.values()].reduce((a, b) => a + (b ?? 0), 0);
+    const known = [...values.values()].filter((v) => v !== null);
+    const total = known.length ? known.reduce((a, b) => a + b, 0) : null;
 
     if (!cells.some((c) => c.key === this._chosen)) this._chosen = null;
     parts.picture.setCells(new Map(cells.map((c) => {
@@ -409,20 +379,30 @@ export class BrightSideCard extends Base {
     });
   }
 
-  _renderDetails({ energy, watts, kwh, best, weak, compared, past }) {
+  /** What there is to say about the plant while no panel is chosen. */
+  _summary({ energy, watts, kwh, weak, compared }) {
+    const words = this._words;
+    if (energy) return [...kwh.values()].some((v) => v !== null) ? [] : [words('noDay')];
+    const silent = this._cells.filter((c) => watts.get(c.key) === null).length;
+    if (silent === this._cells.length) return [words('silentAll')];
+    // Nothing to compare on a plant without a sensor per panel.
+    if (!this._cells.some((c) => c.label)) return [];
+    const lines = [];
+    if (!compared) lines.push(words('dark'));
+    else if (weak.size) lines.push(weak.size === 1 ? words('weakOne') : words('weakMany', { count: weak.size }));
+    else if (!silent) lines.push(words('weakNone'));
+    if (silent) lines.push(silent === 1 ? words('silentOne') : words('silentMany', { count: silent }));
+    return lines;
+  }
+
+  _renderDetails(values) {
+    const { energy, watts, kwh, best, past } = values;
     const { _parts: parts, _words: words, _hass: hass } = this;
     const cell = this._cells.find((c) => c.key === this._chosen);
+    parts.summary.hidden = Boolean(cell);
+    parts.panel.hidden = !cell;
     if (!cell) {
-      const many = this._cells.some((c) => c.label);
-      const summary = energy
-        ? this._day && [...kwh.values()].some((v) => v !== null) ? null : words('noDay')
-        : !many ? null
-        : !compared ? words('dark')
-        : !weak.size ? words('weakNone')
-        : weak.size === 1 ? words('weakOne')
-        : words('weakMany', { count: weak.size });
-      const lines = [summary, words('tapPanel')].filter(Boolean).join(' ');
-      if (parts.details.textContent !== lines) parts.details.replaceChildren(html('span', { className: 'muted', textContent: lines }));
+      parts.summary.textContent = [...this._summary(values), words('tapPanel')].join(' ');
       return;
     }
     const facts = [];
@@ -441,16 +421,11 @@ export class BrightSideCard extends Base {
       }
     }
     const faults = hass.states[cell.surface.weak_panel]?.attributes?.panels ?? [];
-    const name = cell.label ? words('panel', { label: cell.label }) : words('whole');
-    const lines = [
-      html('div', { className: 'row' },
-        html('strong', { textContent: `${cell.surface.name}, ${name}` }),
-        html('button', { type: 'button', className: 'link', textContent: words('more'), onclick: () => this._more(cell.power) })),
-      html('div', { textContent: facts.join(' · ') }),
-      live.length ? html('div', { className: 'muted', textContent: live.join(' · ') }) : null,
-      cell.label && faults.includes(cell.label) ? html('div', { textContent: `⚠ ${words('fault')}` }) : null,
-    ];
-    parts.details.replaceChildren(...lines.filter(Boolean));
+    parts.name.textContent = `${cell.surface.name}, ${cell.label ? words('panel', { label: cell.label }) : words('whole')}`;
+    parts.facts.textContent = facts.join(' · ');
+    parts.live.textContent = live.join(' · ');
+    parts.live.hidden = !live.length;
+    parts.fault.hidden = !(cell.label && faults.includes(cell.label));
   }
 }
 

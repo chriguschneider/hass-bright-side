@@ -1,8 +1,57 @@
-// Changes to the card configuration, as the editor makes them. Pure: every
-// function returns a new configuration that holds only what differs from the
-// automatic layout, so a surface nobody touched is not mentioned in it.
+// The card configuration: checking it, and changing it as the editor does.
+// Pure: every change returns a new configuration that holds only what differs
+// from the automatic layout, so a surface nobody touched is not mentioned.
 
 import { changesOf, gapOf, placesOf } from './layout.js';
+
+const OBSTACLES = ['dormer', 'chimney', 'window'];
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isPair = (v) => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite);
+
+function withoutNulls(value) {
+  if (!isObject(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value).filter(([, v]) => v !== null).map(([k, v]) => [k, withoutNulls(v)]),
+  );
+}
+
+/** Refuse a configuration the layout cannot draw, with a message that helps. */
+export function validateConfig(config) {
+  const fail = (what) => {
+    throw new Error(`bright-side-card: ${what}`);
+  };
+  if (!isObject(config)) fail('no configuration');
+  // A key without a value is what is left when somebody deletes the lines
+  // below it.
+  config = withoutNulls(config);
+  if (config.surfaces !== undefined && !isObject(config.surfaces)) {
+    fail('"surfaces" must list the surfaces by name');
+  }
+  for (const [name, changes] of Object.entries(config.surfaces ?? {})) {
+    if (!isObject(changes)) fail(`"surfaces: ${name}" must be a list of settings`);
+    const { columns, move, panels } = changes;
+    if (columns !== undefined && !(Number.isInteger(columns) && columns > 0)) {
+      fail(`"columns" of ${name} must be a whole number from 1 up`);
+    }
+    if (move !== undefined && !isPair(move)) fail(`"move" of ${name} must be [right, down]`);
+    if (panels !== undefined && !isObject(panels)) fail(`"panels" of ${name} must be label: [row, column]`);
+    for (const [label, place] of Object.entries(panels ?? {})) {
+      if (!isPair(place) || !place.every(Number.isInteger)) {
+        fail(`panel "${label}" of ${name} needs a place like [row, column]`);
+      }
+    }
+  }
+  if (config.obstacles !== undefined && !Array.isArray(config.obstacles)) fail('"obstacles" must be a list');
+  for (const o of config.obstacles ?? []) {
+    if (!isObject(o) || !OBSTACLES.includes(o.type)) fail(`an obstacle needs a "type": ${OBSTACLES.join(', ')}`);
+    if (typeof o.surface !== 'string') fail(`a ${o.type} needs its "surface"`);
+    for (const key of ['row', 'column', 'width', 'height']) {
+      if (!Number.isFinite(o[key])) fail(`a ${o.type} needs a number for "${key}"`);
+    }
+    if (o.width <= 0 || o.height <= 0) fail(`a ${o.type} needs a "width" and "height" above 0`);
+  }
+  return config;
+}
 
 const same = (a, b) => a[0] === b[0] && a[1] === b[1];
 const isEmpty = (o) => !Object.keys(o).length;
@@ -37,7 +86,7 @@ export function withSurface(config, surface, patch, surfaces) {
   const changes = { ...(config.surfaces?.[key] ?? {}), ...patch };
   // Places are rows and columns of a numbering; with another numbering they
   // would put the panels somewhere nobody chose.
-  if ('columns' in patch || 'column_first' in patch) delete changes.panels;
+  if (('columns' in patch || 'column_first' in patch) && !('panels' in patch)) delete changes.panels;
   for (const [name, value] of Object.entries(changes)) {
     if (DEFAULTS(value)) delete changes[name];
   }
@@ -46,6 +95,30 @@ export function withSurface(config, surface, patch, surfaces) {
   const next = { ...config, surfaces: all };
   if (isEmpty(all)) delete next.surfaces;
   return next;
+}
+
+/** The settings of a surface as they are written, under its name or its id. */
+export const settingsOf = (config, surface) =>
+  config.surfaces?.[surface.name] ?? config.surfaces?.[surface.id] ?? {};
+
+/**
+ * Change settings of a surface from a form. `before` are its settings when the
+ * form was opened: typing "12" passes through "1", and with the number of then
+ * the places of then come back.
+ */
+export function withSettings(config, surface, value, before, surfaces) {
+  const now = settingsOf(config, surface);
+  const columns = value.columns >= 1 ? Math.round(value.columns) : undefined;
+  const wanted = { ...value, columns };
+  const patch = Object.fromEntries(
+    Object.entries(wanted).filter(([key, v]) => (v || undefined) !== (now[key] || undefined)),
+  );
+  if (isEmpty(patch)) return config;
+  const numbering = (s) => JSON.stringify([s.columns || null, Boolean(s.column_first)]);
+  if (('columns' in patch || 'column_first' in patch) && numbering({ ...now, ...patch }) === numbering(before)) {
+    patch.panels = before.panels;
+  }
+  return withSurface(config, surface, patch, surfaces);
 }
 
 /** Put a panel on a place; a panel that is there takes the old one. */

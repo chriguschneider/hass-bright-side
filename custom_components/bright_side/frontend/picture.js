@@ -1,7 +1,7 @@
 // Draws a layout as SVG and keeps it up to date. Texts are set with
 // textContent: names and states are not trusted markup.
 
-import { EAST, NORTH, SOUTH, WEST, onEdge } from './layout.js';
+import { EAST, NORTH, SOUTH, WEST, onEdge, shortLabel } from './layout.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const MARGIN = 30;
@@ -18,15 +18,26 @@ export function svg(name, attributes = {}, ...children) {
   return element;
 }
 
+/** An element with properties, attributes in `attributes`, and children. */
+export function html(name, { attributes = {}, ...properties } = {}, ...children) {
+  const element = Object.assign(document.createElement(name), properties);
+  for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+  element.append(...children.filter((c) => c !== null && c !== undefined));
+  return element;
+}
+
 const text = (content, attributes) => {
   const element = svg('text', attributes);
   element.textContent = content;
   return element;
 };
 
-/** Mixed into the background of the card, so it fits light and dark themes. */
+/**
+ * Mixed into the background of the card, so it fits light and dark themes.
+ * With more than 45 % the text of a dark theme falls below a contrast of 4.5.
+ */
 export const tint = (share) =>
-  `color-mix(in srgb, var(--energy-solar-color, #ff9800) ${Math.round(share * 60)}%, var(--card-background-color, #fff))`;
+  `color-mix(in srgb, var(--energy-solar-color, #ff9800) ${Math.round(share * 45)}%, var(--card-background-color, #fff))`;
 
 function obstacleShape({ type, x, y, w, h, towards }, name) {
   const group = svg('g', { class: 'obstacle' });
@@ -79,6 +90,7 @@ export const PICTURE_STYLE = `
   svg.house .weak rect { stroke: var(--primary-color); stroke-width: 2; stroke-dasharray: 4 3; }
   svg.house .chosen rect, svg.house .cell:focus-visible rect { stroke: var(--primary-text-color);
     stroke-width: 2.5; stroke-dasharray: none; }
+  svg.house .obstacle { pointer-events: none; }
   svg.house .obstacle rect, svg.house .obstacle path { fill: var(--secondary-background-color, #eee);
     stroke: var(--secondary-text-color); stroke-width: 1; }
   svg.house .obstacle .dark { fill: var(--secondary-text-color); }
@@ -89,6 +101,15 @@ export const PICTURE_STYLE = `
 `;
 
 /** The picture of one layout. Built once, then only its values change. */
+/** Where the value of a whole surface stands: not under a chimney. */
+function freeLine(cell, obstacles) {
+  const middle = cell.x + cell.w / 2;
+  const lines = [cell.y + cell.h / 2, cell.y + cell.h - 12, cell.y + 12];
+  const covered = (y) =>
+    obstacles.some((o) => Math.abs(o.x + o.w / 2 - middle) < o.w / 2 + 16 && Math.abs(o.y + o.h / 2 - y) < o.h / 2 + 8);
+  return lines.find((y) => !covered(y)) ?? lines[0];
+}
+
 export class Picture {
   constructor(layout, words, margin = MARGIN) {
     this.layout = layout;
@@ -140,27 +161,35 @@ export class Picture {
       svg('rect', { class: 'frame', width: block.w, height: block.h, rx: 5 }),
       text(block.surface.name, { class: 'small name', x: block.w / 2, y: 12.5 }),
     );
-    for (const o of block.obstacles) {
+    const obstacles = block.obstacles.map((o) => {
       const shape = obstacleShape({ ...o, towards: block.ridge }, words(o.type));
       shape.dataset.obstacle = o.index;
-      group.append(shape);
-    }
+      return shape;
+    });
+    // Behind the panels, but on the one field of a surface without panels.
+    const whole = !block.surface.panels.length;
+    if (!whole) group.append(...obstacles);
     for (const cell of block.cells) {
       const middle = cell.x + cell.w / 2;
       const rect = svg('rect', { x: cell.x, y: cell.y, width: cell.w, height: cell.h, rx: 3 });
       const value = text('', {
         class: 'value',
         x: middle,
-        y: cell.y + (cell.label ? cell.h * 0.5 + 10.5 : cell.h / 2 + 5),
+        y: cell.label ? cell.y + cell.h * 0.5 + 10.5 : freeLine(cell, block.obstacles) + 5,
       });
       const element = svg('g', { class: 'cell', tabindex: 0, role: 'button' }, rect, value);
       if (cell.label) {
-        element.append(text(cell.label, { class: 'number', x: middle, y: cell.y + cell.h * 0.5 - 3 }));
+        const name = text(shortLabel(cell.label, cell.w), { class: 'number', x: middle, y: cell.y + cell.h * 0.5 - 3 });
+        if (cell.label.length > 5) name.classList.add('long');
+        const full = svg('title');
+        full.textContent = cell.label;
+        element.append(full, name);
       }
       element.dataset.cell = cellKey(block.surface.id, cell.label);
       this.cells.set(element.dataset.cell, { element, rect, value });
       group.append(element);
     }
+    if (whole) group.append(...obstacles);
     return group;
   }
 

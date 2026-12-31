@@ -1,9 +1,10 @@
 // The card in Node: configuration, the values of the day and version sync.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
-  BrightSideCard, CARD_TAG, CARD_VERSION, cellsOf, validateConfig, weakOf,
+  BrightSideCard, CARD_TAG, CARD_VERSION, cellsOf, weakOf,
 } from '../custom_components/bright_side/frontend/bright-side-card.js';
+import { validateConfig } from '../custom_components/bright_side/frontend/config.js';
 import {
   daylight, energyOf, fromStatistics, loadDay, midnight, numberOf, resample, sunAt,
 } from '../custom_components/bright_side/frontend/day.js';
@@ -30,6 +31,11 @@ describe('configuration', () => {
   it('needs nothing', () => {
     expect(validateConfig({ type: 'custom:bright-side-card' })).toEqual({ type: 'custom:bright-side-card' });
     expect(() => validateConfig(undefined)).toThrow();
+  });
+
+  it('takes a key without a value as not given', () => {
+    expect(validateConfig({ title: null, surfaces: { Roof: null, Wall: { panels: null, columns: 2 } }, obstacles: null }))
+      .toEqual({ surfaces: { Wall: { columns: 2 } } });
   });
 
   it.each([
@@ -64,6 +70,23 @@ describe('cells', () => {
     // Too little light to call anything weak.
     const dim = new Map(cells.map((c, i) => [c.key, i ? 40 : 5]));
     expect(weakOf(cells, dim)).toMatchObject({ compared: false, weak: new Set() });
+  });
+});
+
+describe('summary', () => {
+  const summary = (watts) => {
+    const card = new BrightSideCard();
+    card._cells = cellsOf(GABLE);
+    card._words = textFor('en');
+    const all = new Map(card._cells.map((c, i) => [c.key, watts(i)]));
+    return card._summary({ energy: false, watts: all, kwh: new Map(), ...weakOf(card._cells, all) }).join(' ');
+  };
+
+  it('does not call silent panels equal', () => {
+    expect(summary(() => 300)).toBe('All panels of a surface deliver about the same.');
+    expect(summary((i) => (i ? 300 : null))).toBe('1 panel reports no value.');
+    expect(summary((i) => (i > 1 ? 300 : i ? 20 : null))).toMatch(/^1 panel delivers clearly less .* 1 panel reports no value\.$/);
+    expect(summary(() => null)).toBe('No panel reports a value.');
   });
 });
 
@@ -131,6 +154,52 @@ describe('the day', () => {
       ['history/history_during_period', ['sensor.b', 'binary_sensor.c']],
     ]);
     expect(day.series).toEqual({ 'sensor.a': [5, null], 'sensor.b': [2000, 2000], 'binary_sensor.c': [1, 1] });
+    expect(new Date(day.end).toISOString()).toBe('2026-01-11T00:00:00.000Z');
+  });
+
+  it('reads only the last hour when it continues a day', async () => {
+    const begin = Date.UTC(2026, 0, 10);
+    const asked = [];
+    const hass = {
+      config: { time_zone: zone },
+      states: {},
+      callWS: async (message) => {
+        const from = Date.parse(message.start_time);
+        asked.push([message.type.split('/')[0], (from - begin) / 300_000]);
+        return message.type.startsWith('recorder')
+          ? { 'sensor.a': [{ start: from, mean: 7 }] }
+          : { 'sensor.b': [{ s: '3', lu: from / 1000 }] };
+      },
+    };
+    const sensors = { power: ['sensor.a', 'sensor.b'], irradiance: [], shade: [] };
+    const first = await loadDay(hass, sensors, new Date(begin + 100 * 300_000));
+    const next = await loadDay(hass, sensors, new Date(begin + 101 * 300_000), first);
+    expect(asked).toEqual([['recorder', 0], ['history', 0], ['recorder', 88], ['history', 88]]);
+    expect(next.series['sensor.a']).toHaveLength(101);
+    expect(next.series['sensor.a'][0]).toBe(7);
+    expect(next.series['sensor.a'][88]).toBe(7);
+    expect(next.series['sensor.b']).toEqual(new Array(101).fill(3));
+    // The next day starts anew.
+    const tomorrow = await loadDay(hass, sensors, new Date(begin + 290 * 300_000), next);
+    expect(tomorrow.steps).toBe(2);
+    expect(asked.at(-1)).toEqual(['history', 288]);
+  });
+
+  it('keeps the statistics when the history is not there', async () => {
+    const begin = Date.UTC(2026, 0, 10);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const hass = {
+      config: { time_zone: zone },
+      states: {},
+      callWS: async (message) => {
+        if (message.type.startsWith('history')) throw new Error('unknown command');
+        return { 'sensor.a': [{ start: begin, mean: 5 }] };
+      },
+    };
+    const day = await loadDay(hass, { power: ['sensor.a', 'sensor.b'], irradiance: [], shade: [] }, new Date(begin + 300_000));
+    expect(day.series).toEqual({ 'sensor.a': [5] });
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
   });
 
   // Values of engine/sun.py for the same moments; the two must not drift.

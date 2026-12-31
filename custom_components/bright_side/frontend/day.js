@@ -76,14 +76,41 @@ export function fromStatistics(rows, start, steps) {
   return values;
 }
 
-/** Load today: { start, steps, series: { entity_id: [value per step] } }. */
-export async function loadDay(hass, { power, irradiance, shade }, now = new Date()) {
-  const start = midnight(now, hass.config?.time_zone);
+/** Ask the integration what the plant is. */
+export const loadPlant = (hass) => hass.callWS({ type: 'bright_side/layout' });
+
+// Steps read again when a day is continued: statistics are written late, and
+// after a restart of Home Assistant later still.
+const OVERLAP = 12;
+
+/**
+ * Load today: { start, end, steps, series: { entity_id: [value per step] } }.
+ *
+ * With the `previous` answer only the last hour is read again. A sensor
+ * without statistics would otherwise deliver every change of the whole day
+ * every five minutes.
+ */
+export async function loadDay(hass, { power, irradiance, shade }, now = new Date(), previous = null) {
+  const zone = hass.config?.time_zone;
+  const start = midnight(now, zone);
   const steps = Math.floor((now.getTime() - start) / STEP_MS);
-  const day = { start, steps, series: {} };
+  const before = previous?.start === start ? previous : null;
+  const from = before ? Math.max(0, before.steps - OVERLAP) : 0;
+  const day = {
+    start,
+    // Midday tomorrow lies in the next day whatever the clocks do.
+    end: midnight(new Date(start + 36 * 3_600_000), zone),
+    steps,
+    series: {},
+    history: before?.history ?? null,
+  };
   if (steps < 1) return day;
+  const begin = start + from * STEP_MS;
+  const startTime = new Date(begin).toISOString();
+  const keep = (id, values) => {
+    day.series[id] = [...(before?.series[id] ?? new Array(from).fill(null)).slice(0, from), ...values];
+  };
   const measured = [...power, ...irradiance];
-  const startTime = new Date(start).toISOString();
   const statistics = measured.length
     ? await hass.callWS({
         type: 'recorder/statistics_during_period',
@@ -94,27 +121,50 @@ export async function loadDay(hass, { power, irradiance, shade }, now = new Date
         units: { power: 'W' },
       })
     : {};
+  day.history ??= [...measured.filter((id) => !statistics[id]?.length), ...shade];
   for (const id of measured) {
-    if (statistics[id]?.length) day.series[id] = fromStatistics(statistics[id], start, steps);
+    if (!day.history.includes(id)) keep(id, fromStatistics(statistics[id] ?? [], begin, steps - from));
   }
-  const rest = [...measured.filter((id) => !day.series[id]), ...shade];
-  if (rest.length) {
+  if (!day.history.length) return day;
+  try {
     const history = await hass.callWS({
       type: 'history/history_during_period',
       start_time: startTime,
-      entity_ids: rest,
+      entity_ids: day.history,
       minimal_response: true,
       no_attributes: true,
       significant_changes_only: false,
     });
-    for (const id of rest) {
+    for (const id of day.history) {
       const unit = hass.states[id]?.attributes?.unit_of_measurement;
-      if (history[id]?.length) {
-        day.series[id] = resample(history[id], start, steps, WATTS[unit] ?? 1);
+      if (history[id]?.length || before?.series[id]) {
+        keep(id, resample(history[id] ?? [], begin, steps - from, WATTS[unit] ?? 1));
       }
     }
+  } catch (error) {
+    // The history can be switched off while the statistics are there.
+    console.warn('bright-side-card: no history', error);
   }
   return day;
+}
+
+const shared = new Map();
+
+/** The day once for all cards of a page that show the same plant. */
+export function sharedDay(hass, sensors) {
+  const key = JSON.stringify(sensors);
+  const known = shared.get(key);
+  if (known && Date.now() - known.at < STEP_MS / 2) return known.promise;
+  const entry = { at: Date.now(), day: known?.day };
+  entry.promise = loadDay(hass, sensors, new Date(), known?.day).then(
+    (day) => (entry.day = day),
+    (error) => {
+      entry.at = 0;
+      throw error;
+    },
+  );
+  shared.set(key, entry);
+  return entry.promise;
 }
 
 /** Energy of one sensor so far, in kWh; null when nothing was recorded. */

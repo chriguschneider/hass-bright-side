@@ -216,8 +216,8 @@ Illuminance in lux cannot be converted to W/m² well enough for this check.
 
 ![The house from above: two roofs, a garage and a balcony with their panels and what each one delivers, the sun in the south, two panels marked as weaker than the others, and below it the sun on every facade.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/card.png)
 
-Edit a dashboard, add a card and choose *Bright Side*. There is nothing to
-set: the panels are arranged from the azimuth and tilt of your surfaces and the
+Edit a dashboard, add a card and choose *Bright Side*. (Not in the list right
+after the installation? Reload the browser.) There is nothing to set: the panels are arranged from the azimuth and tilt of your surfaces and the
 numbers of your panels. The slider goes back through the day, *Energy today*
 shows the yield of every panel, and a tap on a panel its details. A dashed
 panel delivers less than two thirds of the best one of its surface right now.

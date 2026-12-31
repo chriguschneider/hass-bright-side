@@ -29,19 +29,20 @@ def _loaded(hass: HomeAssistant) -> bool:
     return hass.data[CARD_URL] in hass.data[DATA_EXTRA_MODULE_URL].urls
 
 
-async def test_card_survives_reload_and_leaves_on_unload(
+async def test_card_stays_while_the_plant_is_away(
     hass: HomeAssistant, sunny_plant: MockConfigEntry
 ) -> None:
-    assert _loaded(hass)
-
-    assert await hass.config_entries.async_reload(sunny_plant.entry_id)
-    await hass.async_block_till_done()
-    assert sunny_plant.state is ConfigEntryState.LOADED
+    """A dashboard opened during a reload must not lack the card."""
     assert _loaded(hass)
 
     assert await hass.config_entries.async_unload(sunny_plant.entry_id)
     await hass.async_block_till_done()
-    assert not _loaded(hass)
+    assert sunny_plant.state is ConfigEntryState.NOT_LOADED
+    assert _loaded(hass)
+
+    assert await hass.config_entries.async_setup(sunny_plant.entry_id)
+    await hass.async_block_till_done()
+    assert _loaded(hass)
 
 
 async def test_every_module_is_served_from_one_folder(

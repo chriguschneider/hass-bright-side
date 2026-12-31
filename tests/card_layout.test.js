@@ -1,7 +1,7 @@
 // The automatic layout (ADR-0011): right without anybody arranging anything.
 import { describe, expect, it } from 'vitest';
 import {
-  gapOf, kindsOf, layoutOf, numbering, onEdge, placesOf, sideOf, turnOf,
+  gapOf, kindsOf, layoutOf, numbering, onEdge, placesOf, shortLabel, sideOf, turnOf,
   EAST, NORTH, SOUTH, WEST,
 } from '../custom_components/bright_side/frontend/layout.js';
 import { BARN, count, EAST_WEST, FLAT, GABLE, HIP, STRINGS } from './card_plants.js';
@@ -104,25 +104,56 @@ describe('automatic layout', () => {
     expect(b.Garage.x).toBeGreaterThan(b['South roof'].x + b['South roof'].w);
   });
 
+  /** What is wrong with a drawing: overlaps and parts outside of its box. */
+  const faults = ({ blocks: all, bars, box }) => {
+    const parts = [...all, ...bars];
+    const found = [];
+    parts.forEach((a, i) => {
+      for (const b of parts.slice(i + 1)) if (overlap(a, b)) found.push('overlap');
+      if (a.x < box.x - 0.01 || a.y + a.h > box.y + box.h + 0.01) found.push('outside of the box');
+    });
+    for (const b of all) {
+      b.cells.forEach((c, i) => {
+        if (c.x < 0 || c.x + c.w > b.w + 0.01 || c.y + c.h > b.h + 0.01) found.push('panel outside');
+        for (const d of b.cells.slice(i + 1)) if (overlap(c, d)) found.push('panels overlap');
+      });
+    }
+    return found;
+  };
+
   it.each(Object.entries({ GABLE, EAST_WEST, HIP, FLAT, STRINGS, BARN }))(
     'draws %s without overlaps and inside of its box',
-    (_, plant) => {
-      const { blocks: all, bars, box } = layoutOf(plant);
-      const parts = [...all, ...bars];
-      parts.forEach((a, i) => {
-        for (const b of parts.slice(i + 1)) expect(overlap(a, b)).toBe(false);
-        expect(a.x).toBeGreaterThanOrEqual(box.x - 0.01);
-        expect(a.y + a.h).toBeLessThanOrEqual(box.y + box.h + 0.01);
-      });
-      for (const b of all) {
-        for (const c of b.cells) {
-          expect(c.x).toBeGreaterThanOrEqual(0);
-          expect(c.x + c.w).toBeLessThanOrEqual(b.w + 0.01);
-          expect(c.y + c.h).toBeLessThanOrEqual(b.h + 0.01);
-        }
-      }
-    },
+    (_, plant) => expect(faults(layoutOf(plant))).toEqual([]),
   );
+
+  it('draws any plant without overlaps', () => {
+    // A small generator with a fixed start: the same plants on every run.
+    let seed = 1;
+    const below = (n) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % n;
+    };
+    for (let k = 0; k < 500; k++) {
+      const part = (i) => ({ id: `s${i}`, name: `S${i}`, azimuth: below(360) });
+      const plant = {
+        surfaces: Array.from({ length: 1 + below(6) }, (_, i) => ({
+          ...part(i),
+          tilt: [0, 10, 30, 45, 90][below(5)],
+          peak_power: 400,
+          panels: count([0, 1, 4, 9, 24][below(5)]).map((label) => ({ label })),
+        })),
+        facades: Array.from({ length: below(5) }, (_, i) => part(i)),
+      };
+      expect([k, ...faults(layoutOf(plant))]).toEqual([k]);
+    }
+  });
+
+  it('keeps the end of a label that is too long', () => {
+    expect(shortLabel('4.4', 52)).toBe('4.4');
+    const short = shortLabel('HV2140012345', 52);
+    expect(short).toMatch(/^….*2345$/);
+    expect(short.length).toBeLessThan(10);
+  });
 
   it('keeps a missing panel as a gap', () => {
     const { places: at, count: size } = blocks(GABLE)['South roof'];

@@ -2,8 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   withNewObstacle, withObstacle, withOptions, withoutLayout, withoutObstacle, withoutSurface,
-  withPanel, withSurface,
-} from '../custom_components/bright_side/frontend/change.js';
+  withPanel, withSettings, withSurface,
+} from '../custom_components/bright_side/frontend/config.js';
 import { layoutOf } from '../custom_components/bright_side/frontend/layout.js';
 import { EAST_WEST, GABLE } from './card_plants.js';
 
@@ -35,6 +35,18 @@ describe('surfaces', () => {
     const set = withSurface(base, south, { columns: 3, mirror: true, move: [0, 0] }, surfaces);
     expect(set.surfaces).toEqual({ 'South roof': { columns: 3, mirror: true } });
     expect(withSurface(set, south, { columns: undefined, mirror: false }, surfaces)).toEqual(base);
+  });
+
+  it('brings the places back when the number typed is the old one again', () => {
+    const before = { columns: 12, panels: { 2.3: [2, 5] } };
+    const config = { ...base, surfaces: { 'South roof': before } };
+    const type = (from, columns) => withSettings(from, south, { columns, mirror: false }, before, surfaces);
+    const one = type(config, 1);
+    expect(one.surfaces['South roof']).toEqual({ columns: 1 });
+    expect(type(one, 12)).toEqual(config);
+    expect(type(config, 12)).toBe(config);
+    expect(type(one, 0)).toEqual(base);
+    expect(type(config, 2.6).surfaces['South roof']).toEqual({ columns: 3 });
   });
 
   it('gives up places when the numbering changes', () => {

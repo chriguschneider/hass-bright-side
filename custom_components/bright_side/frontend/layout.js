@@ -117,6 +117,12 @@ export function numbering(labels, columns) {
   return places;
 }
 
+/** A label that fits its cell: of a serial number the end tells them apart. */
+export function shortLabel(label, width) {
+  const room = Math.floor(width / 6.6);
+  return label.length > room ? `…${label.slice(1 - room)}` : label;
+}
+
 /** The changes the owner made to a surface, by its name or its ID. */
 export function changesOf(config, surface) {
   const all = config?.surfaces ?? {};
@@ -309,7 +315,12 @@ export function layoutOf(plant, config = {}) {
     edge[NORTH] = Math.max(edge[NORTH], -b.y);
     edge[SOUTH] = Math.max(edge[SOUTH], b.y + b.h);
   }
-  around(walls.filter(lies([NORTH, SOUTH])), edge);
+  const wallsUpDown = walls.filter(lies([NORTH, SOUTH]));
+  around(wallsUpDown, edge);
+  // A balcony may be wider than the roof above it.
+  for (const side of [EAST, WEST]) {
+    edge[side] = Math.max(edge[side], ...wallsUpDown.map((b) => b.w / 2));
+  }
   const wallsBeside = walls.filter(lies([EAST, WEST]));
   beside(wallsBeside, edge);
   for (const b of wallsBeside) b.y += (edge[SOUTH] - edge[NORTH]) / 2;

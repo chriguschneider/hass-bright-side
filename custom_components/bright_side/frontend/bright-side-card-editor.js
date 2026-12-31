@@ -3,14 +3,16 @@
 // works by tapping and with the arrow keys: a finger is wider than a panel on
 // a phone, and not everybody can drag.
 
-import { EDITOR_TAG, html, loadPlant } from './bright-side-card.js';
 import {
-  withNewObstacle, withObstacle, withOptions, withoutLayout, withoutObstacle, withoutSurface,
-  withPanel, withSurface,
-} from './change.js';
+  settingsOf, validateConfig, withNewObstacle, withObstacle, withOptions, withoutLayout,
+  withoutObstacle, withoutSurface, withPanel, withSettings, withSurface,
+} from './config.js';
+import { loadPlant } from './day.js';
 import { layoutOf, STEP } from './layout.js';
-import { cellKey, Picture, PICTURE_STYLE, svg } from './picture.js';
+import { cellKey, html, Picture, PICTURE_STYLE, svg } from './picture.js';
 import { textFor } from './text.js';
+
+export const EDITOR_TAG = 'bright-side-card-editor';
 
 // Pixels a pointer has to travel before a tap becomes a drag.
 const DRAG_FROM = 5;
@@ -29,7 +31,9 @@ const STYLE = `
     border-radius: 18px; min-height: 36px; padding: 0 14px; cursor: pointer; }
   button:focus-visible { outline: 2px solid var(--primary-color); }
   ${PICTURE_STYLE}
-  svg.house .number { display: inline; font-size: 13px; transform: translateY(8px); }
+  svg.house .number { display: inline; transform: translateY(8px); }
+  svg.house .number:not(.long) { font-size: 13px; }
+  svg.house .obstacle { pointer-events: auto; }
   svg.house .name { fill: var(--primary-text-color); }
   svg.house [data-focus] { cursor: grab; outline: none; }
   svg.house .handle { fill: var(--primary-color); fill-opacity: 0.08; }
@@ -48,15 +52,21 @@ const Base = globalThis.HTMLElement ?? class {};
 
 export class BrightSideCardEditor extends Base {
   setConfig(config) {
-    this._config = config;
-    if (!this._drag) this._render();
+    const next = validateConfig(config);
+    // The dialog hands every change back; drawing it again would end a drag
+    // or take the cursor out of a field.
+    if (JSON.stringify(next) === JSON.stringify(this._config)) return;
+    this._config = next;
+    this._drag = null;
+    this._open = null;
+    this._render();
   }
 
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
     if (first) this._load();
-    else for (const form of this._forms ?? []) form.hass = hass;
+    else for (const form of [this._general, this._chosenForm]) if (form) form.hass = hass;
   }
 
   async _load() {
@@ -91,11 +101,14 @@ export class BrightSideCardEditor extends Base {
         (value) => this._save(withOptions(this._config, value)),
       );
       this._body = html('div');
+      this._hintLine = html('p');
+      this._area = html('div', { className: 'area' });
+      this._panel = html('div');
+      this._tools = html('div');
       root.replaceChildren(html('style', { textContent: STYLE }), this._general, this._body);
     }
     const { title, facades, slider } = this._config;
     this._general.data = { title, facades: facades !== false, slider: slider !== false };
-    this._forms = [this._general];
     if (!this._plant) {
       this._body.replaceChildren(html('p', { textContent: words(this._failed ? 'missing' : 'loading') }));
       return;
@@ -104,12 +117,15 @@ export class BrightSideCardEditor extends Base {
       this._body.replaceChildren(html('p', { textContent: words('noSurface') }));
       return;
     }
-    this._body.replaceChildren(
-      html('h3', { textContent: words('arrange') }),
-      html('p', { textContent: words(this._hint()) }),
-      html('div', { className: 'area' }, this._draw()),
-      ...this._settings(),
-    );
+    if (this._panel.parentNode !== this._body) {
+      this._body.replaceChildren(
+        html('h3', { textContent: words('arrange') }), this._hintLine, this._area, this._panel, this._tools,
+      );
+    }
+    this._area.replaceChildren(this._draw());
+    this._hintLine.textContent = words(this._hint());
+    this._renderPanel();
+    this._tools.replaceChildren(...this._buttons());
     if (focus) root.querySelector(`[data-focus='${CSS.escape(focus)}']`)?.focus({ preventScroll: true });
   }
 
@@ -250,12 +266,21 @@ export class BrightSideCardEditor extends Base {
     const item = this._itemAt(event.target);
     // Kept from the first touch: a fast pointer has left it at the next event.
     const element = event.target.closest?.('[data-focus]');
+    // From here on, so that letting go outside of the picture is noticed.
+    if (item) this._picture.root.setPointerCapture(event.pointerId);
     this._drag = { item, original: element, from: this._point(event), client: [event.clientX, event.clientY], id: event.pointerId };
   }
 
   _moveTo(event) {
     const drag = this._drag;
-    if (!drag || drag.id !== event.pointerId || !drag.item || drag.item.kind === 'slot') return;
+    if (!drag || drag.id !== event.pointerId) return;
+    if (!event.buttons) {
+      // The button was let go where nobody told us.
+      this._drag = null;
+      if (drag.element) this._render();
+      return;
+    }
+    if (!drag.item || drag.item.kind === 'slot') return;
     if (!drag.element) {
       const far = Math.hypot(event.clientX - drag.client[0], event.clientY - drag.client[1]);
       if (far < DRAG_FROM) return;
@@ -270,7 +295,6 @@ export class BrightSideCardEditor extends Base {
       drag.base = [x, y];
       original.classList.add('origin');
       this._picture.root.append(drag.element);
-      this._picture.root.setPointerCapture(event.pointerId);
     }
     const at = this._point(event);
     drag.by = { x: at.x - drag.from.x, y: at.y - drag.from.y };
@@ -282,6 +306,11 @@ export class BrightSideCardEditor extends Base {
     if (!drag || drag.id !== event.pointerId) return;
     this._drag = null;
     if (!drag.element) return void this._tap(drag.item);
+    // Let go outside of the picture: a change of mind. A surface may well be
+    // meant to go there, the picture grows with it.
+    const { left, right, top, bottom } = this._picture.root.getBoundingClientRect();
+    const outside = event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
+    if (outside && drag.item.kind !== 'surface') return void this._render();
     this._drop(drag.item, drag.by);
   }
 
@@ -365,76 +394,105 @@ export class BrightSideCardEditor extends Base {
 
   // --- Settings of what is chosen ----------------------------------------
 
-  _settings() {
-    const words = this._words;
-    const chosen = this._chosen;
-    const button = (name, onclick) => html('button', { type: 'button', textContent: words(name), onclick });
-    const parts = [];
-    let block = chosen && this._find(chosen);
-    if (chosen?.kind === 'surface') {
-      const changes = this._config.surfaces?.[block.surface.name] ?? this._config.surfaces?.[block.surface.id] ?? {};
-      const form = this._form(
-        [
-          { name: 'columns', selector: { number: { min: 1, max: 40, step: 1, mode: 'box' } } },
-          ...['mirror', 'from_ridge', 'column_first', 'upright'].map((name) => ({ name, selector: { boolean: {} } })),
-        ],
-        (value) => {
-          const patch = Object.fromEntries(Object.entries(value).filter(([k, v]) => (v || undefined) !== (changes[k] || undefined)));
-          this._save(withSurface(this._config, block.surface, patch, this._plant.surfaces));
-        },
-      );
-      const { columns, mirror, from_ridge, column_first, upright } = changes;
-      form.data = {
-        columns, mirror: Boolean(mirror), from_ridge: Boolean(from_ridge),
-        column_first: Boolean(column_first), upright: Boolean(upright),
-      };
-      this._forms.push(form);
-      parts.push(html('h3', { textContent: block.surface.name }));
-      if (block.surface.panels.length) parts.push(form);
-      parts.push(html('div', { className: 'buttons' }, button('reset', () => this._save(withoutSurface(this._config, block.surface)))));
+  _button(name, onclick) {
+    return html('button', { type: 'button', textContent: this._words(name), onclick });
+  }
+
+  /**
+   * The form of the chosen item. It is built when something else is chosen
+   * and only gets new values after that: a rebuilt field loses the cursor
+   * after the first digit.
+   */
+  _renderPanel() {
+    const chosen = this._chosen ?? null;
+    const open = JSON.stringify(chosen);
+    if (this._open !== open) {
+      this._open = open;
+      this._chosenForm = null;
+      this._fill = null;
+      this._panel.replaceChildren(...(
+        chosen?.kind === 'surface' ? this._surfacePanel(this._find(chosen).surface)
+        : chosen?.kind === 'obstacle' ? this._obstaclePanel(chosen.index, this._find(chosen).surface)
+        : []
+      ));
     }
-    if (chosen?.kind === 'obstacle') {
-      const { type, width, height } = this._config.obstacles[chosen.index];
-      const number = { number: { min: 0.5, max: 20, step: 0.5, mode: 'box' } };
-      const form = this._form(
-        [
-          { name: 'type', required: true, selector: { select: { mode: 'dropdown', options: KINDS.map((value) => ({ value, label: words(value) })) } } },
-          { name: 'width', selector: number },
-          { name: 'height', selector: number },
-        ],
-        (value) => {
-          // While a number is being typed the field may be empty.
-          if (value.type && value.width > 0 && value.height > 0) this._save(withObstacle(this._config, chosen.index, value));
-        },
-      );
+    this._fill?.();
+  }
+
+  _surfacePanel(surface) {
+    const before = settingsOf(this._config, surface);
+    const flags = ['mirror', 'from_ridge', 'column_first', 'upright'];
+    const form = (this._chosenForm = this._form(
+      [
+        { name: 'columns', selector: { number: { min: 1, max: 40, step: 1, mode: 'box' } } },
+        ...flags.map((name) => ({ name, selector: { boolean: {} } })),
+      ],
+      (value) => this._save(withSettings(this._config, surface, value, before, this._plant.surfaces)),
+    ));
+    this._fill = () => {
+      const now = settingsOf(this._config, surface);
+      form.data = { columns: now.columns, ...Object.fromEntries(flags.map((name) => [name, Boolean(now[name])])) };
+    };
+    return [
+      html('h3', { textContent: surface.name }),
+      ...(surface.panels.length ? [form] : []),
+      html('div', { className: 'buttons' }, this._button('reset', () => {
+        this._open = null;
+        this._save(withoutSurface(this._config, surface));
+      })),
+    ];
+  }
+
+  _obstaclePanel(index, surface) {
+    const title = html('h3');
+    const number = { number: { min: 0.5, max: 20, step: 0.5, mode: 'box' } };
+    const options = KINDS.map((value) => ({ value, label: this._words(value) }));
+    const form = (this._chosenForm = this._form(
+      [
+        { name: 'type', required: true, selector: { select: { mode: 'dropdown', options } } },
+        { name: 'width', selector: number },
+        { name: 'height', selector: number },
+      ],
+      ({ type, width, height }) => {
+        // While a number is being typed the field may be empty.
+        if (type && width > 0 && height > 0) this._save(withObstacle(this._config, index, { type, width, height }));
+      },
+    ));
+    this._fill = () => {
+      const { type, width, height } = this._config.obstacles[index];
+      title.textContent = `${surface.name}, ${this._words(type)}`;
       form.data = { type, width, height };
-      this._forms.push(form);
-      parts.push(
-        html('h3', { textContent: `${block.surface.name}, ${words(type)}` }),
-        form,
-        html('div', { className: 'buttons' }, button('remove', () => {
-          this._chosen = null;
-          this._save(withoutObstacle(this._config, chosen.index));
-        })),
-      );
-    }
-    block = block ?? this._layout.blocks.reduce((a, b) => (b.cells.length > a.cells.length ? b : a));
-    parts.push(
+    };
+    return [
+      title,
+      form,
+      html('div', { className: 'buttons' }, this._button('remove', () => {
+        this._chosen = null;
+        this._save(withoutObstacle(this._config, index));
+      })),
+    ];
+  }
+
+  /** Adding obstacles, to the chosen surface or the one with most panels. */
+  _buttons() {
+    const block = (this._chosen && this._find(this._chosen))
+      ?? this._layout.blocks.reduce((a, b) => (b.cells.length > a.cells.length ? b : a));
+    const rows = [
       html('div', { className: 'buttons' },
-        html('span', { textContent: words('add', { surface: block.surface.name }) }),
-        ...KINDS.map((type) => button(type, () => {
+        html('span', { textContent: this._words('add', { surface: block.surface.name }) }),
+        ...KINDS.map((type) => this._button(type, () => {
           this._chosen = { kind: 'obstacle', index: this._config.obstacles?.length ?? 0 };
           this._save(withNewObstacle(this._config, block, type, this._plant.surfaces));
         })),
       ),
-    );
+    ];
     if (this._config.surfaces || this._config.obstacles) {
-      parts.push(html('div', { className: 'buttons' }, button('resetAll', () => {
+      rows.push(html('div', { className: 'buttons' }, this._button('resetAll', () => {
         this._chosen = null;
         this._save(withoutLayout(this._config));
       })));
     }
-    return parts;
+    return rows;
   }
 }
 
