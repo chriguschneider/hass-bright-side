@@ -90,6 +90,7 @@ from .engine.caution import Hindsight, Outcome, cautious_share, hindsight
 from .engine.clearsky import clear_sky_day
 from .engine.demand import shading_demand
 from .engine.forecast import (
+    CURVE_STEP,
     Energy,
     Outlook,
     Step,
@@ -747,6 +748,31 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             held = {key: hindsight(outcomes, today) for key, outcomes in past.items()}
             self._past = (today, days), past, held
         return self._past[1], self._past[2]
+
+    def rest_of_today(
+        self,
+    ) -> dict[datetime, tuple[dict[str, float], dict[str, float]]]:
+        """Power per panel and direct sun per facade, from now to midnight.
+
+        By quarter hours; one that the forecast does not cover is missing, and
+        in the dark both parts are empty.
+        """
+        now = dt_util.utcnow()
+        if self.forecast is None or self.forecast.age(now) is None:
+            return {}
+        hour = now.replace(minute=0, second=0, microsecond=0)
+        start = now - (now - hour) % CURVE_STEP
+        end = dt_util.start_of_local_day(
+            dt_util.as_local(now).date() + timedelta(days=1)
+        )
+        config = self.hass.config
+        panels, facades = (
+            power_curve(
+                self._steps, start, end, config.latitude, config.longitude, part
+            )
+            for part in (lambda s: s.panels, lambda s: s.facades)
+        )
+        return {at: (power, facades[at]) for at, power in panels.items()}
 
     def forecast_hours(self) -> dict[datetime, float] | None:
         """Expected energy of the plant in Wh per hour, None without forecast."""

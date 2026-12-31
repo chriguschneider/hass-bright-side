@@ -3,8 +3,9 @@
 The card (``frontend/``) reads states like any other. What it cannot read from
 them is which panels belong together, which way they face and what their
 entities are called; the ``bright_side/layout`` command answers that
-(ADR-0011). ``bright_side/shading`` tells which shade is known, and two
-commands for administrators correct it (ADR-0004).
+(ADR-0011). ``bright_side/forecast`` tells what every panel should deliver
+during the rest of today. ``bright_side/shading`` tells which shade is known,
+and two commands for administrators correct it (ADR-0004).
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ from .const import (
     SUBENTRY_SURFACE,
 )
 from .coordinator import IntegrationConfigEntry
+from .engine.forecast import CURVE_STEP
 from .engine.shading import BIN_AZIMUTH, BIN_ELEVATION
 from .panels import PANEL_ENTITY, PANEL_ID, PANEL_LABEL, panels_of
 
@@ -63,7 +65,13 @@ async def async_register(hass: HomeAssistant) -> None:
         [StaticPathConfig(folder, str(FRONTEND), cache_headers=True)]
     )
     hass.data[CARD_URL] = f"{folder}/{CARD_FILENAME}"
-    for command in (_ws_layout, _ws_shading, _ws_accept_shade, _ws_forget_shade):
+    for command in (
+        _ws_layout,
+        _ws_forecast,
+        _ws_shading,
+        _ws_accept_shade,
+        _ws_forget_shade,
+    ):
         websocket_api.async_register_command(hass, command)
 
 
@@ -109,6 +117,7 @@ def _facade(subentry: ConfigSubentry, ids: dict[str, str]) -> dict[str, Any]:
         "id": owner,
         "name": subentry.title,
         "azimuth": subentry.data[CONF_AZIMUTH],
+        "tilt": subentry.data[CONF_TILT],
         "irradiance": ids.get(f"{owner}_facade_irradiance"),
         "shade": ids.get(f"{owner}_shade"),
     }
@@ -171,6 +180,47 @@ def _units(entry: IntegrationConfigEntry) -> dict[tuple[str, str | None], str]:
         if not panels:
             units[owner, None] = owner
     return units
+
+
+@callback
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/forecast"})
+def _ws_forecast(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Expected power per panel and direct sun per facade until midnight.
+
+    Only quarter hours the forecast covers; no times without a forecast.
+    """
+    if (entry := _entry(hass, connection, msg)) is None:
+        return
+    quarters = entry.runtime_data.coordinator.rest_of_today()
+    connection.send_result(
+        msg["id"],
+        {
+            "minutes": int(CURVE_STEP.total_seconds() // 60),
+            "times": [at.isoformat() for at in quarters],
+            "panels": [
+                {
+                    "surface": surface,
+                    "panel": label,
+                    "watts": [round(p.get(unit, 0.0), 1) for p, _ in quarters.values()],
+                }
+                for (surface, label), unit in _units(entry).items()
+            ],
+            "facades": [
+                {
+                    "id": owner,
+                    "direct": [
+                        round(f.get(owner, 0.0), 1) for _, f in quarters.values()
+                    ],
+                }
+                for owner, subentry in entry.subentries.items()
+                if subentry.subentry_type == SUBENTRY_FACADE
+            ],
+        },
+    )
 
 
 @callback

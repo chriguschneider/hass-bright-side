@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from http import HTTPStatus
 from pathlib import Path
 
@@ -12,6 +12,7 @@ from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.typing import (
     ClientSessionGenerator,
@@ -23,6 +24,7 @@ from custom_components.bright_side.const import VERSION
 
 from .conftest import PANELS, shine
 from .synthetic import LATITUDE, LONGITUDE, NOON
+from .test_forecast_sensors import fetch, forecast_plant  # noqa: F401
 
 # `sunny_plant` comes before the clients: it sets the clock, and an access
 # token from before that would have expired.
@@ -97,6 +99,7 @@ async def test_layout_describes_the_plant(
 
     south, north = reply["result"]["facades"]
     assert (south["name"], south["azimuth"]) == ("South windows", 180)
+    assert south["tilt"] == 90
     for key in ("irradiance", "shade"):
         assert hass.states.get(south[key]) is not None
         assert south[key] != north[key]
@@ -127,6 +130,58 @@ async def test_layout_follows_renamed_and_disabled_entities(
     after = await first_panel()
     assert after["shading"] == "sensor.shady"
     assert after["performance"] is None
+
+
+async def _forecast(client) -> dict:
+    await client.send_json_auto_id({"type": "bright_side/forecast"})
+    return (await client.receive_json())["result"]
+
+
+async def test_forecast_of_the_rest_of_today(
+    hass: HomeAssistant,
+    forecast_plant: MockConfigEntry,  # noqa: F811
+    hass_ws_client: WebSocketGenerator,
+    hass_read_only_access_token: str,
+) -> None:
+    """Per panel, and the same energy as the sensor says."""
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    result = await _forecast(client)
+    assert result["minutes"] == 15
+    times = [datetime.fromisoformat(t) for t in result["times"]]
+    now = dt_util.utcnow()
+    assert times[0] <= now < times[1]
+    midnight = dt_util.start_of_local_day() + timedelta(days=1)
+    assert times[-1] + timedelta(minutes=15) == midnight
+
+    # The four panels of the roof, and two surfaces as a whole.
+    assert [p["panel"] for p in result["panels"]] == [
+        *("1.1", "1.2", "1.3", "1.4"),
+        None,
+        None,
+    ]
+    assert all(len(p["watts"]) == len(times) for p in result["panels"])
+    assert result["panels"][0]["watts"][0] > 0
+    assert {p["watts"][-1] for p in result["panels"]} == {0}
+    started = (now - times[0]).total_seconds() / 900
+    energy = sum(
+        sum(p["watts"]) - started * p["watts"][0] for p in result["panels"]
+    )
+    remaining = hass.states.get("sensor.bright_side_forecast_energy_remaining_today")
+    assert energy / 4000 == pytest.approx(float(remaining.state), abs=0.02)
+
+    south, north = result["facades"]
+    assert south["direct"][0] > 100
+    assert north["direct"][0] == 0
+
+
+async def test_no_forecast_without_a_source(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    result = await _forecast(await hass_ws_client(hass))
+    assert result["times"] == []
+    assert {str(p["watts"]) for p in result["panels"]} == {"[]"}
 
 
 async def _shade(client, action: str = "", **values) -> dict:
