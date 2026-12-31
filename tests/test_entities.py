@@ -75,10 +75,10 @@ async def test_every_plane_is_a_device_below_the_plant(
 
 
 async def test_panels(hass: HomeAssistant, sunny_plant: MockConfigEntry) -> None:
-    shading = hass.states.get("sensor.roof_panel_1_shading")
+    shading = hass.states.get("sensor.roof_panel_1_1_shading")
     assert float(shading.state) == 0
     assert shading.attributes["learned"] is False
-    assert value(hass, "sensor.roof_panel_1_performance") == pytest.approx(100, abs=1)
+    assert value(hass, "sensor.roof_panel_1_1_performance") == pytest.approx(100, abs=1)
     assert value(hass, "sensor.roof_performance") == pytest.approx(100, abs=1)
     assert value(hass, "sensor.back_roof_expected_power") == pytest.approx(
         value(hass, "sensor.back_power"), rel=0.01
@@ -118,11 +118,11 @@ async def test_shaded_panel_shows_up(
         shine(hass, noon, 700, 90, {PANELS[1]: 0.3})
         await tick(hass, freezer, noon)
         if day == 1:
-            assert value(hass, "sensor.roof_panel_2_performance") < 60
-    shading = hass.states.get("sensor.roof_panel_2_shading")
+            assert value(hass, "sensor.roof_panel_1_2_performance") < 60
+    shading = hass.states.get("sensor.roof_panel_1_2_shading")
     assert shading.attributes["learned"] is True
     assert float(shading.state) == pytest.approx(70, abs=5)
-    assert value(hass, "sensor.roof_panel_1_shading") == pytest.approx(0, abs=3)
+    assert value(hass, "sensor.roof_panel_1_1_shading") == pytest.approx(0, abs=3)
     # The light did not suffer.
     assert value(hass, "sensor.bright_side_direct_normal_irradiance") == pytest.approx(
         700, abs=2
@@ -145,7 +145,7 @@ async def test_weak_panel_sensor_names_the_panel(
     weak = hass.states.get("binary_sensor.roof_weak_panel")
     assert weak.state == "on"
     # By label, like the panel entities and the forecast attribute.
-    assert weak.attributes["panels"] == ["3"]
+    assert weak.attributes["panels"] == ["1.3"]
     assert weak.attributes["loss"] == {"3": 80}
 
 

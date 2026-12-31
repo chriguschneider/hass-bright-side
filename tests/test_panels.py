@@ -55,11 +55,16 @@ async def setup(hass: HomeAssistant, entry: MockConfigEntry) -> None:
 
 
 def test_derived_labels() -> None:
-    assert derived_labels(PANELS) == {p: str(n) for n, p in enumerate(PANELS, 1)}
+    assert derived_labels(PANELS) == {p: f"1.{n}" for n, p in enumerate(PANELS, 1)}
     grid = ["sensor.a_panel_1_1_power", "sensor.a_panel_2_1_power"]
-    assert list(derived_labels(grid).values()) == ["1", "2"]
+    assert list(derived_labels(grid).values()) == ["1.1", "2.1"]
     both = [*grid, "sensor.a_panel_2_2_power"]
-    assert list(derived_labels(both).values()) == ["1 1", "2 1", "2 2"]
+    assert list(derived_labels(both).values()) == ["1.1", "2.1", "2.2"]
+    # Only numbers that touch the part that differs are part of a numbering.
+    house = ["sensor.house_2_panel_1", "sensor.house_2_panel_2"]
+    assert list(derived_labels(house).values()) == ["1", "2"]
+    sides = ["sensor.left_1_1_power", "sensor.right_1_2_power"]
+    assert list(derived_labels(sides).values()) == ["left 1.1", "right 1.2"]
     assert derived_labels(["sensor.x"]) == {"sensor.x": "1"}
     assert list(derived_labels(["sensor.p", "sensor.p_2"]).values()) == ["1", "2"]
 
@@ -105,20 +110,20 @@ async def test_migration_keeps_everything(
     assert config_entry.minor_version == 1
 
     await setup(hass, config_entry)
-    assert config_entry.minor_version == 2
+    assert config_entry.minor_version == 3
     panels = config_entry.subentries["roof"].data["panels"]
     assert panels == [
-        {"id": p, "entity_id": p, "label": str(n)} for n, p in enumerate(PANELS, 1)
+        {"id": p, "entity_id": p, "label": f"1.{n}"} for n, p in enumerate(PANELS, 1)
     ]
     assert "panel_entities" not in config_entry.subentries["roof"].data
     assert "panels" not in config_entry.subentries["back"].data
 
     assert hass.states.get("sensor.mine") is not None
-    assert hass.states.get("sensor.roof_panel_2_shading") is not None
+    assert hass.states.get("sensor.roof_panel_1_2_shading") is not None
     coordinator = config_entry.runtime_data.coordinator
     assert all(coordinator.plant.shading[p].known_bins >= 1 for p in PANELS)
     weak = hass.states.get("binary_sensor.roof_weak_panel")
-    assert weak.attributes["panels"] == ["3"]
+    assert weak.attributes["panels"] == ["1.3"]
 
     # Running it again changes nothing.
     before = {s: dict(e.data) for s, e in config_entry.subentries.items()}
@@ -140,6 +145,39 @@ async def test_duplicate_labels_are_made_unique_by_the_migration(
     )
     assert await async_migrate_entry(hass, config_entry)
     assert labels(config_entry) == ["2", "1"]
+
+
+async def test_panels_get_the_whole_number_of_their_sensor(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    """Minor version 2 dropped the numbers all panels share (#78)."""
+
+    def surface(names: list[str]) -> None:
+        subentry = config_entry.subentries["roof"]
+        data = {k: v for k, v in subentry.data.items() if k != "panel_entities"}
+        data["panels"] = [
+            {"id": f"id{n}", "entity_id": p, "label": name}
+            for n, (p, name) in enumerate(zip(PANELS, names, strict=True))
+        ]
+        hass.config_entries.async_update_subentry(config_entry, subentry, data=data)
+        hass.config_entries.async_update_entry(config_entry, minor_version=2)
+
+    surface(["1", "2", "3", "4"])
+    assert await async_migrate_entry(hass, config_entry)
+    assert config_entry.minor_version == 3
+    assert labels(config_entry) == ["1.1", "1.2", "1.3", "1.4"]
+    panels = config_entry.subentries["roof"].data["panels"]
+    assert [p["id"] for p in panels] == ["id0", "id1", "id2", "id3"]
+
+    # A label from elsewhere stays: the panel got a new sensor since.
+    surface(["1", "old", "3", "4"])
+    assert await async_migrate_entry(hass, config_entry)
+    assert labels(config_entry) == ["1.1", "old", "1.3", "1.4"]
+
+    # Two panels with one label would share the names of their entities.
+    surface(["1", "1.1", "3", "4"])
+    assert await async_migrate_entry(hass, config_entry)
+    assert labels(config_entry) == ["1", "1.1", "3", "4"]
 
 
 # Unique IDs of the synthetic plant. They are in every user's entity registry:
@@ -217,12 +255,16 @@ async def test_a_renamed_sensor_keeps_its_panel(
     await hass.async_block_till_done()
 
     panel = config_entry.subentries["roof"].data["panels"][0]
-    assert panel == {"id": PANELS[0], "entity_id": "sensor.renamed_power", "label": "1"}
+    assert panel == {
+        "id": PANELS[0],
+        "entity_id": "sensor.renamed_power",
+        "label": "1.1",
+    }
     # Reloaded with the new sensor.
     coordinator = config_entry.runtime_data.coordinator
     assert coordinator is not before
     assert coordinator.plant.shading[PANELS[0]].known_bins >= 1
-    assert float(hass.states.get("sensor.roof_panel_1_shading").state) >= 0
+    assert float(hass.states.get("sensor.roof_panel_1_1_shading").state) >= 0
 
 
 async def _reconfigure(hass: HomeAssistant, entry: MockConfigEntry, panels):
@@ -260,7 +302,7 @@ async def test_replaced_new_and_removed_panels(
 
     panels = config_entry.subentries["roof"].data["panels"]
     assert [p["entity_id"] for p in panels] == chosen
-    assert panels[2] == {"id": PANELS[3], "entity_id": chosen[2], "label": "4"}
+    assert panels[2] == {"id": PANELS[3], "entity_id": chosen[2], "label": "1.4"}
     extra = panels[3]
     assert extra["id"] not in PANELS
     assert len({p["label"] for p in panels}) == 4
@@ -270,7 +312,7 @@ async def test_replaced_new_and_removed_panels(
     assert coordinator.plant.shading[extra["id"]].known_bins == 0
     assert PANELS[2] not in coordinator.plant.shading
     # The replaced panel keeps its entities, the removed one leaves none.
-    assert hass.states.get("sensor.roof_panel_4_shading") is not None
+    assert hass.states.get("sensor.roof_panel_1_4_shading") is not None
     for key in ("shading", "performance"):
         unique_id = f"roof_{PANELS[2]}_{key}"
         assert registry.async_get_entity_id("sensor", DOMAIN, unique_id) is None
@@ -289,8 +331,8 @@ async def test_only_removed_panels_need_no_question(
     result = await _reconfigure(hass, sunny_plant, list(PANELS[1:]))
     assert result["type"] is FlowResultType.ABORT
     await hass.async_block_till_done()
-    assert labels(sunny_plant) == ["2", "3", "4"]
-    assert hass.states.get("sensor.roof_panel_1_shading") is None
+    assert labels(sunny_plant) == ["1.2", "1.3", "1.4"]
+    assert hass.states.get("sensor.roof_panel_1_1_shading") is None
 
 
 async def test_a_panel_belongs_to_one_surface(
@@ -309,4 +351,4 @@ async def test_a_panel_belongs_to_one_surface(
     # Its own panels are no conflict for the surface that has them.
     result = await _reconfigure(hass, sunny_plant, list(PANELS))
     assert result["type"] is FlowResultType.ABORT
-    assert labels(sunny_plant) == ["1", "2", "3", "4"]
+    assert labels(sunny_plant) == ["1.1", "1.2", "1.3", "1.4"]

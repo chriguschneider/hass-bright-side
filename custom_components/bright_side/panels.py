@@ -32,12 +32,25 @@ def panel_unique_ids(subentry_id: str, panel_id: str) -> list[str]:
     return [f"{subentry_id}_{panel_id}_{key}" for key in PANEL_KEYS]
 
 
-def derived_labels(entities: Sequence[str]) -> dict[str, str]:
+def _spell(words: Sequence[str]) -> str:
+    """Join words with blanks and the numbers of one numbering with dots."""
+    text = ""
+    for before, word in zip(["", *words], words, strict=False):
+        dot = before.isdigit() and word.isdigit()
+        text += ("." if dot else " ") + word
+    return text.strip()
+
+
+def derived_labels(
+    entities: Sequence[str], whole_numbers: bool = True
+) -> dict[str, str]:
     """Name sensors by the part of their entity ID that differs.
 
     ``sensor.roof_panel_1_2_power`` and ``sensor.roof_panel_1_3_power`` become
-    "2" and "3". Not unique on its own: ``sensor.p_2`` and ``sensor.p`` both
-    become "2"; ``assign`` settles that.
+    "1.2" and "1.3": the numbers around the part that differs belong to the
+    owner's numbering and stay. Without ``whole_numbers`` they become "2" and
+    "3", the rule of minor version 2. Not unique on its own: ``sensor.p_2`` and
+    ``sensor.p`` both become "2"; ``assign`` settles that.
     """
     parts = {p: p.split(".", 1)[-1].split("_") for p in entities}
     if len(entities) < 2:
@@ -53,8 +66,15 @@ def derived_labels(entities: Sequence[str]) -> dict[str, str]:
 
     head = shared(parts.values())
     tail = shared([row[head:][::-1] for row in parts.values()])
+    spell = _spell if whole_numbers else " ".join
+    if whole_numbers:
+        first = next(iter(parts.values()))
+        while head and first[head - 1].isdigit():
+            head -= 1
+        while tail and first[-tail].isdigit():
+            tail -= 1
     return {
-        p: " ".join(row[head : len(row) - tail]) or str(index)
+        p: spell(row[head : len(row) - tail]) or str(index)
         for index, (p, row) in enumerate(parts.items(), start=1)
     }
 
@@ -106,6 +126,25 @@ def assign(
                 }
             )
     return result
+
+
+def renumber_surface(data: Mapping[str, Any]) -> dict[str, Any]:
+    """Give panels the whole number of their sensor (minor version 3, #78).
+
+    Only a label the old rule gave is replaced, and only as long as every
+    label of the surface stays unique. Nothing else of the panel changes.
+    """
+    if not (panels := panels_of(data)):
+        return dict(data)
+    entities = [p[PANEL_ENTITY] for p in panels]
+    old, new = derived_labels(entities, whole_numbers=False), derived_labels(entities)
+    for panel in panels:
+        entity = panel[PANEL_ENTITY]
+        if panel[PANEL_LABEL] == old[entity]:
+            panel[PANEL_LABEL] = new[entity]
+    if len({p[PANEL_LABEL] for p in panels}) < len(panels):
+        return dict(data)
+    return {**data, CONF_PANELS: panels}
 
 
 def migrate_surface(data: Mapping[str, Any]) -> dict[str, Any] | None:

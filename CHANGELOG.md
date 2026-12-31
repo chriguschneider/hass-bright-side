@@ -19,6 +19,7 @@ release notes.
 
 ### Changed
 
+- **Panels keep your numbering.** A panel whose sensor is called *Roof Panel 1.2* is now *Panel 1.2* everywhere; before it was *Panel 2* on one surface and *Panel 1 2* on another. Entity IDs and history stay. Only templates that read the `panels` attribute of a forecast sensor need the new names.
 - **Learned shading, weak panels and the suggested efficiency start over once** after this update, because they were learned from the wrong light. Shading returns bit by bit, for every position of the sun after two sunny days. The suggested efficiency needs clear hours with a higher sun, after a winter update that can take until spring. Thresholds, hit rate and the comparison with a weather station stay.
 
 ## [v0.1.0-beta.1] — 2026-12-31

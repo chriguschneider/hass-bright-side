@@ -14,7 +14,7 @@ from .coordinator import (
     storage,
 )
 from .entity import create_devices
-from .panels import PANEL_ENTITY, migrate_surface, panels_of
+from .panels import PANEL_ENTITY, migrate_surface, panels_of, renumber_surface
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -48,17 +48,18 @@ async def async_migrate_entry(
     """Bring an entry written by an older version up to date.
 
     Minor version 2: panels are objects with an id and a label (panels.py).
-    Unique IDs, entity IDs, labels and everything learned stay as they were.
+    Minor version 3: a panel is labelled with the whole number of its sensor.
+    Unique IDs, entity IDs and everything learned stay as they were.
     """
     if entry.version > 1:
         return False
-    if entry.minor_version < 2:
+    if entry.minor_version < 3:
         for subentry in list(entry.subentries.values()):
             if subentry.subentry_type != SUBENTRY_SURFACE:
                 continue
-            if (data := migrate_surface(subentry.data)) is not None:
-                hass.config_entries.async_update_subentry(entry, subentry, data=data)
-        hass.config_entries.async_update_entry(entry, minor_version=2)
+            data = renumber_surface(migrate_surface(subentry.data) or subentry.data)
+            hass.config_entries.async_update_subentry(entry, subentry, data=data)
+        hass.config_entries.async_update_entry(entry, minor_version=3)
     return True
 
 
