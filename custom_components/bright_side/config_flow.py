@@ -200,7 +200,8 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
     # 2: panels with an id and a label (panels.py, async_migrate_entry).
-    MINOR_VERSION = 2
+    # 3: labels with the whole number of the sensor.
+    MINOR_VERSION = 3
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None

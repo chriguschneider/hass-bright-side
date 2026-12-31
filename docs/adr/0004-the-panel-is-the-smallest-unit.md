@@ -102,3 +102,12 @@ Decided by: owner (#60).
   read starts empty with one warning that names the section and none of its
   content; the entry loads. Before, one damaged section kept the entry in
   setup retry for good.
+
+## Amendment 2026-12-31 (#78)
+
+A label is the whole number of the panel's sensor, joined with dots:
+`sensor.roof_panel_1_2_power` is panel "1.2", also when every panel of the
+surface starts with 1. The owner's numbering is the one on the plan of the
+plant, and a shortened one cannot be found there. Minor version 3 gives panels
+with a label of the old rule the new one, once; every other label stays.
+Decided by: owner (#78).

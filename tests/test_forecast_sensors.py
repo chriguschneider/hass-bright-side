@@ -134,7 +134,7 @@ async def test_panels_are_an_attribute_of_the_surface(hass: HomeAssistant) -> No
     for day in DAYS:
         state = hass.states.get(surface("roof", day))
         panels = state.attributes["panels"]
-        assert set(panels) == {"1", "2", "3", "4"}
+        assert set(panels) == {"1.1", "1.2", "1.3", "1.4"}
         assert sum(panels.values()) == pytest.approx(float(state.state), abs=0.005)
     # A surface with one sensor is one panel: nothing to break down.
     assert "panels" not in hass.states.get(surface("back_roof", "today")).attributes
@@ -177,10 +177,10 @@ async def test_a_gap_in_daylight_is_unknown_not_zero(
     assert value(hass, PLANT.format("today")) is None
     assert value(hass, surface("roof", "today")) is None
     assert hass.states.get(surface("roof", "today")).attributes["panels"] == {
-        "1": None,
-        "2": None,
-        "3": None,
-        "4": None,
+        "1.1": None,
+        "1.2": None,
+        "1.3": None,
+        "1.4": None,
     }
     assert value(hass, PLANT.format("remaining_today")) > 0
     assert value(hass, PLANT.format("tomorrow")) > 0
