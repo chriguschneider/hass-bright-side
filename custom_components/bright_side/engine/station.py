@@ -189,8 +189,8 @@ class StationComparison:
             ):
                 if seconds:
                     side.covered[bucket] = timedelta(seconds=seconds)
-                    side.light[bucket] = value
+                    side.light[bucket] = float(value)
         for key, value in saved.get("hours", {}).items():
-            self._hours[datetime.fromisoformat(key)] = value
+            self._hours[datetime.fromisoformat(key)] = float(value)
         if measured := saved.get("measured"):
             self._measured = datetime.fromisoformat(measured)

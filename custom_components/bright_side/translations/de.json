@@ -114,7 +114,7 @@
         },
         "reconfigure": {
           "title": "Panelfläche ändern",
-          "description": "Panels mit gleicher Ausrichtung. Sobald zwei Flächen verschieden ausgerichtet sind, lässt sich das Licht in Sonne und Himmel trennen.",
+          "description": "Panels mit gleicher Ausrichtung. Sobald zwei Flächen verschieden ausgerichtet sind, lässt sich das Licht in Sonne und Himmel trennen.\n\nEine geänderte Ausrichtung oder Neigung startet das Lernen dieser Fläche neu: ihre Verschattung und die klaren Stunden hinter dem vorgeschlagenen Wirkungsgrad. Eine geänderte Nennleistung oder ein geänderter Wirkungsgrad startet ihre Verschattung neu.",
           "data": {
             "name": "Name",
             "azimuth": "Ausrichtung",

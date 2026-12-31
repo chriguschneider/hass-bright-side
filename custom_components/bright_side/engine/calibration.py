@@ -88,16 +88,41 @@ class Calibration:
             "hours": {s: [round(v, 4) for v in h] for s, h in self._hours.items()},
         }
 
+    def forget(self, surface: str) -> None:
+        """Start over for a surface that was moved or tilted."""
+        self._open.pop(surface, None)
+        self._spoiled.discard(surface)
+        if surface in self._hours:
+            self._hours[surface] = []
+
+    def scale(self, surface: str, factor: float) -> None:
+        """Multiply what a surface collected, for a changed rated power.
+
+        Not for a changed efficiency: the ratios are taken at 100 % and do not
+        depend on it, so an accepted suggestion keeps suggesting itself.
+        """
+        if surface in self._open:
+            self._open[surface][0] *= factor
+        if surface in self._hours:
+            self._hours[surface] = [v * factor for v in self._hours[surface]]
+
     def restore(self, data: Mapping[str, Any]) -> None:
-        """Take over what ``as_dict`` wrote; surfaces no longer known are dropped."""
+        """Take over what ``as_dict`` wrote; surfaces no longer known are dropped.
+
+        Raises on anything else and then changes nothing.
+        """
         known = set(self._surfaces)
-        self._hour = data.get("hour", "")
-        self._open = {
+        hour = str(data.get("hour", ""))
+        open_ = {
             s: [float(t[0]), int(t[1])]
             for s, t in data.get("open", {}).items()
             if s in known
         }
-        self._spoiled = {s for s in data.get("spoiled", ()) if s in known}
-        for surface, hours in data.get("hours", {}).items():
-            if surface in known:
-                self._hours[surface] = [float(v) for v in hours][-KEEP_HOURS:]
+        spoiled = {s for s in data.get("spoiled", ()) if s in known}
+        hours = {
+            surface: [float(v) for v in values][-KEEP_HOURS:]
+            for surface, values in data.get("hours", {}).items()
+            if surface in known
+        }
+        self._hour, self._open, self._spoiled = hour, open_, spoiled
+        self._hours.update(hours)

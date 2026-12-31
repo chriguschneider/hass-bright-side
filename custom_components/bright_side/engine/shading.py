@@ -104,8 +104,13 @@ class ShadingMap:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> ShadingMap:
-        """Restore a map written by ``as_dict``."""
+        """Restore a map written by ``as_dict``; raises on anything else."""
         result = cls()
         for key, b in data.items():
-            result._bins[key] = _Bin(b["day"], b["total"], b["count"], b["history"])
+            result._bins[str(key)] = _Bin(
+                str(b["day"]),
+                float(b["total"]),
+                int(b["count"]),
+                [float(v) for v in b["history"]],
+            )
         return result

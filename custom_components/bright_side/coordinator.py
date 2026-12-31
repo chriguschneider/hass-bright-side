@@ -503,6 +503,24 @@ def build_plant(
     return Plant(surfaces, facades, shading)
 
 
+def _restore_section(name: str, data: Any, restore: Callable[[Any], None]) -> bool:
+    """Hand one stored section to ``restore``; False if it could not be read.
+
+    A section that cannot be read starts empty instead of keeping the entry in
+    setup retry for good: every retry would read the same data. ``restore``
+    changes nothing before it raises. The warning names the section, never
+    its content: users attach logs to public issues.
+    """
+    if data is None:
+        return True
+    try:
+        restore(data)
+    except Exception:
+        _LOGGER.warning("Stored %s not readable, it starts empty", name)
+        return False
+    return True
+
+
 def storage(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
     """Return the store of an entry."""
     return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}")
@@ -735,36 +753,65 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
     async def _async_setup(self) -> None:
         """Restore what was learned and start listening to the sensors."""
         saved = await self._store.async_load() or {}
-        self.thresholds.update(saved.get("thresholds", {}))
-        self._demand = dict(saved.get("demand", {}))
-        self._sunshine_day = saved.get("sunshine_day", "")
-        self._sunshine_today = timedelta(seconds=saved.get("sunshine_seconds", 0))
-        self.plant = build_plant(
-            self.config_entry,
-            {
-                panel: ShadingMap.from_dict(bins)
-                for panel, bins in saved.get("shading", {}).items()
-            },
+        if not isinstance(saved, dict):
+            _LOGGER.warning("Stored data not readable, starting without it")
+            saved = {}
+        _restore_section(
+            "thresholds", saved.get("thresholds"), self._restore_thresholds
         )
-        self.plant.monitor.restore(saved.get("monitor", {}))
-        self.plant.calibration.restore(saved.get("calibration", {}))
-        self.scorecard = Scorecard(
-            [s.id for s in self.plant.surfaces], [f.id for f in self.plant.facades]
+        _restore_section("demand", saved.get("demand"), self._restore_demand)
+        sunshine = {
+            k: saved[k] for k in ("sunshine_day", "sunshine_seconds") if k in saved
+        }
+        _restore_section("sunshine", sunshine or None, self._restore_sunshine)
+        shading: dict[str, ShadingMap] = {}
+
+        def restore_shading(data: dict[str, Any]) -> None:
+            shading.update(
+                {str(p): ShadingMap.from_dict(bins) for p, bins in data.items()}
+            )
+
+        if not _restore_section("shading", saved.get("shading"), restore_shading):
+            shading.clear()
+        self.plant = build_plant(self.config_entry, shading)
+        _restore_section("monitor", saved.get("monitor"), self.plant.monitor.restore)
+        _restore_section(
+            "calibration", saved.get("calibration"), self.plant.calibration.restore
         )
-        self.scorecard.restore(saved.get("score", {}))
+        # After both: a surface that changed since starts over (ADR-0004).
+        _restore_section(
+            "learned_with", saved.get("learned_with"), self.plant.carry_over
+        )
+
+        def new_scorecard() -> Scorecard:
+            return Scorecard(
+                [s.id for s in self.plant.surfaces], [f.id for f in self.plant.facades]
+            )
+
+        self.scorecard = new_scorecard()
+        if not _restore_section("score", saved.get("score"), self.scorecard.restore):
+            self.scorecard = new_scorecard()
         self.config_entry.async_on_unload(
             async_track_state_change_event(
                 self.hass, self._power_entities(), self._async_source_changed
             )
         )
         if self.forecast is not None:
-            self.forecast.restore(saved.get("forecast", {}), dt_util.utcnow())
+            forecast = self.forecast
+            _restore_section(
+                "forecast",
+                saved.get("forecast"),
+                lambda data: forecast.restore(data, dt_util.utcnow()),
+            )
             # The first update shows the stored forecast, even while the first
             # fetch still waits for a timeout.
             self._forecast_updated()
             self.forecast.async_start(self.config_entry)
         if self.station is not None:
-            self.station.restore(saved.get("station", {}))
+            if not _restore_section(
+                "station", saved.get("station"), self.station.restore
+            ):
+                self.station = StationComparison()
             station = self.config_entry.options[CONF_STATION]
             if self._station_cadence == STATION_SEVERAL:
                 self._station_time = self._measurement_time(station)
@@ -781,6 +828,22 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
                 self.config_entry.async_on_unload(
                     track(self.hass, entities, self._async_station_reported)
                 )
+
+    def _restore_thresholds(self, data: dict[str, Any]) -> None:
+        values = {k: float(data[k]) for k in self.thresholds if k in data}
+        if not all(math.isfinite(v) for v in values.values()):
+            raise ValueError("threshold not finite")
+        self.thresholds.update(values)
+
+    def _restore_demand(self, data: dict[str, Any]) -> None:
+        self._demand = {str(facade): bool(on) for facade, on in data.items()}
+
+    def _restore_sunshine(self, data: dict[str, Any]) -> None:
+        day = data.get("sunshine_day", "")
+        if not isinstance(day, str):
+            raise TypeError("day not a string")
+        seconds = timedelta(seconds=float(data.get("sunshine_seconds", 0)))
+        self._sunshine_day, self._sunshine_today = day, seconds
 
     @property
     def _station_cadence(self) -> str:
@@ -1074,6 +1137,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             "sunshine_day": self._sunshine_day,
             "sunshine_seconds": round(self._sunshine_today.total_seconds()),
             "shading": {p: m.as_dict() for p, m in self.plant.shading.items()},
+            "learned_with": self.plant.learned_with(),
             "monitor": self.plant.monitor.as_dict(),
             "calibration": self.plant.calibration.as_dict(),
             "score": self.scorecard.as_dict(),

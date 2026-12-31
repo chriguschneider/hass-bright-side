@@ -28,6 +28,15 @@ suite never touches the network.
   `elevation` are those of the invented plant in `synthetic.py`; the radiation
   values are an invented morning ramp. Replace it with a trimmed real answer
   (same place values) when someone has run the request of ADR-0006.
+- `fixtures/store_v1.json`: a `.storage` file of this version (store version
+  1), invented on purpose (issue #60): it is what `_data_to_save()` wrote
+  after the plant of `conftest.py` ran two clear days (two invented sunny
+  days in June 2026, Europe/London, Open-Meteo patched with the `sky()` of
+  `test_forecast_sensors.py`, an hourly station at 95 % of the twin), at
+  midnight UTC. Trimmed to six bins per shading map and the last eight
+  forecast intervals, station buckets and hours. A real store would give
+  away the house (ADR-0002). `test_store.py` loads it untouched: a change
+  that cannot read it any more breaks every installation that has one.
 
 `test_engine_*` run without Home Assistant in milliseconds; start there when
 you change the calculation.
