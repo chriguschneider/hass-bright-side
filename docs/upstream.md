@@ -25,6 +25,14 @@ instead of rewriting history.
 - **Station data (SMN, hourly):** the timestamp names the **end** of the hour.
   Measured 2026-12 by shifting it against a plant's own light: correlation
   0.976 with the end, 0.905 with the start.
+- **Station data in Home Assistant (ten minutes):** the MeteoSwiss integration
+  delivers ten-minute means of global radiation, about 5 to 15 minutes after
+  the end of the ten minutes, and a sensor *Measurement time* on the same
+  device that names the end of those ten minutes; both are written in the same
+  update, one after the other. Source: the owner in #67, 2026-12-31, not
+  measured in this repo. How Bright Side finds that sensor (the one enabled
+  timestamp sensor of the integration on the station's device) is an
+  assumption from the issue, not checked against the integration's code.
 - **Local forecast:** global (`gre000h0`) and diffuse (`ods000h0`) radiation as
   integer hourly means in W/m². The timestamp names the **end** of the hour,
   measured 2026-12-30 over 20 977 hours with light: read as the start, 2 329 of
