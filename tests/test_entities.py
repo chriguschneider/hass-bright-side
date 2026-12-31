@@ -146,7 +146,7 @@ async def test_weak_panel_sensor_names_the_panel(
     assert weak.state == "on"
     # By label, like the panel entities and the forecast attribute.
     assert weak.attributes["panels"] == ["1.3"]
-    assert weak.attributes["loss"] == {"3": 80}
+    assert weak.attributes["loss"] == {"1.3": 80}
 
 
 async def test_suggested_efficiency_is_unknown_until_there_are_enough_hours(
