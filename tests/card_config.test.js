@@ -82,8 +82,9 @@ describe('obstacles', () => {
 
 describe('options', () => {
   it('keeps only what is not the default', () => {
-    expect(withOptions(base, { title: 'Roof', facades: false, slider: true })).toEqual({ ...base, title: 'Roof', facades: false });
+    expect(withOptions(base, { title: 'Roof', facades: false, numbers: true, look: 'home-assistant', rotate: 0 })).toEqual({ ...base, title: 'Roof', facades: false });
     expect(withOptions({ ...base, title: 'Roof', facades: false }, { title: '', facades: true })).toEqual(base);
+    expect(withOptions(base, { look: 'bubble', rotate: 90 })).toEqual({ ...base, look: 'bubble', rotate: 90 });
   });
 });
 

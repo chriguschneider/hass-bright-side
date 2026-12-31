@@ -1,11 +1,17 @@
 // Draws a layout as SVG and keeps it up to date. Texts are set with
 // textContent: names and states are not trusted markup.
 
-import { EAST, NORTH, SOUTH, WEST, onEdge, shortLabel } from './layout.js';
+import { BOTTOM, LEFT, RIGHT, TOP, shortLabel } from './layout.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-const MARGIN = 30;
-const SUN = 9;
+// Units around the facades a finger may miss them by.
+const REACH = 9;
+// Largest scale, so that a house of four panels does not fill the screen.
+const LARGEST = 1.3;
+// Text of a panel: in units of the drawing, and in pixels at the least.
+const TEXT = 14;
+const READABLE = 11;
+const SMALLEST = 8.5;
 
 export function svg(name, attributes = {}, ...children) {
   const element = document.createElementNS(NS, name);
@@ -26,50 +32,40 @@ export function html(name, { attributes = {}, ...properties } = {}, ...children)
   return element;
 }
 
-const text = (content, attributes) => {
+export const text = (content, attributes) => {
   const element = svg('text', attributes);
   element.textContent = content;
   return element;
 };
 
-/**
- * Mixed into the background of the card, so it fits light and dark themes.
- * With more than 45 % the text of a dark theme falls below a contrast of 4.5.
- */
-export const tint = (share) =>
-  `color-mix(in srgb, var(--energy-solar-color, #ff9800) ${Math.round(share * 45)}%, var(--card-background-color, #fff))`;
-
 function obstacleShape({ type, x, y, w, h, towards }, name) {
   const group = svg('g', { class: 'obstacle' });
   if (type === 'dormer') {
     // A gable with its ridge, the tip towards the ridge of the roof.
-    const upright = towards === NORTH || towards === SOUTH;
-    const tip = Math.min(14, (upright ? h : w) / 3);
-    const [a, b, c, d] = [x + 2, y + 2, x + w - 2, y + h - 2];
+    const upright = towards === TOP || towards === BOTTOM;
+    const tip = Math.min(18, (upright ? h : w) / 3);
+    const [a, b, c, d] = [x + 5, y + 5, x + w - 5, y + h - 5];
     const mx = (a + c) / 2;
     const my = (b + d) / 2;
     const path = {
-      [NORTH]: `M${a} ${d}V${b + tip}L${mx} ${b}L${c} ${b + tip}V${d}Z M${mx} ${b}V${d}`,
-      [SOUTH]: `M${a} ${b}V${d - tip}L${mx} ${d}L${c} ${d - tip}V${b}Z M${mx} ${b}V${d}`,
-      [WEST]: `M${c} ${b}H${a + tip}L${a} ${my}L${a + tip} ${d}H${c}Z M${a} ${my}H${c}`,
-      [EAST]: `M${a} ${b}H${c - tip}L${c} ${my}L${c - tip} ${d}H${a}Z M${a} ${my}H${c}`,
+      [TOP]: `M${a} ${d}V${b + tip}L${mx} ${b}L${c} ${b + tip}V${d}Z M${mx} ${b}V${d}`,
+      [BOTTOM]: `M${a} ${b}V${d - tip}L${mx} ${d}L${c} ${d - tip}V${b}Z M${mx} ${b}V${d}`,
+      [LEFT]: `M${c} ${b}H${a + tip}L${a} ${my}L${a + tip} ${d}H${c}Z M${a} ${my}H${c}`,
+      [RIGHT]: `M${a} ${b}H${c - tip}L${c} ${my}L${c - tip} ${d}H${a}Z M${a} ${my}H${c}`,
     }[towards];
     group.append(svg('path', { d: path }));
   } else if (type === 'chimney') {
-    const s = Math.min(w, h, 24) - 4;
+    const s = Math.min(w, h, 26) - 4;
     const [a, b] = [x + (w - s) / 2, y + (h - s) / 2];
     group.append(
-      svg('rect', { x: a, y: b, width: s, height: s, rx: 1 }),
+      svg('rect', { x: a, y: b, width: s, height: s, rx: 2 }),
       svg('rect', { x: a + s / 4, y: b + s / 4, width: s / 2, height: s / 2, class: 'dark' }),
     );
   } else {
     group.append(
-      svg('rect', { x: x + 3, y: y + 3, width: w - 6, height: h - 6, rx: 2 }),
-      svg('path', { d: `M${x + w / 2} ${y + 3}V${y + h - 3}M${x + 3} ${y + h / 2}H${x + w - 3}` }),
+      svg('rect', { x: x + 4, y: y + 4, width: w - 8, height: h - 8, rx: 3 }),
+      svg('path', { d: `M${x + w / 2} ${y + 4}V${y + h - 4}M${x + 4} ${y + h / 2}H${x + w - 4}` }),
     );
-  }
-  if (w >= name.length * 5.5 && h >= 26 && type !== 'chimney') {
-    group.append(text(name, { x: x + w / 2, y: y + h / 2 + 5, class: 'small halo' }));
   }
   group.prepend(svg('title'));
   group.firstChild.textContent = name;
@@ -77,90 +73,100 @@ function obstacleShape({ type, x, y, w, h, towards }, name) {
 }
 
 export const PICTURE_STYLE = `
-  svg.house { display: block; width: 100%; max-height: 70vh; margin: 0 auto; }
-  svg.house text { fill: var(--primary-text-color); font-size: 12.5px; text-anchor: middle;
-    font-variant-numeric: tabular-nums; pointer-events: none; user-select: none; -webkit-user-select: none; }
-  svg.house .small { font-size: 11px; fill: var(--secondary-text-color); }
-  svg.house .number { font-size: 10px; }
-  svg.house .halo { paint-order: stroke; stroke: var(--card-background-color, #fff); stroke-width: 4px; }
-  svg.house .frame, svg.house .outline { fill: none; stroke: var(--divider-color); }
-  svg.house .bar { stroke: var(--divider-color); }
-  svg.house .cell rect { stroke: var(--divider-color); }
-  svg.house .cell { cursor: pointer; outline: none; }
-  svg.house .weak rect { stroke: var(--primary-color); stroke-width: 2; stroke-dasharray: 4 3; }
-  svg.house .chosen rect, svg.house .cell:focus-visible rect { stroke: var(--primary-text-color);
-    stroke-width: 2.5; stroke-dasharray: none; }
+  svg.house { display: block; width: 100%; margin: 0 auto; overflow: visible; }
+  svg.house text { fill: var(--primary-text-color); text-anchor: middle; font-variant-numeric: tabular-nums;
+    pointer-events: none; user-select: none; -webkit-user-select: none; }
+  svg.house .value { font-size: var(--value-size, ${TEXT}px); font-weight: 600; }
+  svg.house .name { font-size: 11px; }
+  svg.house .frame { fill: var(--bs-block); stroke: var(--bs-line); }
+  svg.house .cell, svg.house .facade { cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; }
+  svg.house .panel { fill: var(--bs-panel); transition: fill 0.15s; }
+  svg.house .fill { fill: var(--bs-sun); }
+  svg.house .hatch { display: none; pointer-events: none; }
+  svg.house .hatch-line { stroke: var(--secondary-text-color); stroke-width: 1.6; stroke-opacity: 0.55; }
+  svg.house .known .hatch { display: inline; }
+  svg.house .known .value { fill: var(--secondary-text-color); }
+  svg.house .mark { display: none; fill: var(--primary-text-color); pointer-events: none; }
+  svg.house .weak .mark { display: inline; }
+  svg.house .bar { fill: var(--bs-rest); transition: fill 0.3s; }
+  svg.house .lit .bar { fill: var(--bs-sun); }
+  svg.house .touch { fill: transparent; }
+  svg.house .cell:active .panel { fill: var(--bs-press); }
+  svg.house .facade:active .bar { opacity: 0.6; }
+  @media (hover: hover) {
+    svg.house .cell:hover .panel { fill: var(--bs-hover); }
+    svg.house .facade:hover .bar { opacity: 0.75; }
+  }
+  svg.house .cell:focus-visible .panel, svg.house .facade:focus-visible .bar {
+    stroke: var(--primary-text-color); stroke-width: 2.5; }
   svg.house .obstacle { pointer-events: none; }
-  svg.house .obstacle rect, svg.house .obstacle path { fill: var(--secondary-background-color, #eee);
-    stroke: var(--secondary-text-color); stroke-width: 1; }
-  svg.house .obstacle .dark { fill: var(--secondary-text-color); }
-  svg.house .north { fill: none; stroke: var(--secondary-text-color); stroke-width: 1.5; stroke-linejoin: round; }
-  /* On a small screen the numbers would be too small to read. */
-  svg.house.far .number { display: none; }
-  svg.house.far .value { font-size: 16px; }
+  svg.house .obstacle rect, svg.house .obstacle path { fill: none; stroke: var(--secondary-text-color); stroke-width: 1.5;
+    stroke-linejoin: round; }
+  svg.house .obstacle .dark { fill: var(--secondary-text-color); stroke: none; }
+  svg.house.plain .value, svg.house.far .value { display: none; }
 `;
 
-/** The picture of one layout. Built once, then only its values change. */
 /** Where the value of a whole surface stands: not under a chimney. */
 function freeLine(cell, obstacles) {
   const middle = cell.x + cell.w / 2;
-  const lines = [cell.y + cell.h / 2, cell.y + cell.h - 12, cell.y + 12];
+  const lines = [cell.y + cell.h / 2 - 2, cell.y + cell.h - 15, cell.y + 12];
   const covered = (y) =>
     obstacles.some((o) => Math.abs(o.x + o.w / 2 - middle) < o.w / 2 + 16 && Math.abs(o.y + o.h / 2 - y) < o.h / 2 + 8);
   return lines.find((y) => !covered(y)) ?? lines[0];
 }
 
+/**
+ * The picture of one layout. Built once, then only its values change.
+ *
+ * `labels` draws what the editor needs: the names of the surfaces and the
+ * labels of the panels in place of their values.
+ */
 export class Picture {
-  constructor(layout, words, margin = MARGIN) {
+  constructor(layout, words, { margin = 0, labels = false, numbers = true, radius = 8 } = {}) {
     this.layout = layout;
-    this.margin = margin;
+    this.labels = labels;
+    this.radius = radius;
     const { box } = layout;
+    this.width = box.w + 2 * margin;
     this.cells = new Map();
     this.bars = new Map();
     this.blocks = new Map();
     this.root = svg('svg', {
-      class: 'house',
-      viewBox: [box.x - this.margin, box.y - this.margin, box.w + 2 * this.margin, box.h + 2 * this.margin].join(' '),
+      class: numbers ? 'house' : 'house plain',
+      viewBox: [box.x - margin, box.y - margin, this.width, box.h + 2 * margin].join(' '),
       role: 'group',
       'aria-label': words('picture'),
-      // A house of four panels would otherwise fill the screen.
-      style: `max-width: ${Math.min(620, Math.round((box.w + 2 * this.margin) * 1.5))}px`,
+      style: `max-width: ${Math.round(this.width * LARGEST)}px`,
     });
-    this.sun = svg('g', { 'aria-hidden': 'true' });
-    this.root.append(this.compass(words('north')), this.sun);
-    for (const bar of layout.bars) {
-      const rect = svg('rect', {
-        class: 'bar', x: bar.x, y: bar.y, width: bar.w, height: bar.h, rx: 3,
-      });
-      this.bars.set(bar.facade.id, rect);
-      this.root.append(rect);
-    }
+    this.root.append(
+      svg('defs', {}, svg(
+        'pattern', { id: 'hatch', width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' },
+        svg('line', { class: 'hatch-line', y2: 6 }),
+      )),
+    );
     for (const block of layout.blocks) {
       const group = this.block(block, words);
       this.blocks.set(block.surface.id, group);
       this.root.append(group);
     }
+    for (const bar of layout.bars) this.root.append(this.facade(bar));
   }
 
-  compass(label) {
-    const { box, turn } = this.layout;
-    const x = box.x - this.margin + 22;
-    const y = box.y - this.margin + 24;
-    const a = (-turn * Math.PI) / 180;
-    return svg(
-      'g',
-      { 'aria-hidden': 'true' },
-      svg('path', { class: 'north', d: 'M0 7V-7M-3.5 -3L0 -7L3.5 -3', transform: `translate(${x} ${y}) rotate(${-turn})` }),
-      text(label, { class: 'small', x: x + 14 * Math.sin(a), y: y - 14 * Math.cos(a) + 3 }),
+  facade({ facade, x, y, w, h }) {
+    const element = svg(
+      'g', { class: 'facade', tabindex: 0, role: 'button', 'aria-haspopup': 'dialog' },
+      svg('rect', { class: 'touch', x: x - REACH, y: y - REACH, width: w + 2 * REACH, height: h + 2 * REACH }),
+      svg('rect', { class: 'bar', x, y, width: w, height: h, rx: Math.min(w, h) / 2 }),
     );
+    element.dataset.facade = facade.id;
+    this.bars.set(facade.id, element);
+    return element;
   }
 
   block(block, words) {
     const group = svg('g', { class: 'block', transform: `translate(${block.x} ${block.y})` });
-    group.append(
-      svg('rect', { class: 'frame', width: block.w, height: block.h, rx: 5 }),
-      text(block.surface.name, { class: 'small name', x: block.w / 2, y: 12.5 }),
-    );
+    group.append(svg('rect', { class: 'frame', width: block.w, height: block.h, rx: this.radius + 2 }));
+    if (this.labels) group.append(text(block.surface.name, { class: 'name', x: block.w / 2, y: 12.5 }));
     const obstacles = block.obstacles.map((o) => {
       const shape = obstacleShape({ ...o, towards: block.ridge }, words(o.type));
       shape.dataset.obstacle = o.index;
@@ -170,76 +176,71 @@ export class Picture {
     const whole = !block.surface.panels.length;
     if (!whole) group.append(...obstacles);
     for (const cell of block.cells) {
-      const middle = cell.x + cell.w / 2;
-      const rect = svg('rect', { x: cell.x, y: cell.y, width: cell.w, height: cell.h, rx: 3 });
-      const value = text('', {
-        class: 'value',
-        x: middle,
-        y: cell.label ? cell.y + cell.h * 0.5 + 10.5 : freeLine(cell, block.obstacles) + 5,
-      });
-      const element = svg('g', { class: 'cell', tabindex: 0, role: 'button' }, rect, value);
-      if (cell.label) {
-        const name = text(shortLabel(cell.label, cell.w), { class: 'number', x: middle, y: cell.y + cell.h * 0.5 - 3 });
-        if (cell.label.length > 5) name.classList.add('long');
-        const full = svg('title');
-        full.textContent = cell.label;
-        element.append(full, name);
-      }
+      const element = this.cell(cell, block);
       element.dataset.cell = cellKey(block.surface.id, cell.label);
-      this.cells.set(element.dataset.cell, { element, rect, value });
       group.append(element);
     }
     if (whole) group.append(...obstacles);
     return group;
   }
 
-  /** `values`: cell key -> { text, share, weak, chosen, label }. */
+  cell(cell, block) {
+    const { x, y, w, h, label } = cell;
+    const shape = { x, y, width: w, height: h, rx: this.radius };
+    const middle = x + w / 2;
+    const line = label ? y + h / 2 - 2 : freeLine(cell, block.obstacles);
+    const value = text(this.labels && label ? shortLabel(label, w) : '', {
+      class: 'value', x: middle, y: (this.labels ? y + h / 2 : line) + 5,
+    });
+    const fill = svg('rect', { class: 'fill', x: x + 5, y: y + h - 6.5, width: 0, height: 3, rx: 1.5 });
+    const element = svg(
+      'g', { class: 'cell', tabindex: 0, role: 'button' },
+      svg('rect', { class: 'panel', ...shape }),
+      svg('rect', { class: 'hatch', ...shape, fill: 'url(#hatch)' }),
+      fill,
+      // Not only a colour: a corner that points down, seen by everybody.
+      svg('path', { class: 'mark', d: `M${x + w - 12} ${y + 4}h8l-4 6z` }),
+      value,
+    );
+    if (label) {
+      element.prepend(svg('title'));
+      element.firstChild.textContent = label;
+      if (this.labels && label.length > 5) value.classList.add('long');
+    }
+    if (!this.labels) element.setAttribute('aria-haspopup', 'dialog');
+    this.cells.set(cellKey(block.surface.id, label), { element, value, fill, room: w - 10 });
+    return element;
+  }
+
+  /** `values`: cell key -> { text, share, state, label }. */
   setCells(values) {
     for (const [key, cell] of this.cells) {
       const v = values.get(key);
       if (!v) continue;
       if (cell.value.textContent !== v.text) cell.value.textContent = v.text;
-      cell.rect.style.fill = tint(Math.min(1, Math.max(0, v.share ?? 0)));
-      cell.element.classList.toggle('weak', Boolean(v.weak));
-      cell.element.classList.toggle('chosen', Boolean(v.chosen));
+      const share = Math.min(1, Math.max(0, v.share ?? 0));
+      // As wide as it is high at the least: a little is not nothing.
+      cell.fill.setAttribute('width', share > 0 ? Math.max(3, cell.room * share) : 0);
+      cell.element.classList.toggle('known', v.state === 'known');
+      cell.element.classList.toggle('weak', v.state === 'weak');
       cell.element.setAttribute('aria-label', v.label);
-      cell.element.setAttribute('aria-pressed', String(Boolean(v.chosen)));
     }
   }
 
-  setBar(id, share) {
+  setBar(id, lit, label) {
     const bar = this.bars.get(id);
-    if (bar) bar.style.fill = tint(Math.min(1, Math.max(0, share)));
+    bar?.classList.toggle('lit', lit);
+    bar?.setAttribute('aria-label', label);
   }
 
-  /** The sun on the edge of the picture, with a ray towards the house. */
-  setSun(sun, shining) {
-    this.sun.replaceChildren();
-    if (!sun || sun.elevation <= 0) return;
-    const { box, turn } = this.layout;
-    const at = onEdge(box, sun.azimuth, turn, this.margin - SUN - 3);
-    const color = shining ? 'var(--energy-solar-color, #ff9800)' : 'var(--secondary-text-color)';
-    this.sun.append(
-      svg('circle', { cx: at.x, cy: at.y, r: SUN, fill: shining ? color : 'none', stroke: color, 'stroke-width': 2 }),
-    );
-    if (!shining) return;
-    const dx = box.x + box.w / 2 - at.x;
-    const dy = box.y + box.h / 2 - at.y;
-    const length = Math.hypot(dx, dy) || 1;
-    const from = SUN + 3;
-    const to = SUN + 9;
-    this.sun.append(
-      svg('path', {
-        d: `M${at.x + (dx / length) * from} ${at.y + (dy / length) * from}L${at.x + (dx / length) * to} ${at.y + (dy / length) * to}`,
-        stroke: color, 'stroke-width': 3, 'stroke-linecap': 'round',
-      }),
-    );
-  }
-
-  /** Drop the numbers when the picture is drawn too small to read them. */
+  /** Keep the numbers readable when the picture is drawn small, or drop them. */
   fit(width) {
-    const { box } = this.layout;
-    this.root.classList.toggle('far', width > 0 && width / (box.w + 2 * this.margin) < 0.72);
+    if (!width || this.labels) return;
+    const scale = Math.min(LARGEST, width / this.width);
+    const narrow = Math.min(...[...this.cells.values()].map((c) => c.room), 32);
+    const size = Math.min(Math.max(TEXT, READABLE / scale), narrow / 1.75);
+    this.root.style.setProperty('--value-size', `${size.toFixed(1)}px`);
+    this.root.classList.toggle('far', size * scale < SMALLEST);
   }
 }
 

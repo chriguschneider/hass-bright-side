@@ -1,8 +1,8 @@
 // The automatic layout (ADR-0011): right without anybody arranging anything.
 import { describe, expect, it } from 'vitest';
 import {
-  gapOf, kindsOf, layoutOf, numbering, onEdge, placesOf, shortLabel, sideOf, turnOf,
-  EAST, NORTH, SOUTH, WEST,
+  gapOf, kindsOf, layoutOf, numbering, placesOf, shortLabel, sideOf, sunnySide, turnOf,
+  BOTTOM, LEFT, RIGHT, TOP,
 } from '../custom_components/bright_side/frontend/layout.js';
 import { BARN, count, EAST_WEST, FLAT, GABLE, HIP, STRINGS } from './card_plants.js';
 
@@ -60,17 +60,41 @@ describe('numbering', () => {
 });
 
 describe('sides of the house', () => {
-  it('turns the house so that its largest roof runs straight', () => {
-    expect(turnOf(GABLE.surfaces)).toBe(20);
-    expect(turnOf(EAST_WEST.surfaces)).toBe(5);
-    expect(turnOf([{ azimuth: 350, tilt: 30, panels: [1] }])).toBe(-10);
-    expect(turnOf([])).toBe(0);
+  const roof = (azimuth, tilt = 30) => ({ azimuth, tilt, panels: [1] });
+
+  it('puts the largest roof at the bottom when it faces the equator', () => {
+    expect(turnOf(GABLE.surfaces, 50)).toBe(20);
+    expect(sunnySide([roof(230)], 50)).toBe(230);
+    expect(sunnySide([roof(10)], -34)).toBe(10);
+    expect(sunnySide([roof(350)], -34)).toBe(350);
+    expect(turnOf([], 50)).toBe(0);
+  });
+
+  it('takes the side of the house next to the equator for any other roof', () => {
+    // East and west, a north roof in Europe, a south roof in Australia.
+    expect(sunnySide(EAST_WEST.surfaces, 50) % 360).toBe(185);
+    expect(sunnySide([roof(20)], 50) % 360).toBe(200);
+    expect(sunnySide([roof(170)], -34) % 360).toBe(350);
+    expect(sunnySide([roof(0, 3)], 50) % 360).toBe(180);
+    // Without a place the house is taken to be in the north.
+    expect(sunnySide([roof(20)], undefined) % 360).toBe(200);
+  });
+
+  it('believes a roof to either pole between the tropics', () => {
+    expect(sunnySide([roof(0)], 5)).toBe(0);
+    expect(sunnySide([roof(180)], -5)).toBe(180);
+    expect(sunnySide([roof(90)], 5) % 360).toBe(180);
+  });
+
+  it('turns the house when somebody wants it otherwise', () => {
+    const south = (rotate) => layoutOf(GABLE, { rotate }).blocks[0].side;
+    expect([undefined, 90, 180, 270].map(south)).toEqual([BOTTOM, LEFT, TOP, RIGHT]);
   });
 
   it('finds the side of a direction', () => {
-    expect([0, 90, 180, 270, 359].map((a) => sideOf(a, 0))).toEqual([NORTH, EAST, SOUTH, WEST, NORTH]);
-    expect(sideOf(20, 20)).toBe(NORTH);
-    expect(sideOf(-80, 10)).toBe(WEST);
+    expect([0, 90, 180, 270, 359].map((a) => sideOf(a, 0))).toEqual([TOP, RIGHT, BOTTOM, LEFT, TOP]);
+    expect(sideOf(20, 20)).toBe(TOP);
+    expect(sideOf(-80, 10)).toBe(LEFT);
   });
 
   it('takes a flat roof for the house when there is no other', () => {
@@ -126,6 +150,18 @@ describe('automatic layout', () => {
     (_, plant) => expect(faults(layoutOf(plant))).toEqual([]),
   );
 
+  it('leaves room for the names in the editor', () => {
+    expect(faults(layoutOf(GABLE, {}, { names: true }))).toEqual([]);
+    const heights = (names) => layoutOf(GABLE, {}, { names }).blocks.map((b) => b.h);
+    heights(false).forEach((h, i) => expect(heights(true)[i]).toBe(h + 12));
+  });
+
+  it('sees the sun from the middle of roofs and walls', () => {
+    const { house, blocks: all } = layoutOf(GABLE);
+    const garage = all.find((b) => b.kind === 'flat');
+    expect(house.x + house.w).toBeLessThan(garage.x);
+  });
+
   it('draws any plant without overlaps', () => {
     // A small generator with a fixed start: the same plants on every run.
     let seed = 1;
@@ -144,7 +180,7 @@ describe('automatic layout', () => {
         })),
         facades: Array.from({ length: below(5) }, (_, i) => part(i)),
       };
-      expect([k, ...faults(layoutOf(plant))]).toEqual([k]);
+      expect([k, ...faults(layoutOf(plant, {}, { latitude: below(180) - 90, names: k % 2 === 1 }))]).toEqual([k]);
     }
   });
 
@@ -167,7 +203,7 @@ describe('automatic layout', () => {
   });
 
   it('draws a bar per facade, and none when they are switched off', () => {
-    expect(layoutOf(GABLE).bars.map((b) => b.side)).toEqual([SOUTH, EAST]);
+    expect(layoutOf(GABLE).bars.map((b) => b.side)).toEqual([BOTTOM, RIGHT]);
     expect(layoutOf(GABLE, { facades: false }).bars).toEqual([]);
   });
 
@@ -184,7 +220,7 @@ describe('changes of the owner', () => {
     for (const key of ['South roof', 'south_roof']) {
       const b = blocks(GABLE, { surfaces: { [key]: { move: [1, 2] } } })['South roof'];
       expect(b.x - blocks(GABLE)['South roof'].x).toBe(45);
-      expect(b.y - blocks(GABLE)['South roof'].y).toBe(62);
+      expect(b.y - blocks(GABLE)['South roof'].y).toBe(74);
     }
   });
 
@@ -240,13 +276,5 @@ describe('changes of the owner', () => {
     expect(gapOf(b, 2, 2, true)).toEqual({ row: 1, column: 2, width: 2, height: 2 });
     expect(gapOf(b, 1, 1, false)).toEqual({ row: 1, column: 2, width: 1, height: 1 });
     expect(gapOf(blocks(BARN).Barn, 1, 1, false)).toEqual({ row: 6, column: 1, width: 1, height: 1 });
-  });
-});
-
-describe('sun on the edge', () => {
-  const box = { x: 0, y: 0, w: 100, h: 60 };
-  it('stands where the sun is, seen from the turned house', () => {
-    expect(onEdge(box, 180, 0, 10)).toMatchObject({ x: expect.closeTo(50), y: expect.closeTo(70) });
-    expect(onEdge(box, 110, 20, 10)).toMatchObject({ x: expect.closeTo(110), y: expect.closeTo(30) });
   });
 });

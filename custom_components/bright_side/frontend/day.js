@@ -4,14 +4,15 @@
 export const STEP_MINUTES = 5;
 const STEP_MS = STEP_MINUTES * 60_000;
 
-const WATTS = { mW: 0.001, W: 1, kW: 1000, MW: 1_000_000 };
+// Power in W, energy in kWh.
+const UNITS = { mW: 0.001, W: 1, kW: 1000, MW: 1_000_000, Wh: 0.001, kWh: 1, MWh: 1000 };
 
-/** A state as a number, in watts when its unit is one of power. */
+/** A state as a number, power in watts and energy in kilowatt hours. */
 export function numberOf(stateObj) {
   if (!stateObj || stateObj.state === '' || stateObj.state === null) return null;
   const value = Number(stateObj.state);
   if (!Number.isFinite(value)) return null;
-  return value * (WATTS[stateObj.attributes?.unit_of_measurement] ?? 1);
+  return value * (UNITS[stateObj.attributes?.unit_of_measurement] ?? 1);
 }
 
 /** Midnight of the day `now` is in, in the time zone of the house. */
@@ -90,7 +91,7 @@ const OVERLAP = 12;
  * without statistics would otherwise deliver every change of the whole day
  * every five minutes.
  */
-export async function loadDay(hass, { power, irradiance, shade }, now = new Date(), previous = null) {
+export async function loadDay(hass, { power, irradiance, forecast = [] }, now = new Date(), previous = null) {
   const zone = hass.config?.time_zone;
   const start = midnight(now, zone);
   const steps = Math.floor((now.getTime() - start) / STEP_MS);
@@ -121,7 +122,7 @@ export async function loadDay(hass, { power, irradiance, shade }, now = new Date
         units: { power: 'W' },
       })
     : {};
-  day.history ??= [...measured.filter((id) => !statistics[id]?.length), ...shade];
+  day.history ??= [...measured.filter((id) => !statistics[id]?.length), ...forecast];
   for (const id of measured) {
     if (!day.history.includes(id)) keep(id, fromStatistics(statistics[id] ?? [], begin, steps - from));
   }
@@ -138,7 +139,7 @@ export async function loadDay(hass, { power, irradiance, shade }, now = new Date
     for (const id of day.history) {
       const unit = hass.states[id]?.attributes?.unit_of_measurement;
       if (history[id]?.length || before?.series[id]) {
-        keep(id, resample(history[id] ?? [], begin, steps - from, WATTS[unit] ?? 1));
+        keep(id, resample(history[id] ?? [], begin, steps - from, UNITS[unit] ?? 1));
       }
     }
   } catch (error) {
@@ -167,27 +168,81 @@ export function sharedDay(hass, sensors) {
   return entry.promise;
 }
 
-/** Energy of one sensor so far, in kWh; null when nothing was recorded. */
-export function energyOf(day, id) {
-  const values = (day?.series[id] ?? []).filter((v) => v !== null);
+const isKnown = (v) => v !== null && v !== undefined;
+
+/**
+ * The values with their gaps closed by a straight line. After a restart of
+ * Home Assistant some steps are missing; the panels delivered all the same.
+ * Nothing is added before the first and after the last value.
+ */
+export function filled(values) {
+  const result = [...values];
+  let last = -1;
+  values.forEach((value, i) => {
+    if (!isKnown(value)) return;
+    if (last >= 0) {
+      for (let k = last + 1; k < i; k++) {
+        result[k] = values[last] + ((value - values[last]) * (k - last)) / (i - last);
+      }
+    }
+    last = i;
+  });
+  return result;
+}
+
+/**
+ * Energy of one sensor in kWh, of the whole day or up to a step; null when
+ * nothing was recorded until then.
+ */
+export function energyOf(day, id, until = Infinity) {
+  const values = filled(day?.series[id] ?? []).slice(0, until).filter(isKnown);
   if (!values.length) return null;
   return (values.reduce((a, b) => a + b, 0) * STEP_MINUTES) / 60 / 1000;
 }
 
-/** First and last step in which the plant delivered, or null. */
-export function daylight(day, ids) {
-  if (!day) return null;
-  const lit = (step) => ids.some((id) => (day.series[id]?.[step] ?? 0) >= 1);
-  let first = 0;
-  while (first < day.steps && !lit(first)) first++;
-  if (first >= day.steps) return null;
-  let last = day.steps - 1;
-  while (!lit(last)) last--;
-  return { first, last };
+/** The last step in which one of the sensors has a value, or -1. */
+export const lastStep = (day, ids) =>
+  Math.max(-1, ...ids.map((id) => (day?.series[id] ?? []).findLastIndex(isKnown)));
+
+/**
+ * What a sensor said when the sun rose: the last value until then, or the
+ * first of the hour after it (Home Assistant was not running). Else null.
+ */
+export function atSunrise(day, id, rise) {
+  const values = day?.series[id];
+  if (!values || !Number.isFinite(rise)) return null;
+  const step = Math.floor((rise - day.start) / STEP_MS);
+  return values.slice(0, step + 1).findLast(isKnown) ?? values.slice(step + 1, step + 13).find(isKnown) ?? null;
+}
+
+const QUARTER = 3;
+
+/**
+ * Bars of a quarter of an hour from `from` to `to`: { time, value, ahead }.
+ *
+ * Measured is the sum of `ids`, a quarter without any value has none. What
+ * lies ahead comes from `forecast`, { ISO time: value }.
+ */
+export function barsOf(day, ids, from, to, forecast = {}) {
+  const length = QUARTER * STEP_MS;
+  const ahead = new Map(Object.entries(forecast).map(([at, value]) => [Date.parse(at), value]));
+  const series = ids.map((id) => day.series[id] ?? []).map((raw) => ({ raw, whole: filled(raw) }));
+  const bars = [];
+  for (let time = day.start + Math.floor((from - day.start) / length) * length; time < to; time += length) {
+    const step = Math.round((time - day.start) / STEP_MS);
+    const within = (values) => values.slice(step, step + QUARTER).filter(isKnown);
+    if (series.some(({ raw }) => within(raw).length)) {
+      const means = series.map(({ whole }) => within(whole)).filter((v) => v.length)
+        .map((v) => v.reduce((a, b) => a + b, 0) / v.length);
+      bars.push({ time, value: means.reduce((a, b) => a + b, 0), ahead: false });
+    }
+    else bars.push({ time, value: step >= day.steps - 1 ? ahead.get(time) ?? null : null, ahead: true });
+  }
+  return bars;
 }
 
 /**
- * Azimuth and elevation of the sun in degrees. The low-precision formula of
+ * Azimuth, elevation and declination of the sun in degrees. The low-precision formula of
  * the Astronomical Almanac, the same as in engine/sun.py.
  */
 export function sunAt(time, latitude, longitude) {
@@ -209,5 +264,69 @@ export function sunAt(time, latitude, longitude) {
     -Math.sin(angle),
     Math.tan(declination) * Math.cos(lat) - Math.sin(lat) * Math.cos(angle),
   );
-  return { azimuth: (azimuth / rad + 360) % 360, elevation: elevation / rad };
+  return { azimuth: (azimuth / rad + 360) % 360, elevation: elevation / rad, declination: declination / rad };
+}
+
+// The upper edge of the sun is on the horizon, refraction included.
+const HORIZON = -0.833;
+const DAY_MS = 86_400_000;
+// A sun that passes closer to the zenith than this is drawn as if the house
+// stood this many degrees away from it.
+const ZENITH = 10;
+
+/**
+ * The direction in which the sun is drawn.
+ *
+ * Below a sun that passes overhead it is due east all morning and due west all
+ * afternoon: on a dial it would stand still for hours and then jump. Moving
+ * the house a few degrees spreads the day out. The direction is off by less
+ * than that while the sun is low, and means little when it is high.
+ */
+export function drawnAzimuth(time, latitude, longitude) {
+  const sun = sunAt(time, latitude, longitude);
+  const gap = latitude - sun.declination;
+  if (Math.abs(gap) >= ZENITH) return sun.azimuth;
+  return sunAt(time, sun.declination + (gap < 0 ? -ZENITH : ZENITH), longitude).azimuth;
+}
+
+/**
+ * The day of the sun around `now`: { up, rise, set, from, to, path }.
+ *
+ * `rise` and `set` are null while the sun does not cross the horizon; `from`
+ * is null when it does not come up at all. The day is the one that is going
+ * on, also when the sun sets after midnight; at night it is the one that lies
+ * between `start` and `end`. `path` has a direction every five minutes.
+ */
+export function sunDay(now, start, end, latitude, longitude) {
+  const height = (time) => sunAt(time, latitude, longitude).elevation - HORIZON;
+  const cross = (a, b) => {
+    const rising = height(b) >= 0;
+    for (let n = 0; n < 16; n++) {
+      const m = (a + b) / 2;
+      if (height(m) >= 0 === rising) b = m;
+      else a = m;
+    }
+    return b;
+  };
+  const runs = [];
+  let lit = false;
+  for (let time = start - DAY_MS; time <= end + DAY_MS; time += STEP_MS) {
+    const next = height(time) >= 0;
+    if (next && !lit) runs.push({ rise: time > start - DAY_MS ? cross(time - STEP_MS, time) : null, set: null });
+    if (!next && lit) runs.at(-1).set = cross(time - STEP_MS, time);
+    lit = next;
+  }
+  const inside = (r) => Math.min(r.set ?? Infinity, end) - Math.max(r.rise ?? -Infinity, start);
+  const up = height(now) >= 0;
+  const run =
+    (up && runs.find((r) => (r.rise ?? -Infinity) <= now && now <= (r.set ?? Infinity))) ||
+    runs.filter((r) => inside(r) > 0).sort((a, b) => inside(b) - inside(a))[0];
+  if (!run) return { up, rise: null, set: null, from: null, to: null, path: [] };
+  const endless = run.rise === null || run.set === null || run.set - run.rise > DAY_MS;
+  const [from, to] = endless ? [start, end] : [run.rise, run.set];
+  const path = [];
+  const point = (time) => path.push({ time, azimuth: drawnAzimuth(time, latitude, longitude) });
+  for (let time = from; time < to; time += STEP_MS) point(time);
+  point(to);
+  return { up, rise: endless ? null : run.rise, set: endless ? null : run.set, from, to, path };
 }

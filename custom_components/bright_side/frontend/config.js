@@ -5,6 +5,8 @@
 import { changesOf, gapOf, placesOf } from './layout.js';
 
 const OBSTACLES = ['dormer', 'chimney', 'window'];
+const LOOKS = ['home-assistant', 'bubble'];
+const TURNS = [0, 90, 180, 270];
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isPair = (v) => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite);
 
@@ -24,6 +26,8 @@ export function validateConfig(config) {
   // A key without a value is what is left when somebody deletes the lines
   // below it.
   config = withoutNulls(config);
+  if (config.look !== undefined && !LOOKS.includes(config.look)) fail(`"look" must be one of: ${LOOKS.join(', ')}`);
+  if (config.rotate !== undefined && !TURNS.includes(config.rotate)) fail(`"rotate" must be one of: ${TURNS.join(', ')}`);
   if (config.surfaces !== undefined && !isObject(config.surfaces)) {
     fail('"surfaces" must list the surfaces by name');
   }
@@ -70,12 +74,14 @@ const DEFAULTS = (value) =>
   (Array.isArray(value) && value.every((v) => v === 0)) ||
   (typeof value === 'object' && !Array.isArray(value) && isEmpty(value));
 
+const AUTOMATIC = { look: LOOKS[0], rotate: 0 };
+
 /** Set or, with an empty value, remove settings of the card itself. */
 export function withOptions(config, patch) {
   const next = { ...config, ...patch };
   for (const [key, value] of Object.entries(next)) {
-    // `false` is a choice here: facades and slider are shown by default.
-    if (value === undefined || value === null || value === '' || value === true) delete next[key];
+    // `false` is a choice here: facades and numbers are shown by default.
+    if ([undefined, null, '', true].includes(value) || value === AUTOMATIC[key]) delete next[key];
   }
   return next;
 }

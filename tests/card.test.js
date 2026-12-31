@@ -1,14 +1,16 @@
 // The card in Node: configuration, the values of the day and version sync.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  BrightSideCard, CARD_TAG, CARD_VERSION, cellsOf, weakOf,
-} from '../custom_components/bright_side/frontend/bright-side-card.js';
+import { BrightSideCard, CARD_TAG, CARD_VERSION } from '../custom_components/bright_side/frontend/bright-side-card.js';
 import { validateConfig } from '../custom_components/bright_side/frontend/config.js';
 import {
-  daylight, energyOf, fromStatistics, loadDay, midnight, numberOf, resample, sunAt,
+  atSunrise, barsOf, drawnAzimuth, energyOf, filled, fromStatistics, lastStep, loadDay, midnight, numberOf, resample,
+  sunAt, sunDay,
 } from '../custom_components/bright_side/frontend/day.js';
 import { LANGUAGES, textFor } from '../custom_components/bright_side/frontend/text.js';
+import {
+  bestOf, blockedAt, cellsOf, headline, shadeOf, sumOf,
+} from '../custom_components/bright_side/frontend/values.js';
 import { GABLE, STRINGS } from './card_plants.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -38,7 +40,13 @@ describe('configuration', () => {
       .toEqual({ surfaces: { Wall: { columns: 2 } } });
   });
 
+  it('still takes a key of an earlier version', () => {
+    expect(validateConfig({ slider: false, look: 'bubble', rotate: 90 })).toEqual({ slider: false, look: 'bubble', rotate: 90 });
+  });
+
   it.each([
+    [{ look: 'round' }, /home-assistant, bubble/],
+    [{ rotate: 45 }, /0, 90, 180, 270/],
     [{ surfaces: [] }, /surfaces/],
     [{ surfaces: { Roof: { columns: 0 } } }, /columns/],
     [{ surfaces: { Roof: { move: 3 } } }, /move/],
@@ -61,32 +69,55 @@ describe('cells', () => {
     expect(cellsOf(STRINGS)[0]).toMatchObject({ label: null, power: 'sensor.south_string', rated: 2000 });
   });
 
+  const cells = cellsOf(GABLE);
+  const watts = new Map(cells.map((c) => [c.key, c.surface.name === 'North roof' ? 60 : 300]));
+  watts.set(cells[1].key, 100);
+  watts.set(cells[2].key, null);
+
   it('compares a panel with the best one of its own surface', () => {
-    const cells = cellsOf(GABLE);
-    const watts = new Map(cells.map((c) => [c.key, c.surface.name === 'North roof' ? 60 : 300]));
-    watts.set(cells[1].key, 100);
-    watts.set(cells[2].key, null);
-    expect([...weakOf(cells, watts).weak]).toEqual([cells[1].key]);
+    expect([...shadeOf(cells, watts, new Map())]).toEqual([[cells[1].key, 'weak']]);
+    expect(bestOf(cells, watts).get('south_roof')).toEqual({ cell: cells[0], value: 300 });
     // Too little light to call anything weak.
     const dim = new Map(cells.map((c, i) => [c.key, i ? 40 : 5]));
-    expect(weakOf(cells, dim)).toMatchObject({ compared: false, weak: new Set() });
+    expect(shadeOf(cells, dim, new Map()).size).toBe(0);
+  });
+
+  it('knows a shade that was learned, but only as far as it goes', () => {
+    const state = (share) => shadeOf(cells, watts, new Map([[cells[1].key, share], [cells[0].key, 0.9]])).get(cells[1].key);
+    expect([0.05, 0.4, 0.5, 1].map(state)).toEqual(['weak', 'weak', 'known', 'known']);
+  });
+
+  it('looks the learned shade up by the position of the sun', () => {
+    const shading = { azimuth: 10, elevation: 6, panels: [{ surface: 'south_roof', panel: '1.1', blocked: { '18/3': 0.4 } }] };
+    expect([...blockedAt(shading, { azimuth: 185, elevation: 20 })]).toEqual([[cells[0].key, 0.4]]);
+    expect([...blockedAt(shading, { azimuth: 195, elevation: 20 })]).toEqual([[cells[0].key, 0]]);
+    expect(blockedAt(shading, { azimuth: 185, elevation: -2 }).size).toBe(0);
+    expect(blockedAt(null, { azimuth: 185, elevation: 20 }).size).toBe(0);
   });
 });
 
-describe('summary', () => {
-  const summary = (watts) => {
-    const card = new BrightSideCard();
-    card._cells = cellsOf(GABLE);
-    card._words = textFor('en');
-    const all = new Map(card._cells.map((c, i) => [c.key, watts(i)]));
-    return card._summary({ energy: false, watts: all, kwh: new Map(), ...weakOf(card._cells, all) }).join(' ');
-  };
+describe('the headline', () => {
+  it('fills the bar with what was delivered, of all that is expected', () => {
+    expect(headline({ delivered: 3, remaining: 1, tomorrow: 9, over: false })).toEqual({
+      share: 0.75, left: { key: 'delivered' }, right: { key: 'toCome', value: 1 },
+    });
+    expect(headline({ delivered: 0, remaining: 0, tomorrow: null, over: false }).share).toBe(0);
+  });
 
-  it('does not call silent panels equal', () => {
-    expect(summary(() => 300)).toBe('All panels of a surface deliver about the same.');
-    expect(summary((i) => (i ? 300 : null))).toBe('1 panel reports no value.');
-    expect(summary((i) => (i > 1 ? 300 : i ? 20 : null))).toMatch(/^1 panel delivers clearly less .* 1 panel reports no value\.$/);
-    expect(summary(() => null)).toBe('No panel reports a value.');
+  it('is full after sunset and looks ahead', () => {
+    expect(headline({ delivered: 4, remaining: 0, tomorrow: 5.6, over: true })).toEqual({
+      share: 1, left: { key: 'dayDone' }, right: { key: 'tomorrowAbout', value: 5.6 },
+    });
+  });
+
+  it('invents nothing without a forecast or a recorder', () => {
+    expect(headline({ delivered: 4, remaining: null, tomorrow: null, over: false })).toEqual({
+      share: null, left: { key: 'delivered' }, right: null,
+    });
+    expect(headline({ delivered: null, remaining: 2, tomorrow: null, over: false }).share).toBeNull();
+    expect(headline({ delivered: null, remaining: null, tomorrow: null, over: true })).toMatchObject({ share: null, right: null });
+    expect(sumOf([null, 1, undefined, 2])).toBe(3);
+    expect(sumOf([null])).toBeNull();
   });
 });
 
@@ -95,6 +126,8 @@ describe('values', () => {
     const state = (s, unit) => ({ state: s, attributes: { unit_of_measurement: unit } });
     expect(numberOf(state('1.5', 'kW'))).toBe(1500);
     expect(numberOf(state('12', '%'))).toBe(12);
+    expect(numberOf(state('1500', 'Wh'))).toBe(1.5);
+    expect(numberOf(state('1.5', 'kWh'))).toBe(1.5);
     for (const s of ['unavailable', 'unknown', '']) expect(numberOf(state(s, 'W'))).toBeNull();
     expect(numberOf(undefined)).toBeNull();
   });
@@ -125,13 +158,43 @@ describe('the day', () => {
     expect(resample([{ s: 'off', lu: s }, { s: 'on', lu: s + 300 }], start, 2)).toEqual([0, 1]);
   });
 
-  it('adds up energy and finds the light hours', () => {
-    const day = { start, steps: 5, series: { a: [0, null, 1200, 1200, 0], b: [0, 0, 0, 0, 0] } };
-    expect(energyOf(day, 'a')).toBeCloseTo(0.2);
+  it('adds up energy, also over a gap in the values', () => {
+    const day = { start, steps: 5, series: { a: [0, null, 1200, 1200, 0], b: [null, null, 1200, null, null] } };
+    // The gap counts as the 600 W between its neighbours: 3000 W for 5 minutes.
+    expect(energyOf(day, 'a')).toBeCloseTo(0.25);
+    expect(energyOf(day, 'a', 2)).toBeCloseTo(0.05);
+    // Before the first and after the last value nothing is added.
+    expect(energyOf(day, 'b')).toBeCloseTo(0.1);
+    expect(energyOf(day, 'b', 2)).toBeNull();
     expect(energyOf(day, 'gone')).toBeNull();
-    expect(daylight(day, ['a', 'b'])).toEqual({ first: 2, last: 3 });
-    expect(daylight(day, ['b'])).toBeNull();
-    expect(daylight(null, ['a'])).toBeNull();
+    expect(energyOf(null, 'a')).toBeNull();
+    expect(filled([null, 3, null, null, 6, null])).toEqual([null, 3, 4, 5, 6, null]);
+    expect(lastStep(day, ['a', 'b'])).toBe(4);
+    expect(lastStep(day, ['b', 'gone'])).toBe(2);
+    expect(lastStep(null, ['a'])).toBe(-1);
+  });
+
+  it('remembers what was expected at sunrise', () => {
+    const day = { start, series: { f: [9, null, 7, null, 5], late: [null, null, null, null, 4], never: [] } };
+    const rise = start + 3.5 * 300_000;
+    expect(atSunrise(day, 'f', rise)).toBe(7);
+    expect(atSunrise(day, 'late', rise)).toBe(4);
+    expect(atSunrise(day, 'never', rise)).toBeNull();
+    expect(atSunrise(day, 'f', null)).toBeNull();
+    expect(atSunrise(null, 'f', rise)).toBeNull();
+  });
+
+  it('makes bars of a quarter of an hour, measured and expected', () => {
+    const quarter = (n) => start + n * 900_000;
+    const day = { start, steps: 10, series: {
+      a: [1, 2, 3, null, null, null, 4, null, 8, null], b: [10, 10, 10, null, null, null, null, 20, 20, null],
+    } };
+    const forecast = Object.fromEntries([1, 2, 3, 4].map((n) => [new Date(quarter(n)).toISOString(), 100 * n]));
+    const bars = barsOf(day, ['a', 'b'], quarter(0) + 60_000, quarter(5), forecast);
+    expect(bars.map((b) => [b.time, b.ahead])).toEqual([0, 1, 2, 3, 4].map((n) => [quarter(n), ![0, 2].includes(n)]));
+    // A quarter nobody measured stays empty; the forecast is not a measurement.
+    expect(bars.map((b) => b.value)).toEqual([12, null, expect.closeTo(6 + 58 / 3, 5), 300, 400]);
+    expect(barsOf(day, ['a'], quarter(3), quarter(4))[0].value).toBeNull();
   });
 
   it('asks the statistics first and the history for the rest', async () => {
@@ -145,15 +208,15 @@ describe('the day', () => {
         asked.push([message.type, message.statistic_ids ?? message.entity_ids]);
         return message.type.startsWith('recorder')
           ? { 'sensor.a': [{ start: begin, mean: 5 }] }
-          : { 'sensor.b': [{ s: '2', lu: begin / 1000 }], 'binary_sensor.c': [{ s: 'on', lu: begin / 1000 }] };
+          : { 'sensor.b': [{ s: '2', lu: begin / 1000 }], 'sensor.c': [{ s: '1', lu: begin / 1000 }] };
       },
     };
-    const day = await loadDay(hass, { power: ['sensor.a', 'sensor.b'], irradiance: [], shade: ['binary_sensor.c'] }, now);
+    const day = await loadDay(hass, { power: ['sensor.a', 'sensor.b'], irradiance: [], forecast: ['sensor.c'] }, now);
     expect(asked).toEqual([
       ['recorder/statistics_during_period', ['sensor.a', 'sensor.b']],
-      ['history/history_during_period', ['sensor.b', 'binary_sensor.c']],
+      ['history/history_during_period', ['sensor.b', 'sensor.c']],
     ]);
-    expect(day.series).toEqual({ 'sensor.a': [5, null], 'sensor.b': [2000, 2000], 'binary_sensor.c': [1, 1] });
+    expect(day.series).toEqual({ 'sensor.a': [5, null], 'sensor.b': [2000, 2000], 'sensor.c': [1, 1] });
     expect(new Date(day.end).toISOString()).toBe('2026-01-11T00:00:00.000Z');
   });
 
@@ -171,7 +234,7 @@ describe('the day', () => {
           : { 'sensor.b': [{ s: '3', lu: from / 1000 }] };
       },
     };
-    const sensors = { power: ['sensor.a', 'sensor.b'], irradiance: [], shade: [] };
+    const sensors = { power: ['sensor.a', 'sensor.b'], irradiance: [] };
     const first = await loadDay(hass, sensors, new Date(begin + 100 * 300_000));
     const next = await loadDay(hass, sensors, new Date(begin + 101 * 300_000), first);
     expect(asked).toEqual([['recorder', 0], ['history', 0], ['recorder', 88], ['history', 88]]);
@@ -196,7 +259,7 @@ describe('the day', () => {
         return { 'sensor.a': [{ start: begin, mean: 5 }] };
       },
     };
-    const day = await loadDay(hass, { power: ['sensor.a', 'sensor.b'], irradiance: [], shade: [] }, new Date(begin + 300_000));
+    const day = await loadDay(hass, { power: ['sensor.a', 'sensor.b'], irradiance: [] }, new Date(begin + 300_000));
     expect(day.series).toEqual({ 'sensor.a': [5] });
     expect(warn).toHaveBeenCalledOnce();
     warn.mockRestore();
@@ -211,6 +274,161 @@ describe('the day', () => {
     const sun = sunAt(Date.UTC(...when), 51.5, 0);
     expect(sun.azimuth).toBeCloseTo(azimuth, 3);
     expect(sun.elevation).toBeCloseTo(elevation, 3);
+  });
+});
+
+describe('the day of the sun', () => {
+  const HOUR = 3_600_000;
+  const on = (when, latitude, longitude = 0, hour = 12) => {
+    const start = Date.parse(`${when}T00:00:00Z`) - longitude * 240_000;
+    return { start, sun: sunDay(start + hour * HOUR, start, start + 24 * HOUR, latitude, longitude) };
+  };
+
+  it('rises and sets when the almanac says so', () => {
+    // Greenwich, 21 June 2026: 03:43 and 20:21 UTC; 21 December: 08:04, 15:53.
+    for (const [when, rise, set] of [['2026-06-21', 3.72, 20.36], ['2026-12-21', 8.06, 15.89]]) {
+      const { start, sun } = on(when, 51.48);
+      expect((sun.rise - start) / HOUR).toBeCloseTo(rise, 1);
+      expect((sun.set - start) / HOUR).toBeCloseTo(set, 1);
+      expect(sun.path[0].time).toBe(sun.rise);
+      expect(sun.path.at(-1).time).toBe(sun.set);
+    }
+  });
+
+  it('knows day and night', () => {
+    expect(on('2026-06-21', 51, 0, 12).sun.up).toBe(true);
+    expect(on('2026-06-21', 51, 0, 23).sun.up).toBe(false);
+  });
+
+  it('never ends or never begins beyond the polar circles', () => {
+    const { start, sun } = on('2026-06-21', 70);
+    expect(sun).toMatchObject({ up: true, rise: null, set: null, from: start, to: start + 24 * HOUR });
+    expect(on('2026-12-21', 70).sun).toMatchObject({ up: false, from: null, path: [] });
+  });
+
+  it('is still the day before while the sun sets after midnight', () => {
+    // At 65.5° in June the sun is down for an hour only, around 0:00.
+    const start = Date.UTC(2026, 5, 21, 0);
+    const late = sunDay(start + 0.1 * HOUR, start, start + 24 * HOUR, 65.5, -15);
+    expect(late.up).toBe(true);
+    expect(late.rise).toBeLessThan(start);
+    expect(late.set).toBeGreaterThan(start);
+  });
+
+  it('spreads a day out on which the sun passes overhead', () => {
+    const { sun } = on('2026-03-20', 1);
+    const during = (from, to) => sun.path.filter((p) => p.azimuth > from && p.azimuth < to).length * 5;
+    // Minutes the sun spends between south-east and south-west.
+    expect(during(135, 225)).toBeGreaterThan(60);
+    // Elsewhere it is drawn where it is.
+    const when = Date.UTC(2026, 5, 21, 9);
+    expect(drawnAzimuth(when, 47, 8)).toBe(sunAt(when, 47, 8).azimuth);
+    expect(Math.abs(drawnAzimuth(Date.UTC(2026, 2, 20, 8), 1, 0) - sunAt(Date.UTC(2026, 2, 20, 8), 1, 0).azimuth)).toBeLessThan(10);
+  });
+});
+
+describe('pop-ups', () => {
+  const HOUR = 3_600_000;
+  const start = Date.UTC(2026, 5, 15);
+  const plant = { ...GABLE, entry_id: 'plant', forecast: { today: 'sensor.today', remaining_today: 'sensor.rest', tomorrow: 'sensor.tomorrow' } };
+  const watt = (value) => ({ state: String(value), attributes: { unit_of_measurement: 'W' } });
+
+  /** A card at 13:00 with every panel at 200 W since 8:00, the second at 60 W. */
+  const cardWith = (extra = {}, admin = true) => {
+    const card = new BrightSideCard();
+    card._config = {};
+    card._words = textFor('en');
+    card._take(plant);
+    const { power: second } = card._cells[1];
+    const states = Object.fromEntries(card._cells.map((c) => [c.power, watt(c.power === second ? 60 : 200)]));
+    card._hass = {
+      language: 'en', user: { is_admin: admin }, config: { latitude: 51.5, longitude: 0, time_zone: 'UTC' }, callWS: vi.fn(async () => null),
+      states: {
+        ...states, 'sensor.south': { state: '300', attributes: {} },
+        'sensor.today': { state: '30', attributes: { unit_of_measurement: 'kWh', watts: {} } },
+        'sensor.rest': { state: '12.34', attributes: { unit_of_measurement: 'kWh' } },
+        'sensor.tomorrow': { state: '25', attributes: { unit_of_measurement: 'kWh' } }, ...extra,
+      },
+    };
+    const steps = 13 * 12;
+    const flat = (value) => Array.from({ length: steps }, (_, i) => (i < 96 ? 0 : value));
+    card._day = { start, end: start + 24 * HOUR, steps, series: {
+      ...Object.fromEntries(card._cells.map((c) => [c.power, flat(c.power === second ? 60 : 200)])), 'sensor.today': new Array(steps).fill(33),
+    } };
+    card._shading = { azimuth: 10, elevation: 6, panels: [] };
+    card._render = vi.fn();
+    card._sun = card._sunDay(Date.now());
+    return card;
+  };
+  const rows = (model) => Object.fromEntries(model.rows);
+
+  it.each([[13], [23]])('tell about today, at %i:00', (hour) => {
+    vi.useFakeTimers({ now: start + hour * HOUR });
+    const card = cardWith();
+    const model = card._model({ today: true });
+    expect(model.title).toBe('Today');
+    expect(rows(model)).toEqual({
+      Delivered: '10.3 kWh', ...(hour === 13 ? { 'Still to come': 'about 12.3 kWh' } : {}),
+      'Estimated this morning': '33.0 kWh', Tomorrow: 'about 25.0 kWh',
+    });
+    expect(model.chart.label).toMatch(/^Course of the day, highest value 2,060 W/);
+    vi.useRealTimers();
+  });
+
+  it('tell about a panel, and about a shade nobody knows', () => {
+    vi.useFakeTimers({ now: start + 13 * HOUR });
+    const card = cardWith();
+    const [first, second] = card._cells;
+    expect(card._model({ cell: first.key })).toMatchObject({
+      title: 'South roof 1.1', note: '',
+      rows: [['Now', '200 W'], ['Today', '1.00 kWh'], ['Best panel of this surface', '200 W (1.1)'], ['Shade', 'none']],
+    });
+    const weak = card._model({ cell: second.key });
+    expect(rows(weak).Shade).toBe('not known yet');
+    expect(weak.note).toMatch(/clearly less/);
+    expect(weak.buttons.map((b) => b.name)).toEqual(['accept', 'forget', 'more']);
+
+    const { azimuth, elevation } = sunAt(Date.now(), 51.5, 0);
+    const bin = `${Math.floor(azimuth / 10)}/${Math.floor(elevation / 6)}`;
+    const learned = (share) => {
+      card._shading = { azimuth: 10, elevation: 6, panels: [{ surface: second.surface.id, panel: second.label, blocked: { [bin]: share } }] };
+      return card._model({ cell: second.key });
+    };
+    expect(rows(learned(0.7)).Shade).toBe('known, 70 % of the sun');
+    expect(learned(0.7).note).toBe('');
+    expect(rows(learned(0.2)).Shade).toBe('more than the known 20 %');
+    vi.useRealTimers();
+  });
+
+  it('let only administrators correct what was learned', async () => {
+    vi.useFakeTimers({ now: start + 13 * HOUR });
+    const card = cardWith();
+    const { key, surface, label } = card._cells[1];
+    const [accept, forget] = card._model({ cell: key }).buttons;
+    await accept.run();
+    expect(card._hass.callWS).toHaveBeenCalledWith({
+      type: 'bright_side/shading/accept', entry_id: 'plant', surface: surface.id, panel: label,
+    });
+    expect(card._note).toMatch(/^Stored/);
+    card._hass.callWS.mockRejectedValue({ code: 'no_value' });
+    card._shading = {};
+    await accept.run();
+    expect(card._note).toMatch(/^Not possible/);
+    expect(forget.sure).toBeTruthy();
+    expect(cardWith({}, false)._model({ cell: key }).buttons.map((b) => b.name)).toEqual(['more']);
+    vi.useRealTimers();
+  });
+
+  it('offer nothing to accept without the sun', () => {
+    vi.useFakeTimers({ now: start + 23 * HOUR });
+    const card = cardWith();
+    expect(card._model({ cell: card._cells[1].key }).buttons.map((b) => b.name)).toEqual(['forget', 'more']);
+    vi.useRealTimers();
+  });
+
+  it('tell about a facade', () => {
+    const model = cardWith()._model({ facade: 'south' });
+    expect(model).toMatchObject({ title: 'south', rows: [['Direct sun', '300 W/m²']] });
   });
 });
 

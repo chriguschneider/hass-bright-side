@@ -30,9 +30,12 @@ const STYLE = `
   button { font: inherit; color: var(--primary-color); background: none; border: 1px solid var(--divider-color);
     border-radius: 18px; min-height: 36px; padding: 0 14px; cursor: pointer; }
   button:focus-visible { outline: 2px solid var(--primary-color); }
+  :host { --bs-block: color-mix(in srgb, var(--primary-text-color) 5%, transparent); --bs-line: var(--divider-color);
+    --bs-panel: color-mix(in srgb, var(--primary-text-color) 13%, var(--card-background-color, #fff));
+    --bs-hover: color-mix(in srgb, var(--primary-text-color) 20%, var(--card-background-color, #fff)); --bs-press: var(--bs-hover); }
   ${PICTURE_STYLE}
-  svg.house .number { display: inline; transform: translateY(8px); }
-  svg.house .number:not(.long) { font-size: 13px; }
+  svg.house .value.long { font-size: 10px; }
+  svg.house .fill { display: none; }
   svg.house .obstacle { pointer-events: auto; }
   svg.house .name { fill: var(--primary-text-color); }
   svg.house [data-focus] { cursor: grab; outline: none; }
@@ -40,7 +43,7 @@ const STYLE = `
   svg.house .handle.chosen, svg.house .handle:focus-visible { fill-opacity: 0.3; }
   svg.house .obstacle.chosen rect, svg.house .obstacle.chosen path, svg.house .obstacle:focus-visible path,
   svg.house .obstacle:focus-visible rect { stroke: var(--primary-color); stroke-width: 2.5; }
-  svg.house .cell rect { fill: color-mix(in srgb, var(--energy-solar-color, #ff9800) 25%, var(--card-background-color, #fff)); }
+  svg.house .cell.chosen .panel { stroke: var(--primary-text-color); stroke-width: 2.5; }
   svg.house.placing .block:not(.placing) { opacity: 0.25; }
   svg.house .slot { fill: color-mix(in srgb, var(--primary-color) 14%, var(--card-background-color, #fff)); stroke: var(--primary-color);
     stroke-dasharray: 3 3; cursor: pointer; }
@@ -92,13 +95,18 @@ export class BrightSideCardEditor extends Base {
     if (!this._body) {
       // The general form stays: rebuilding it would take the cursor away
       // while somebody types the title.
+      const select = (options) => ({
+        select: { mode: 'dropdown', options: Object.entries(options).map(([value, key]) => ({ value, label: words(key) })) },
+      });
       this._general = this._form(
         [
           { name: 'title', selector: { text: {} } },
           { name: 'facades', selector: { boolean: {} } },
-          { name: 'slider', selector: { boolean: {} } },
+          { name: 'numbers', selector: { boolean: {} } },
+          { name: 'look', selector: select({ 'home-assistant': 'lookHomeAssistant', bubble: 'lookBubble' }) },
+          { name: 'rotate', selector: select({ 0: 'rotate0', 90: 'rotate90', 180: 'rotate180', 270: 'rotate270' }) },
         ],
-        (value) => this._save(withOptions(this._config, value)),
+        (value) => this._save(withOptions(this._config, { ...value, rotate: Number(value.rotate ?? 0) })),
       );
       this._body = html('div');
       this._hintLine = html('p');
@@ -107,8 +115,10 @@ export class BrightSideCardEditor extends Base {
       this._tools = html('div');
       root.replaceChildren(html('style', { textContent: STYLE }), this._general, this._body);
     }
-    const { title, facades, slider } = this._config;
-    this._general.data = { title, facades: facades !== false, slider: slider !== false };
+    const { title, facades, numbers, look, rotate } = this._config;
+    this._general.data = {
+      title, facades: facades !== false, numbers: numbers !== false, look: look ?? 'home-assistant', rotate: String(rotate ?? 0),
+    };
     if (!this._plant) {
       this._body.replaceChildren(html('p', { textContent: words(this._failed ? 'missing' : 'loading') }));
       return;
@@ -150,8 +160,10 @@ export class BrightSideCardEditor extends Base {
   _draw() {
     const words = this._words;
     // Without facades: they cannot be arranged and would only be in the way.
-    const layout = (this._layout = layoutOf(this._plant, { ...this._config, facades: false }));
-    const picture = (this._picture = new Picture(layout, words, STEP.x + 4));
+    const layout = (this._layout = layoutOf(this._plant, { ...this._config, facades: false }, {
+      latitude: this._hass.config?.latitude, names: true,
+    }));
+    const picture = (this._picture = new Picture(layout, words, { margin: STEP.x + 4, labels: true }));
     const { root } = picture;
     if (this._chosen && !this._find(this._chosen)) this._chosen = null;
     const chosen = JSON.stringify(this._chosen ?? null);

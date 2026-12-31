@@ -7,17 +7,18 @@
 // configuration stores. The *picture* has x to the right and y down, in the
 // units of the drawing.
 
-const WIDE = { w: 42, h: 28 };
-const UPRIGHT = { w: 32, h: 40 };
+const WIDE = { w: 42, h: 34 };
+const UPRIGHT = { w: 34, h: 44 };
 const GAP = 3;
 const PAD = 5;
+// The line with the name of a surface, only in the editor.
 const HEADER = 17;
 // About the width of a letter of the header; the drawing cannot be measured
 // before it is on the screen.
 const LETTER = 6.2;
-const BAR = 8;
+const BAR = 9;
 const SPACE = 4;
-const FLAT_SPACE = 14;
+const FLAT_SPACE = 18;
 
 /** A panel cell of the default format plus its gap: the unit of `move`. */
 export const STEP = { x: WIDE.w + GAP, y: WIDE.h + GAP };
@@ -27,10 +28,17 @@ export const STEP = { x: WIDE.w + GAP, y: WIDE.h + GAP };
 const FLAT_BELOW = 12;
 const WALL_FROM = 75;
 
-export const NORTH = 0;
-export const EAST = 1;
-export const SOUTH = 2;
-export const WEST = 3;
+// The sides of the picture, clockwise.
+export const TOP = 0;
+export const RIGHT = 1;
+export const BOTTOM = 2;
+export const LEFT = 3;
+
+// Up to this angle between the main roof and the equator the roof itself is
+// the sunny side of the house, beyond it the side next to it is.
+const SUNNY_WITHIN = 60;
+// Between the tropics the sun passes on both sides of the house.
+const TROPIC = 23.4;
 
 const size = (surface) => surface.panels.length || surface.peak_power / 400;
 
@@ -43,18 +51,31 @@ export function kindsOf(surfaces) {
   return kinds.includes('roof') ? kinds : kinds.map((k) => (k === 'flat' ? 'roof' : k));
 }
 
+/** The angle between two directions, 0 to 180. */
+const between = (a, b) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+
 /**
- * Degrees by which the house is turned so that its walls run straight.
- * The largest roof decides, or the largest wall when there is no roof.
+ * The direction that points down in the picture: the sunny side of the house.
+ *
+ * That is where the largest roof faces, or the largest wall when there is no
+ * roof. When it does not face the equator (a roof to the east, a north roof in
+ * Europe, a flat one laid out any way), it is the side of the same house that
+ * does. The walls always run straight.
  */
-export function turnOf(surfaces) {
+export function sunnySide(surfaces, latitude) {
+  const equator = latitude < 0 ? 0 : 180;
   const kinds = kindsOf(surfaces);
   const wanted = ['roof', 'wall'].find((k) => kinds.includes(k));
   const candidates = surfaces.filter((_, i) => kinds[i] === wanted);
-  if (!candidates.length) return 0;
+  if (!candidates.length) return equator;
   const { azimuth } = candidates.reduce((a, b) => (size(b) > size(a) ? b : a));
-  return azimuth - Math.round(azimuth / 90) * 90;
+  if (between(azimuth, equator) <= SUNNY_WITHIN) return azimuth;
+  if (Math.abs(latitude) < TROPIC && between(azimuth, equator + 180) <= SUNNY_WITHIN) return azimuth;
+  return [90, 180, 270].map((d) => azimuth + d).reduce((a, b) => (between(b, equator) < between(a, equator) ? b : a));
 }
+
+/** Degrees to take off a direction to get its angle in the picture, 0 is up. */
+export const turnOf = (surfaces, latitude, rotate = 0) => sunnySide(surfaces, latitude) - 180 - rotate;
 
 /** The side of the picture a direction points to. */
 export function sideOf(azimuth, turn) {
@@ -162,9 +183,9 @@ export function placesOf(surface, changes = {}) {
 }
 
 /** One surface as a block with its own origin. */
-function blockOf(surface, kind, config, turn) {
+function blockOf(surface, kind, config, turn, names) {
   const changes = changesOf(config, surface);
-  const side = kind === 'flat' ? SOUTH : sideOf(surface.azimuth, turn);
+  const side = kind === 'flat' ? BOTTOM : sideOf(surface.azimuth, turn);
   const cell = changes.upright ? UPRIGHT : WIDE;
   const places = placesOf(surface, changes);
   const obstacles = obstaclesOf(config, surface);
@@ -180,11 +201,11 @@ function blockOf(surface, kind, config, turn) {
   const first = { row: Math.min(...rows), column: Math.min(...columns) };
   const count = { rows: spread(rows), columns: spread(columns) };
 
-  const sideways = side === EAST || side === WEST;
+  const sideways = side === RIGHT || side === LEFT;
   const across = sideways ? count.rows : count.columns;
   const down = sideways ? count.columns : count.rows;
   // Row 1 lies at the eaves, which point away from the ridge in the middle.
-  const flipRows = (side === SOUTH || side === EAST) !== Boolean(changes.from_ridge);
+  const flipRows = (side === BOTTOM || side === RIGHT) !== Boolean(changes.from_ridge);
   const flipColumns = Boolean(changes.mirror);
 
   /** Numbering -> cells of the picture; for a region of any size. */
@@ -207,9 +228,10 @@ function blockOf(surface, kind, config, turn) {
 
   const pitch = { x: cell.w + GAP, y: cell.h + GAP };
   const inner = { w: across * pitch.x - GAP, h: down * pitch.y - GAP };
-  const w = Math.max(inner.w + 2 * PAD, surface.name.length * LETTER + 2 * PAD);
-  const h = inner.h + HEADER + PAD;
-  const origin = { x: (w - inner.w) / 2, y: HEADER };
+  const top = names ? HEADER : PAD;
+  const w = Math.max(inner.w, names ? surface.name.length * LETTER : 0) + 2 * PAD;
+  const h = inner.h + top + PAD;
+  const origin = { x: (w - inner.w) / 2, y: top };
   const rect = (grid) => ({
     x: origin.x + grid.x * pitch.x,
     y: origin.y + grid.y * pitch.y,
@@ -265,20 +287,20 @@ function include(box, r) {
 
 /** Put blocks outside of what is there already, side by side with it. */
 function around(blocks, edge) {
-  for (const side of [NORTH, SOUTH]) {
+  for (const side of [TOP, BOTTOM]) {
     for (const b of blocks.filter((k) => k.side === side)) {
       b.x = -b.w / 2;
-      b.y = side === SOUTH ? edge[SOUTH] + SPACE : -edge[NORTH] - SPACE - b.h;
+      b.y = side === BOTTOM ? edge[BOTTOM] + SPACE : -edge[TOP] - SPACE - b.h;
       edge[side] += SPACE + b.h;
     }
   }
 }
 
 function beside(blocks, edge) {
-  for (const side of [EAST, WEST]) {
+  for (const side of [RIGHT, LEFT]) {
     for (const b of blocks.filter((k) => k.side === side)) {
       b.y = -b.h / 2;
-      b.x = side === EAST ? edge[EAST] + SPACE : -edge[WEST] - SPACE - b.w;
+      b.x = side === RIGHT ? edge[RIGHT] + SPACE : -edge[LEFT] - SPACE - b.w;
       edge[side] += SPACE + b.w;
     }
   }
@@ -292,54 +314,57 @@ const lies = (sides) => (b) => sides.includes(b.side);
  * Roofs lie around the ridge, walls outside of them, flat surfaces to the
  * right of the house. What the owner moved keeps its distance from its
  * automatic place, so nothing else jumps when one surface is dragged.
+ *
+ * `names` leaves room for the name above every surface. `house` is the box of
+ * roofs and walls: the sun is seen from its middle.
  */
-export function layoutOf(plant, config = {}) {
-  const turn = turnOf(plant.surfaces);
+export function layoutOf(plant, config = {}, { latitude, names = false } = {}) {
+  const turn = turnOf(plant.surfaces, latitude, config.rotate);
   const kinds = kindsOf(plant.surfaces);
-  const blocks = plant.surfaces.map((s, i) => blockOf(s, kinds[i], config, turn));
+  const blocks = plant.surfaces.map((s, i) => blockOf(s, kinds[i], config, turn, names));
   const roofs = blocks.filter((b) => b.kind === 'roof');
   const walls = blocks.filter((b) => b.kind === 'wall');
   const flats = blocks.filter((b) => b.kind === 'flat');
 
   // How far the house reaches from its middle, per side.
   const edge = [0, 0, 0, 0];
-  const upDown = roofs.filter(lies([NORTH, SOUTH]));
+  const upDown = roofs.filter(lies([TOP, BOTTOM]));
   around(upDown, edge);
-  edge[EAST] = edge[WEST] = Math.max(0, ...upDown.map((b) => b.w / 2));
+  edge[RIGHT] = edge[LEFT] = Math.max(0, ...upDown.map((b) => b.w / 2));
   // East and west roofs stand beside the others, in the middle of their height.
-  const middle = (edge[SOUTH] - edge[NORTH]) / 2;
-  const sideways = roofs.filter(lies([EAST, WEST]));
+  const middle = (edge[BOTTOM] - edge[TOP]) / 2;
+  const sideways = roofs.filter(lies([RIGHT, LEFT]));
   beside(sideways, edge);
   for (const b of sideways) {
     b.y += middle;
-    edge[NORTH] = Math.max(edge[NORTH], -b.y);
-    edge[SOUTH] = Math.max(edge[SOUTH], b.y + b.h);
+    edge[TOP] = Math.max(edge[TOP], -b.y);
+    edge[BOTTOM] = Math.max(edge[BOTTOM], b.y + b.h);
   }
-  const wallsUpDown = walls.filter(lies([NORTH, SOUTH]));
+  const wallsUpDown = walls.filter(lies([TOP, BOTTOM]));
   around(wallsUpDown, edge);
   // A balcony may be wider than the roof above it.
-  for (const side of [EAST, WEST]) {
+  for (const side of [RIGHT, LEFT]) {
     edge[side] = Math.max(edge[side], ...wallsUpDown.map((b) => b.w / 2));
   }
-  const wallsBeside = walls.filter(lies([EAST, WEST]));
+  const wallsBeside = walls.filter(lies([RIGHT, LEFT]));
   beside(wallsBeside, edge);
-  for (const b of wallsBeside) b.y += (edge[SOUTH] - edge[NORTH]) / 2;
+  for (const b of wallsBeside) b.y += (edge[BOTTOM] - edge[TOP]) / 2;
 
   let box = null;
   for (const b of [...roofs, ...walls]) box = include(box, b);
 
+  const house = box ?? { x: -60, y: -40, w: 120, h: 80 };
   const bars = [];
   if (config.facades !== false && plant.facades.length) {
-    const house = box ?? { x: -60, y: -40, w: 120, h: 80 };
     const out = [0, 0, 0, 0];
     for (const facade of plant.facades) {
       const side = sideOf(facade.azimuth, turn);
       const off = SPACE + out[side]++ * (BAR + SPACE);
       const bar = { facade, side, x: house.x, y: house.y, w: house.w, h: house.h };
-      if (side === NORTH) (bar.y -= off + BAR), (bar.h = BAR);
-      if (side === SOUTH) (bar.y += house.h + off), (bar.h = BAR);
-      if (side === WEST) (bar.x -= off + BAR), (bar.w = BAR);
-      if (side === EAST) (bar.x += house.w + off), (bar.w = BAR);
+      if (side === TOP) (bar.y -= off + BAR), (bar.h = BAR);
+      if (side === BOTTOM) (bar.y += house.h + off), (bar.h = BAR);
+      if (side === LEFT) (bar.x -= off + BAR), (bar.w = BAR);
+      if (side === RIGHT) (bar.x += house.w + off), (bar.w = BAR);
       bars.push(bar);
     }
     box = house;
@@ -361,7 +386,7 @@ export function layoutOf(plant, config = {}) {
     b.y += b.move[1] * STEP.y;
     box = include(box, b);
   }
-  return { turn, blocks, bars, box: box ?? { x: 0, y: 0, w: 100, h: 60 } };
+  return { turn, blocks, bars, house, box: box ?? { x: 0, y: 0, w: 100, h: 60 } };
 }
 
 /** The largest empty rectangle of a surface, where an obstacle may stand. */
@@ -384,15 +409,4 @@ export function gapOf(block, width, height, grow) {
   }
   if (!best) return { row: first.row + count.rows, column: first.column, width, height };
   return grow ? best : { ...best, width: Math.min(width, best.width), height: Math.min(height, best.height) };
-}
-
-/** Where on the edge of a box a direction leaves it, seen from its middle. */
-export function onEdge(box, azimuth, turn, margin) {
-  const a = ((azimuth - turn) * Math.PI) / 180;
-  const dx = Math.sin(a);
-  const dy = -Math.cos(a);
-  const w = box.w / 2 + margin;
-  const h = box.h / 2 + margin;
-  const k = Math.min(w / Math.max(Math.abs(dx), 1e-9), h / Math.max(Math.abs(dy), 1e-9));
-  return { x: box.x + box.w / 2 + dx * k, y: box.y + box.h / 2 + dy * k };
 }
