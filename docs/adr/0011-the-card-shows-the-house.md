@@ -19,7 +19,8 @@ build step, nothing from npm. `package.json` exists only for its tests.
 **The layout is automatic, arranging is a correction.** A plant must be
 recognisable without opening the editor (`layout.js`):
 
-- The house is turned so that its largest roof faces a side of the picture.
+- The house is turned so that its walls run straight and its sunny side is at
+  the bottom (see below).
 - Roofs lie around the ridge, walls outside of them, flat surfaces to the
   right. Without a pitched roof the flat one is the house.
 - Labels (ADR-0004) with a row and a column are believed, with row 1 at the
@@ -34,8 +35,51 @@ rows and columns of the numbering, not coordinates of the drawing.
 
 **`bright_side/layout`** is a websocket command that returns surfaces, panels,
 facades and their entity IDs. Everybody who can open a dashboard may call it,
-so it returns no location and no readings. Its answer is internal to the card
-and may change with any version.
+so it returns no location and no readings. `bright_side/shading` adds what was
+learned about every panel; correcting that is for administrators (ADR-0004).
+The answers are internal to the card and may change with any version.
+
+**The sunny side is at the bottom**, so that the sun runs along the lower edge
+wherever the house stands. The largest roof decides, or the largest wall when
+there is no roof:
+
+- Within 60° of the direction of the equator its own azimuth points down.
+- Otherwise (a roof to the east, a north roof in Europe, a flat roof laid out
+  any way) it is the side of the same house that is nearest to the equator.
+- Between the tropics the sun passes on both sides, so a main roof facing the
+  other pole points down as well.
+- `rotate` turns the result by quarters, for an owner who sees the house from
+  the other side.
+
+**The edge of the tile is the dial of the day** (`edge.js`). The sun stands
+where a line from the centre of the house in its true direction meets the
+edge; the letters of the compass follow the same rule. Line, letters and
+content have their own distance from the edge, so they cannot collide at any
+size of the tile. The part of the day that is over is amber. The sun is the
+slider: it can be dragged back as far as sunrise, never ahead of the present,
+and glides back when it is let go. Two exceptions:
+
+- When the sun passes within 10° of the zenith, its direction stands still for
+  hours and then jumps. It is then drawn as if the house stood 10° away from
+  the zenith, which spreads the day out.
+- When the sun does not set, the line covers the calendar day; when it does
+  not rise, there is no line. At night a moon stands in the direction of the
+  sun below the horizon. It is a sign for the night, not the moon in the sky.
+
+**The tile shows, a tap explains.** A tap opens a pop-up about what was
+tapped and never changes the tile. It is a native `<dialog>` in the style of
+Home Assistant, because its own dialog elements are not public and change. It
+is opened through Home Assistant's dialog manager (`show-dialog`), which gives
+the back gesture its meaning.
+
+**Two looks, one structure.** `look` changes corners, frames, colours and the
+way the pop-up opens, nothing else. Amber always means sun or yield, and what
+matters is never told by colour alone.
+
+**No number is invented.** Without a forecast there is no bar and nothing
+"to come". A gap in the recorded values is bridged for the energy of the day,
+but stays a gap in the chart. The estimate of the morning is the one the
+recorder holds for sunrise, or is left out.
 
 **Values come from states, the past from the recorder** through Home
 Assistant's own commands. The integration stores nothing for the card.
@@ -47,7 +91,7 @@ address of the first one would leave browsers with old versions of the rest.
 ## Consequences
 
 - The keys of the card configuration are public: renaming one breaks
-  dashboards.
+  dashboards. `slider` has no effect and is accepted.
 - `manifest.json`, `const.py`, `CARD_VERSION` and `package.json` carry the same
   version (`tests/test_metadata.py`, `tests/card.test.js`).
 - The position of the sun is calculated in `day.js` as well as in

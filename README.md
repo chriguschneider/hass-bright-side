@@ -214,13 +214,31 @@ Illuminance in lux cannot be converted to W/m² well enough for this check.
 
 ### Card
 
-![The house from above: two roofs, a garage and a balcony with their panels and what each one delivers, the sun in the south, two panels marked as weaker than the others, and below it the sun on every facade.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/card.png)
+![The card in its two looks, dark and light: the house from above with two roofs, a garage and a balcony, the power of every panel, a bar with the energy delivered today and still to come, and the sun on the edge of the tile between sunrise and sunset. Beside it the pop-up of a panel with its course of the day and its known shade.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/card.png)
 
 Edit a dashboard, add a card and choose *Bright Side*. (Not in the list right
-after the installation? Reload the browser.) There is nothing to set: the panels are arranged from the azimuth and tilt of your surfaces and the
-numbers of your panels. The slider goes back through the day, *Energy today*
-shows the yield of every panel, and a tap on a panel its details. A dashed
-panel delivers less than two thirds of the best one of its surface right now.
+after the installation? Reload the browser.) There is nothing to set: the
+panels are arranged from the azimuth and tilt of your surfaces and the numbers
+of your panels, with the sunny side of the house at the bottom.
+
+- **The energy of today** is the big number, the power now is beside it. The bar
+  shows how much of the day is delivered; what is still to come needs the
+  [forecast](#weather-forecast).
+- **The sun** runs along the edge of the tile, in its true direction from the
+  house. Drag it back and the whole card shows that time of today; let go and
+  it returns to the present. The arrow keys work too.
+- **Every panel** shows its power, after sunset its energy of the day. Amber bars
+  around the house are facades with the sun on them.
+- **Hatched** is a panel in a shade that Bright Side has learned. A **small
+  triangle** marks one that delivers less than two thirds of the best panel of
+  its surface without a known reason.
+- **Tap** the numbers at the top, a panel or a facade for its course of the day
+  and the details.
+
+Learning a shade takes a few sunny days. If you know the reason already, an
+administrator can tap the panel and choose *This is normal shade* while the sun
+is on it. After a tree was cut or a panel replaced, *Learn again* forgets what
+was learned about that panel.
 
 **If a panel is not where it belongs**, open the visual editor. Drag it to its
 place, or tap it and then the place. Drag the name of a surface to move the
@@ -239,8 +257,10 @@ Only what differs from the automatic layout is written down, all of it optional:
 ```yaml
 type: custom:bright-side-card
 title: Solar roof
+look: home-assistant   # or bubble: round and filled, pop-ups from the bottom
 facades: true          # false hides the facades
-slider: true           # false hides the time slider
+numbers: true          # false hides the numbers on the panels
+rotate: 0              # turn the house clockwise: 90, 180 or 270
 surfaces:
   South roof:          # the name of the surface in Bright Side
     columns: 5         # panels per row

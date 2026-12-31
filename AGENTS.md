@@ -164,14 +164,17 @@ custom_components/bright_side/
 ├── panels.py            # stable identity and label of every panel
 ├── entity.py            # base entity, one device per surface and facade
 ├── sensor.py / binary_sensor.py / number.py
-├── card.py              # serves the card, tells it what the plant is (ADR-0011)
+├── card.py              # serves the card, tells it what the plant is, corrects shading (ADR-0011)
 ├── energy.py            # forecast for the Energy dashboard (ADR-0008)
 ├── diagnostics.py       # redacted diagnostics download
 ├── const.py             # DOMAIN, VERSION, constants
 ├── frontend/            # the card: plain ES modules, no build step
 │   ├── bright-side-card.js         # the card
 │   ├── bright-side-card-editor.js  # its visual editor
+│   ├── popup.js         # its pop-ups
 │   ├── layout.js        # where every panel goes, pure
+│   ├── edge.js          # sun, times and compass on the edge of the tile, pure
+│   ├── values.js        # shade, best panels and the headline, pure
 │   ├── config.js        # checks and changes the configuration, pure
 │   ├── picture.js       # draws the layout
 │   ├── day.js           # today from the recorder, position of the sun
@@ -258,7 +261,7 @@ Releases are automated via tag push (`.github/workflows/release.yml`, ADR-0001):
   a given light by `tests/synthetic.py`.
 - **Card**: `npm ci` once, then `npm test` (vitest, Node, no browser) and
   `npm run check` (syntax). What can be tested without a DOM lives in
-  `layout.js`, `config.js` and `day.js`. Look at the card in a browser as
+  `layout.js`, `edge.js`, `values.js`, `config.js` and `day.js`. Look at the card in a browser as
   well, at phone width and in a dark theme, and drag with a finger.
 - **New behavior gets a test**: a config-flow field gets a flow test, a
   stored field that identifies the user gets a diagnostics assertion.
