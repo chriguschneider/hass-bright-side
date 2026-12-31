@@ -208,6 +208,27 @@ def test_changed_rated_power_moves_the_suggestion(changed: Surface) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("before_roof", "after_roof"),
+    [
+        (replace(CONFIGURED, panels=()), CONFIGURED),
+        (CONFIGURED, replace(CONFIGURED, panels=())),
+    ],
+)
+def test_switched_sensors_calibrate_anew(
+    before_roof: Surface, after_roof: Surface
+) -> None:
+    """One sensor or one per panel: every ratio is an efficiency, not scaled."""
+    before = Plant((before_roof, BACK, WALL))
+    before.calibration.restore({"hours": {"roof": [REAL.efficiency] * MIN_HOURS}})
+    after = _carried(before, after_roof)
+    assert after.calibration.suggestions()["roof"].hours == 0
+    assert (
+        after.calibration.suggestions()["back"]
+        == before.calibration.suggestions()["back"]
+    )
+
+
 def test_data_without_basis_counts_as_present() -> None:
     before = _learned(CONFIGURED)
     plant = Plant((replace(CONFIGURED, tilt=20), BACK, WALL), shading=before.shading)

@@ -320,19 +320,22 @@
     "azimuth": 180,
     "tilt": 35,
     "unit_peak": 400.0,
-    "efficiency": 0.9
+    "efficiency": 0.9,
+    "per_panel": true
    },
    "back": {
     "azimuth": 0,
     "tilt": 35,
     "unit_peak": 2000.0,
-    "efficiency": 0.9
+    "efficiency": 0.9,
+    "per_panel": false
    },
    "wall": {
     "azimuth": 180,
     "tilt": 90,
     "unit_peak": 1000.0,
-    "efficiency": 0.9
+    "efficiency": 0.9,
+    "per_panel": false
    }
   },
   "monitor": {
