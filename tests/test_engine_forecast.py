@@ -7,7 +7,7 @@ from math import radians, sin
 
 import pytest
 
-from custom_components.bright_side.engine.clearsky import clear_sky_dni, clear_sky_ghi
+from custom_components.bright_side.engine.clearsky import clear_sky_ghi, max_dni
 from custom_components.bright_side.engine.forecast import (
     Step,
     energy,
@@ -144,10 +144,10 @@ def test_beam_is_split_from_the_horizontal_values() -> None:
     assert light_from_horizontal(where, 100, 150).dni == 0
     assert light_from_horizontal(where, 100, 150).dhi == 100
     assert light_from_horizontal(where, -5, -5).ghi == 0
-    # Near the horizon the beam stays below what a clear sky delivers.
+    # Near the horizon the beam stays below what the clearest air lets through.
     low = sun(NIGHT + timedelta(hours=4))
     assert 0 < low.elevation < 5
-    assert light_from_horizontal(low, 200, 0).dni <= 1.02 * clear_sky_dni(low)
+    assert light_from_horizontal(low, 200, 0).dni == max_dni(low)
 
 
 def test_energy_counts_the_overlap_of_a_step() -> None:

@@ -13,7 +13,7 @@ from enum import StrEnum
 from math import isclose, radians, sin
 
 from .calibration import Calibration
-from .clearsky import CLEAR_BEAM_SHARE, clear_sky_dni
+from .clearsky import clear_sky_dni
 from .geometry import (
     angle_between,
     beam_on_plane,
@@ -23,7 +23,7 @@ from .geometry import (
 from .horizon import FLAT, Horizon
 from .light import Light, Row, coefficients, fit, make_light, solve_light
 from .monitor import PanelMonitor
-from .shading import ShadingMap
+from .shading import BIN_ELEVATION, ShadingMap
 from .sun import Sun
 
 DEFAULT_EFFICIENCY = 0.9
@@ -45,6 +45,14 @@ _BLACKOUT = 1.5
 # in front of the panel.
 _LEARN_DNI = 300
 _LEARN_COS = 0.1
+# Lower sun teaches nothing: the skyline runs through the lowest bin of the
+# map (engine/shading.py), and one value for the sun before and behind it would
+# override the horizon that was set.
+_LEARN_ELEVATION = BIN_ELEVATION
+# Share of the beam in the global light from which the sky counts as clear for
+# the calibration: a cloudless sky with the sun above 30°. Lower sun rarely
+# reaches it, which keeps the least certain part of the clear-sky curve out.
+_CLEAR_BEAM_SHARE = 0.87
 # Below this there is nothing meaningful to compare a measurement with.
 _COMPARE_MIN = 100
 # A shaded panel still sees the sky. One that delivers less than half of the
@@ -207,7 +215,7 @@ def _sky_per_beam(sun: Sun, rows: Sequence[Row]) -> float | None:
         return None
     dni, dhi = fitted
     beam = dni * sin(radians(sun.elevation))
-    if beam < CLEAR_BEAM_SHARE * (beam + dhi):
+    if beam < _CLEAR_BEAM_SHARE * (beam + dhi):
         # More sky than a cloudless one has: clouds or haze.
         return None
     return dhi / dni
@@ -348,8 +356,10 @@ class Plant:
             surface_states[surface.id] = self._surface(
                 surface, sun, light, measured, panels, panel_states, ambient, day
             )
+        # The weak-panel check judges only where the shading can be known.
+        strong = light.dni if sun.elevation >= _LEARN_ELEVATION else 0.0
         self.monitor.observe(
-            sun, day, light.dni, {p: s.performance for p, s in panel_states.items()}
+            sun, day, strong, {p: s.performance for p, s in panel_states.items()}
         )
         return PlantState(
             sun, reason, light, facades, surface_states, panel_states, error
@@ -548,6 +558,8 @@ class Plant:
     ) -> None:
         cos_inc = cos_incidence(sun, surface.azimuth, surface.tilt)
         if own is None or light.dni < _LEARN_DNI or cos_inc < _LEARN_COS:
+            return
+        if sun.elevation < _LEARN_ELEVATION:
             return
         ground_beam, diffuse = self._weights(surface, sun, 0.0)
         indirect = ground_beam * light.dni + diffuse * light.dhi

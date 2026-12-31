@@ -164,7 +164,7 @@ def test_unchanged_surface_keeps_everything() -> None:
     "changed", [replace(CONFIGURED, azimuth=170), replace(CONFIGURED, tilt=30)]
 )
 def test_moved_surface_calibrates_anew(changed: Surface) -> None:
-    before = _learned(CONFIGURED)
+    before = _calibrated()
     assert before.calibration.suggestions()["roof"].hours > 0
     after = _carried(before, changed)
     assert after.calibration.suggestions()["roof"].hours == 0
@@ -177,7 +177,9 @@ def test_moved_surface_calibrates_anew(changed: Surface) -> None:
 def _calibrated() -> Plant:
     """The roof with enough clear hours for a suggestion of the real 85 %."""
     plant = Plant((CONFIGURED, BACK, WALL))
-    plant.calibration.restore({"hours": {"roof": [REAL.efficiency] * MIN_HOURS}})
+    plant.calibration.restore(
+        {"hours": {s: [REAL.efficiency] * MIN_HOURS for s in ("roof", "back")}}
+    )
     return plant
 
 

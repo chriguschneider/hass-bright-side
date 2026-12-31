@@ -31,6 +31,11 @@ WINDOW = timedelta(minutes=60)
 MIN_VALID = timedelta(minutes=15)
 # Below this the ratios to the clear sky are noise.
 MIN_ELEVATION = 6.0
+# Clearest air over a usual clear sky, at most. The limit on the solved beam is
+# up to 1.6 times the usual clear sky at 6°; an error of the solver there must
+# not be carried into the next hours. Tighter caps cost accuracy in winter
+# (docs/validation.md).
+_MAX_BEAM_INDEX = 1.2
 # A longer gap between two updates (a restart) counts as nothing.
 _MAX_STEP = timedelta(minutes=20)
 
@@ -73,7 +78,12 @@ class Nowcast:
             return
         clear_ghi, clear_dni = clear_sky_ghi(sun), clear_sky_dni(sun)
         self._samples.append(
-            _Sample(now, step, light.ghi / clear_ghi, light.dni / clear_dni)
+            _Sample(
+                now,
+                step,
+                light.ghi / clear_ghi,
+                min(light.dni / clear_dni, _MAX_BEAM_INDEX),
+            )
         )
 
     def level(self, now: datetime, elevation: float) -> Level | None:

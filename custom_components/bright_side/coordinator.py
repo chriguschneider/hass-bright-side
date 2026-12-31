@@ -143,6 +143,10 @@ _KEEP_PAST = timedelta(days=1)
 OUTLOOK_WINDOW = timedelta(hours=3)
 
 STORAGE_VERSION = 1
+# Raised when the light itself is calculated differently. What was learned from
+# the light before is wrong then and starts over (#76: 2, higher beam limit).
+LIGHT_MODEL = 2
+_LEARNED_FROM_LIGHT = ("shading", "monitor", "calibration", "learned_with")
 _SAVE_INTERVAL = timedelta(minutes=15)
 # A burst of optimizer updates arrives over a few seconds; calculate once.
 _BURST_COOLDOWN = 5
@@ -756,6 +760,8 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         if not isinstance(saved, dict):
             _LOGGER.warning("Stored data not readable, starting without it")
             saved = {}
+        if saved and saved.get("light_model") != LIGHT_MODEL:
+            saved = {k: v for k, v in saved.items() if k not in _LEARNED_FROM_LIGHT}
         _restore_section(
             "thresholds", saved.get("thresholds"), self._restore_thresholds
         )
@@ -1132,6 +1138,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
     def _data_to_save(self) -> dict[str, Any]:
         self._save_due = None
         return {
+            "light_model": LIGHT_MODEL,
             "thresholds": dict(self.thresholds),
             "demand": dict(self._demand),
             "sunshine_day": self._sunshine_day,

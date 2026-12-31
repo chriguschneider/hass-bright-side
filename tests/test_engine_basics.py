@@ -8,7 +8,11 @@ import pytest
 from astral import Observer
 from astral.sun import azimuth, elevation
 
-from custom_components.bright_side.engine.clearsky import clear_sky_dni, clear_sky_ghi
+from custom_components.bright_side.engine.clearsky import (
+    clear_sky_dni,
+    clear_sky_ghi,
+    max_dni,
+)
 from custom_components.bright_side.engine.demand import shading_demand
 from custom_components.bright_side.engine.geometry import (
     beam_on_plane,
@@ -85,11 +89,32 @@ def test_sky_view() -> None:
 
 
 def test_clear_sky_is_plausible() -> None:
-    assert clear_sky_dni(Sun(180, 90)) == pytest.approx(947, abs=1)
+    assert clear_sky_dni(Sun(180, 90)) == pytest.approx(959, abs=1)
     assert clear_sky_dni(Sun(180, 10)) < clear_sky_dni(Sun(180, 30))
     assert clear_sky_dni(Sun(180, 0.5)) == 0
     assert clear_sky_ghi(Sun(180, 0.5)) == 0
     assert 900 < clear_sky_ghi(Sun(180, 60)) < 1000
+    assert max_dni(Sun(180, 0.5)) == 0
+
+
+@pytest.mark.parametrize(
+    ("elevation", "clear", "brightest"),
+    [
+        (5.5, 372, 568),
+        (9.5, 523, 773),
+        (15, 713, 941),
+        (28, 860, 1038),
+        (47.5, 934, 1070),
+        (62.5, 927, 1049),
+    ],
+)
+def test_clear_sky_matches_the_stations(
+    elevation: float, clear: float, brightest: float
+) -> None:
+    """Measured direct light, upper quartile and maximum (docs/validation.md)."""
+    where = Sun(180, elevation)
+    assert clear_sky_dni(where) == pytest.approx(clear, rel=0.1)
+    assert max_dni(where) == pytest.approx(brightest, rel=0.1)
 
 
 @pytest.mark.parametrize(

@@ -27,8 +27,8 @@ an entry becomes the interval (`datetime` − 1 h, `datetime`).
 
 **An hour is split into four quarters in proportion to the clear sky**, for
 global and diffuse alike, and the mean of the hour is kept. Splitting this way
-misses the real quarters by 9.7 % (global) and 8.0 % (diffuse), a flat hour by
-14.6 and 12.8 % (`docs/validation.md`). The step is shared: it applies to every
+misses the real parts of an hour by 9.7 % (global) and 12.5 % (diffuse), a flat
+hour by 12.9 and 14.4 % (`docs/validation.md`). The step is shared: it applies to every
 interval longer than 15 minutes, whatever its source, and lives in
 `engine/forecast.py`. An hour in which the clear sky delivers nothing stays
 flat.

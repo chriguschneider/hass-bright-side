@@ -153,3 +153,21 @@ def test_the_hours_survive_storage() -> None:
     assert restored.calibration.suggestions()["south"].hours > MIN_HOURS
     for value in suggested(restored).values():
         assert value == pytest.approx(TRUE_EFFICIENCY, abs=0.01)
+
+
+@pytest.mark.parametrize(("share", "counts"), [(0.86, False), (0.88, True)])
+def test_only_a_sky_with_little_diffuse_light_is_clear(
+    share: float, counts: bool
+) -> None:
+    """The gate: 87 % of the global light must come straight from the sun."""
+
+    def sky(where) -> tuple[float, float]:
+        dni = clear_sky_dni(where)
+        beam = dni * sin(radians(where.elevation))
+        return dni, beam * (1 - share) / share
+
+    # Set as they are, so that the solved light is the invented one.
+    plant = Plant([replace(s, efficiency=TRUE_EFFICIENCY) for s in THREE])
+    run_day(plant, 0, sky=sky)
+    found = plant.calibration.suggestions()
+    assert all((s.hours > 0) is counts for s in found.values())

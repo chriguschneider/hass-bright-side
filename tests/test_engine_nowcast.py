@@ -7,7 +7,11 @@ from math import radians, sin
 
 import pytest
 
-from custom_components.bright_side.engine.clearsky import clear_sky_dni, clear_sky_ghi
+from custom_components.bright_side.engine.clearsky import (
+    clear_sky_dni,
+    clear_sky_ghi,
+    max_dni,
+)
 from custom_components.bright_side.engine.light import light_from_horizontal, make_light
 from custom_components.bright_side.engine.nowcast import Level, Nowcast, correct, weight
 
@@ -20,7 +24,9 @@ UPDATE = timedelta(minutes=5)
 def clear(when):
     """The cloudless sky at ``when``, as light."""
     where = sun(when)
-    return make_light(where, clear_sky_dni(where), clear_sky_ghi(where) * 0.13)
+    dni = clear_sky_dni(where)
+    beam = dni * sin(radians(where.elevation))
+    return make_light(where, dni, clear_sky_ghi(where) - beam)
 
 
 def overcast(start, hours):
@@ -59,6 +65,21 @@ def test_a_clear_sky_reads_as_one() -> None:
     level = nowcast.level(NOON, sun(NOON).elevation)
     assert level is not None
     assert (level.k, level.b) == pytest.approx((1.0, 1.0))
+
+
+def test_an_impossible_beam_is_not_carried_on() -> None:
+    """The limit on the solved beam lies far above a usual clear sky (#76)."""
+
+    def at_the_limit(when):
+        return make_light(sun(when), max_dni(sun(when)), 40)
+
+    morning = NIGHT + timedelta(hours=5)
+    assert 6 < sun(morning).elevation < 12
+    nowcast = Nowcast()
+    measured(nowcast, morning, 30, light=at_the_limit)
+    level = nowcast.level(morning, sun(morning).elevation)
+    assert max_dni(sun(morning)) > 1.3 * clear_sky_dni(sun(morning))
+    assert level.b == pytest.approx(1.2)
 
 
 def test_invalid_light_means_no_correction() -> None:

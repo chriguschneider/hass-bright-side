@@ -33,6 +33,9 @@ instead of rewriting history.
   measured in this repo. How Bright Side finds that sensor (the one enabled
   timestamp sensor of the integration on the station's device) is an
   assumption from the issue, not checked against the integration's code.
+- **Diffuse radiation (`ods000z0`, ten minutes):** 83 of the stations deliver
+  it, others carry the column but leave it empty. Counted 2026-12-31 in the
+  `_recent` files. Used once, for the clear-sky curves (`docs/validation.md`).
 - **Local forecast:** global (`gre000h0`) and diffuse (`ods000h0`) radiation as
   integer hourly means in W/m². The timestamp names the **end** of the hour,
   measured 2026-12-30 over 20 977 hours with light: read as the start, 2 329 of

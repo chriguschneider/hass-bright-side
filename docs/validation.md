@@ -14,9 +14,9 @@ measured values.
 
 | Period | Error per day | Error per hour |
 |---|---|---|
-| August to December | 5.3 % | 12.6 % |
-| August to October | 4.2 % | 11.1 % |
-| November and December | 12.9 % | 22.5 % |
+| August to December | 5.6 % | 11.8 % |
+| August to October | 4.7 % | 10.8 % |
+| November and December | 11.7 % | 18.7 % |
 
 How the panels of a surface are combined matters (same data, error per day):
 
@@ -27,10 +27,74 @@ How the panels of a surface are combined matters (same data, error per day):
 | **Upper quartile** (used) | **5.2 %** | **11.8 %** |
 | Best panel | 5.4 % | 11.7 % |
 
-This comparison ran in an earlier prototype, which explains the small
-difference to the first table.
+This comparison ran in an earlier prototype with the lower limit on the beam
+(next section), which explains the difference to the first table.
+
+### How bright the sun can be
+
+Measured 2026-12-31 (#76). 83 public weather stations in Switzerland, 278 to
+3129 m, measure global and diffuse radiation. One year (2026) of ten-minute
+values, only sections with full sunshine: 834,107. The direct light is
+`(global - diffuse) / sin(elevation)`. "Usual" is the median over the stations
+below 1100 m of their upper quartile, "brightest" the upper decile over the
+stations up to 2300 m of their 99th percentile. W/m²:
+
+| Elevation of the sun | Usual clear sky | Model | Meinel | Brightest | Limit |
+|---|---|---|---|---|---|
+| 5.5° | 372 | 340 | 235 | 568 | 573 |
+| 9.5° | 523 | 550 | 404 | 773 | 779 |
+| 15° | 713 | 700 | 555 | 941 | 908 |
+| 28° | 860 | 846 | 746 | 1038 | 1025 |
+| 47.5° | 934 | 922 | 873 | 1070 | 1082 |
+| 62.5° | 927 | 945 | 919 | 1049 | 1100 |
+
+The diffuse light in the sunniest quarter of those sections, median, W/m²:
+
+| Elevation of the sun | 5.5° | 9.5° | 15° | 28° | 47.5° | 62.5° |
+|---|---|---|---|---|---|---|
+| Measured | 29 | 37 | 48 | 62 | 83 | 96 |
+| Model | 29 | 39 | 48 | 65 | 82 | 89 |
+
+    usual clear sky, direct    1070 * exp(-0.11 / sin(elevation))
+    usual clear sky, diffuse   95 * sqrt(sin(elevation))
+    limit of the beam          1190 * exp(-0.07 / sin(elevation))
+
+The limit before was 102 % of Meinel. On the plant, 148 days:
+
+| | Limit before | Limit now | No limit |
+|---|---|---|---|
+| Light, error per hour | 12.6 % | 11.8 % | 12.9 % |
+| The same, November and December | 22.3 % | 18.7 % | 18.7 % |
+| Light, error per day | 5.3 % | 5.6 % | 6.4 % |
+| The 37 hours in which the old limit cut the beam, sun below 15° | 43.4 % | 12.5 % | 12.5 % |
+| Bias of those hours | +38 % | +1 % | +1 % |
+
+The error per day got slightly worse from August to October (4.2 to 4.7 %): the
+low limit had hidden that the light of this plant reads about 5 % too high in
+clear hours, which its efficiencies decide, not the limit.
+
+The same by the elevation of the sun, error of the light per hour. Without a
+limit the error grows at high sun, which is why there still is one:
+
+| Elevation of the sun | Limit before | Limit now | No limit |
+|---|---|---|---|
+| 4 to 15° | 33.0 % | 27.4 % | 27.4 % |
+| 15 to 30° | 16.3 % | 14.5 % | 14.5 % |
+| 30 to 45° | 9.8 % | 9.5 % | 10.8 % |
+| above 45° | 7.3 % | 8.4 % | 10.3 % |
 
 ## A single panel
+
+The tables of this section compare variants and were measured with the lower
+limit on the beam (#76). With the present one, learned shading and the darker
+sky (below) included:
+
+| Surface | August to October | November and December |
+|---|---|---|
+| Partly shaded roof | 4.5 % (+1) | 6.9 % (+1) |
+| Wall | 5.4 % (-1) | 5.4 % (+2) |
+| Roof facing away from the sun | 3.3 % (0) | 6.1 % (-1) |
+| Almost flat, heavily shaded | 17.6 % (-3) | 20.3 % (+13) |
 
 Error of the expected power of one panel per hour, light taken from the
 surfaces, shading learned only from the days before:
@@ -79,6 +143,10 @@ plant, 148 days, bias in brackets:
 | Partly shaded roof | 5.0 % (+1) | 5.0 % (+1) | 7.0 % (+3) | 7.0 % (+3) |
 | Almost flat, heavily shaded | 18.8 % (0) | 18.8 % (0) | 22.7 % (+20) | 22.7 % (+20) |
 
+With the present limit on the beam the darker sky still helps the roof facing
+away from the sun (8.4 to 6.1 % in November and December) and leaves the others
+as they are.
+
 The full Hay-Davies model, which also adds light on planes facing the sun,
 was worse there (wall in winter 11.9 to 17.1 %, partly shaded roof 7.0 to
 12.6 %) and is not used.
@@ -107,17 +175,20 @@ not checked: the station does not publish it.
 
 ### Hours split into quarters
 
-A source with hourly means has to be split. Seven days of 15-minute values from
-ICON-D2 were averaged to hours and split again:
+A source with hourly means has to be split. One year of ten-minute
+values from 83 public weather stations (#76) was averaged to hours and split
+again, into six parts:
 
 | Split | Global | Diffuse |
 |---|---|---|
-| The same value four times | 14.6 % | 12.8 % |
-| **In proportion to the clear sky** (used) | 9.7 % | 8.0 % |
+| The same value for all parts | 12.9 % | 14.4 % |
+| In proportion to the Meinel clear sky (before #76) | 9.9 % | 13.4 % |
+| **In proportion to the clear sky** (used) | 9.7 % | 12.5 % |
 
 ### The next hours from the measurement
 
-Measured 2026-12-30 (#13), hourly means of the same plant, 148 days, newest
+Measured 2026-12-30 (#13) with the clear sky and the limit on the beam from
+before #76; the check with the present ones follows below. Hourly means of the same plant, 148 days, newest
 Open-Meteo run. With `k = ghi / clear_sky_ghi` and `b = dni / clear_sky_dni`
 (`engine/clearsky.py`), an interval whose middle lies `h` hours after the
 measurement gets `k = k_forecast + w * (k_measured - k_forecast)`, the same
@@ -141,6 +212,21 @@ chosen on the same data out of 0.75, 1, 1.5, 2, 3 and 4 hours; longer ones
 help the next hour in winter and hurt autumn after the second hour. Adding the
 present error instead of blending towards the measured level was worse at
 every horizon. The hit rate (ADR-0009) keeps judging the uncorrected forecast.
+
+Checked again 2026-12-31 (#76) at six public weather stations that measure global
+and diffuse radiation, January to December 2026, one hour ahead, clear-sky curve
+before and after:
+
+| | Uncorrected | Before | Now |
+|---|---|---|---|
+| Global, March to October | 14.0 % | 11.7 % | 12.0 % |
+| Global, November to February | 26.4 % | 20.1 % | 20.1 % |
+| Direct beam, March to October | 27.2 % | 21.4 % | 21.5 % |
+| Direct beam, November to February | 55.4 % | 44.6 % | 41.8 % |
+
+`b_measured` is capped at 1.2. A cap of 1.02 gives 42.9 % for the beam in winter,
+1.1 gives 42.1 %, 1.2 costs nothing. This uses measured light, not light solved
+from panels.
 
 ## The cautious value
 
@@ -174,13 +260,17 @@ the numbers are tightened.
 
 ## The suggested efficiency
 
-Not measured on recordings yet; on the invented plant of the tests an
+It should not depend on the height of the sun. Replayed with hourly means of the
+plant (2026-12-31, #76), median suggestion of one roof with the sun at 20 to 30°,
+30 to 45° and above 45°: 1.11, 1.02 and 0.99 with the Meinel curve, 0.99, 0.95 and
+0.95 with the present one. How far it lands from an efficiency that is known is
+not measured yet; on the invented plant of the tests an
 efficiency of 87 % is found within 0.1 percentage points, also when 75 % is
 set. The method (`engine/calibration.py`):
 
 - A moment is clear when the light fitted over the surfaces, without the
-  ceiling on the beam, has at least the beam share of the clear-sky model
-  (87 %, `engine/clearsky.py`), and the model promises at least 300 W/m² of
+  limit on the beam, has at least the beam share of a cloudless sky with the sun
+  above 30° (87 %), and the model promises at least 300 W/m² of
   beam, the light the shading map learns from (ADR-0004). The share does not
   change when every efficiency is wrong by the same factor.
 - A surface qualifies while the sun stands well in front of it (the same
@@ -207,11 +297,12 @@ known, and how many clear hours a year delivers, before they are tightened.
 - **A weak panel is only reported on a surface with at least two panels** and
   only while it still reports a value: a panel that goes silent is not counted.
 
-- **A roof facing away from the sun is still expected too high in winter**
-  (+10 %, down from +19 %). Its expected power uses a darker sky opposite the
-  sun; the light itself is still solved under an evenly bright sky
-  (ADR-0003).
-- **The almost flat, heavily shaded surface is expected 20 % too high in
+- **A clear hour is recognised by its share of sky light**, so one surface whose
+  efficiency is set about 5 points too high next to correct ones can keep all
+  hours from counting (seen on the invented plant).
+- **The almost flat, heavily shaded surface is expected 13 % too high in
   November and December**; the darker sky does not change it.
+- **The clear-sky curves are for places below about 1100 m.** Higher up the sun
+  is stronger, 10 to 20 % at 1700 to 2300 m; the limit on the beam covers that.
 - **Snow** on the panels is not detected yet, unless every surface is covered.
 - **One plant.** Nobody has measured this on a second one.

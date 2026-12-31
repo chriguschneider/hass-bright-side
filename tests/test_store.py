@@ -23,6 +23,7 @@ from custom_components.bright_side.const import (
     SOURCE_OPEN_METEO,
     STATION_HOURLY,
 )
+from custom_components.bright_side.coordinator import LIGHT_MODEL
 from custom_components.bright_side.sources import SourceError
 
 from .conftest import PANELS, shine
@@ -50,6 +51,7 @@ SECTIONS = {
 def stored() -> dict[str, Any]:
     """The fixture, with what two clear days leave empty filled in by hand."""
     data = json.loads(FIXTURE.read_text())["data"]
+    data["light_model"] = LIGHT_MODEL
     data["thresholds"] = {"summer": 250.0, "winter": 420.0}
     # The hit rate keeps the threshold of the day (June: summer).
     data["score"]["threshold"] = 250.0
@@ -106,18 +108,31 @@ def section(data: dict[str, Any], name: str) -> dict[str, Any]:
     return {key: data.get(key) for key in SECTIONS[name]}
 
 
-async def test_stored_file_of_this_version_loads(
+async def test_stored_file_of_the_first_beta_loads(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
     hass_storage,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """The fixture as written, untouched: it must load with every section."""
+    """What rests on the light of that version starts over, the rest stays.
+
+    Its beam limit was too low (#76), so shading, weak panels and calibration
+    were learned from a light that was partly wrong.
+    """
     data = json.loads(FIXTURE.read_text())["data"]
+    data["monitor"]["streak"] = {PANELS[0]: 2}
     await load(hass, config_entry, freezer, hass_storage, data)
     assert "not readable" not in caplog.text
-    assert saved(config_entry) == data
+    after = saved(config_entry)
+    assert after["light_model"] == LIGHT_MODEL
+    for name in SECTIONS:
+        if name in ("shading", "monitor", "calibration"):
+            assert section(after, name) != section(data, name), name
+        else:
+            assert section(after, name) == section(data, name), name
+    assert not any(after["shading"].values())
+    assert not any(after["calibration"]["hours"].values())
 
 
 async def test_everything_survives_a_restart(
