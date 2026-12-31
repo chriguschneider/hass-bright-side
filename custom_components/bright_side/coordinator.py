@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import math
+import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
@@ -32,6 +33,7 @@ from homeassistant.core import (
     Event,
     EventStateChangedData,
     HomeAssistant,
+    State,
     callback,
 )
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -229,8 +231,10 @@ class ForecastUpdater:
         self._unsub: CALLBACK_TYPE | None = None
         # Listens for the weather entity after it was missing (ADR-0007).
         self._unwatch: CALLBACK_TYPE | None = None
-        # Whether the current run of failures has been logged as a warning.
+        # Whether the current run of failures has been logged as a warning,
+        # and whether an unexpected error has been logged with its traceback.
         self._warned = False
+        self._traced = False
         self._stopped = False
 
     @callback
@@ -259,18 +263,29 @@ class ForecastUpdater:
         config = self.hass.config
         try:
             intervals = await self._fetch()
-        except SourceError as err:
+            # Hours become quarters, whatever the source (ADR-0007).
+            quarters = [
+                Interval(*i)
+                for i in split(intervals, config.latitude, config.longitude)
+            ]
+        except Exception as err:
+            # Anything that escapes here leaves no next refresh scheduled.
+            # CancelledError is no Exception: an unload still stops the fetch.
             now = dt_util.utcnow()
             self.failures += 1
-            self.last_error = str(err)
-            missing = self._entity_missing()
-            # Integrations set up in any order: while Home Assistant starts, a
-            # missing weather entity is expected and not worth a warning.
-            expected = missing and self.hass.state is not CoreState.running
-            log = _LOGGER.debug if self._warned or expected else _LOGGER.warning
-            self._warned = self._warned or not expected
-            # The message carries neither the URL nor the location (ADR-0006).
-            log("Forecast not updated, keeping the last one: %s", err)
+            missing = not self._entity_ready()
+            if isinstance(err, SourceError):
+                self.last_error = str(err)
+                # Integrations set up in any order: while Home Assistant
+                # starts, a missing weather entity is expected, no warning.
+                expected = missing and self.hass.state is not CoreState.running
+                log = _LOGGER.debug if self._warned or expected else _LOGGER.warning
+                self._warned = self._warned or not expected
+                # The message carries neither the URL nor the location (ADR-0006).
+                log("Forecast not updated, keeping the last one: %s", err)
+            else:
+                self.last_error = f"Unexpected error ({type(err).__name__})"
+                self._log_unexpected(err)
             if isinstance(err, SourceRateLimited):
                 due = now + FORECAST_INTERVAL
             elif self.failures <= len(FORECAST_RETRIES):
@@ -279,15 +294,10 @@ class ForecastUpdater:
                 due = self._next_slot(now)
         else:
             now = dt_util.utcnow()
-            # Hours become quarters, whatever the source (ADR-0007).
-            quarters = [
-                Interval(*i)
-                for i in split(intervals, config.latitude, config.longitude)
-            ]
             self._intervals = _keep_past(self._intervals, quarters)
             self.updated = now
             self.failures, self.last_error = 0, None
-            self._warned = missing = False
+            self._warned = self._traced = missing = False
             due = self._next_slot(now)
         if self._stopped:
             # A refresh fired by the timer is no entry task, so unload does
@@ -302,22 +312,32 @@ class ForecastUpdater:
             )
         self._on_update()
 
-    def _entity_missing(self) -> bool:
-        """Whether the MeteoSwiss entity has no state or is unavailable."""
+    def _log_unexpected(self, err: Exception) -> None:
+        """Log an error no source expects, its traceback once per run of failures.
+
+        Only the frames and the type: the message of a foreign exception may
+        carry the URL or the location (ADR-0006).
+        """
+        if self._traced:
+            _LOGGER.debug("Forecast not updated: unexpected %s", type(err).__name__)
+            return
+        self._traced = self._warned = True
+        _LOGGER.error(
+            "Forecast not updated, keeping the last one: unexpected %s\n%s",
+            type(err).__name__,
+            "".join(traceback.format_tb(err.__traceback__)).rstrip(),
+        )
+
+    def _entity_ready(self) -> bool:
+        """Whether the weather entity can deliver; always for Open-Meteo."""
         if self._module is not meteoswiss or not self._entity:
-            return False
-        state = self.hass.states.get(self._entity)
-        return state is None or state.state == STATE_UNAVAILABLE
+            return True
+        return _ready(self.hass.states.get(self._entity))
 
     @callback
     def _entity_changed(self, event: Event[EventStateChangedData]) -> None:
-        """Fetch once, right away, when the weather entity has a state."""
-        state = event.data["new_state"]
-        if (
-            self._stopped
-            or state is None
-            or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
-        ):
+        """Fetch once, right away, when the weather entity is ready."""
+        if self._stopped or not _ready(event.data["new_state"]):
             return
         self._stop_watching()
         # This fetch replaces the pending retry and schedules the next one.
@@ -366,6 +386,7 @@ class ForecastUpdater:
         """The intervals of the last day and after, to survive a restart."""
         return {
             "source": self.source,
+            "updated": None if self.updated is None else self.updated.isoformat(),
             "intervals": [
                 [i.start.isoformat(), i.end.isoformat(), i.global_, i.diffuse]
                 for i in self._intervals
@@ -377,11 +398,14 @@ class ForecastUpdater:
         """Take back the stored intervals of this source, before the first fetch.
 
         A source that starts at the running hour cannot deliver the morning
-        again. ``updated`` stays None: what was stored is no fresh forecast.
+        again, and a restart without internet keeps the forecast, with the age
+        it had (ADR-0006). A store without ``updated`` shows no age.
         """
         if saved.get("source") != self.source:
             return
         try:
+            updated = saved.get("updated")
+            updated = None if updated is None else datetime.fromisoformat(updated)
             intervals = [
                 Interval(
                     datetime.fromisoformat(start),
@@ -395,6 +419,15 @@ class ForecastUpdater:
             _LOGGER.debug("Stored forecast not readable, starting without it")
             return
         self._intervals = [i for i in intervals if i.end > now - _KEEP_PAST]
+        self.updated = updated if updated and updated.tzinfo else None
+
+
+def _ready(state: State | None) -> bool:
+    """Whether a weather entity has a state it can deliver a forecast in."""
+    return state is not None and state.state not in (
+        STATE_UNAVAILABLE,
+        STATE_UNKNOWN,
+    )
 
 
 def _keep_past(old: list[Interval], new: list[Interval]) -> list[Interval]:
@@ -713,6 +746,9 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         )
         if self.forecast is not None:
             self.forecast.restore(saved.get("forecast", {}), dt_util.utcnow())
+            # The first update shows the stored forecast, even while the first
+            # fetch still waits for a timeout.
+            self._forecast_updated()
             self.forecast.async_start(self.config_entry)
         if self.station is not None:
             self.station.restore(saved.get("station", {}))
