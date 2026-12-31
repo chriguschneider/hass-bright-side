@@ -327,6 +327,19 @@ describe('the day of the sun', () => {
   });
 });
 
+describe('the edge of the tile', () => {
+  it('finds a point while a dialog draws the card smaller than it is', () => {
+    const card = new BrightSideCard();
+    const element = (scale) => ({
+      offsetWidth: 400, clientLeft: 1, clientTop: 1, getBoundingClientRect: () => ({ left: 10, top: 20, width: 400 * scale }),
+    });
+    card._parts = { card: element(1) };
+    expect(card._onCard({ x: 111, y: 71 })).toEqual({ x: 100, y: 50 });
+    card._parts = { card: element(0.5) };
+    expect(card._onCard({ x: 60.5, y: 45.5 })).toEqual({ x: 100, y: 50 });
+  });
+});
+
 describe('pop-ups', () => {
   const HOUR = 3_600_000;
   const start = Date.UTC(2026, 5, 15);

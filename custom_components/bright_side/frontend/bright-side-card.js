@@ -302,7 +302,7 @@ export class BrightSideCard extends Base {
     );
     if (globalThis.ResizeObserver) {
       this._size = new ResizeObserver(() => {
-        picture.fit(picture.root.getBoundingClientRect().width);
+        picture.fit(picture.root.clientWidth || picture.root.getBoundingClientRect().width);
         this._renderRim();
       });
       this._size.observe(card);
@@ -318,9 +318,8 @@ export class BrightSideCard extends Base {
     const sun = html('div', { className: 'sun', hidden: true, attributes: { role: 'slider', 'aria-label': words('drag') } },
       html('i'), svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: MOON })));
     const drag = (event) => {
-      const { left, top } = this._parts.card.getBoundingClientRect();
       const track = this._track.filter((p) => p.time >= this._range.from && p.time <= this._range.to);
-      const time = timeNear(track, { x: event.clientX - left, y: event.clientY - top }, this._at ?? this._range.to);
+      const time = timeNear(track, this._onCard({ x: event.clientX, y: event.clientY }), this._at ?? this._range.to);
       if (time !== null) this._show(time);
     };
     let held = null;
@@ -552,18 +551,29 @@ export class BrightSideCard extends Base {
     }
   }
 
+  /**
+   * A point of the window in pixels of the card, inside of its border. A
+   * dialog that grows while it opens draws the card smaller than it is.
+   */
+  _onCard({ x, y }) {
+    const { card } = this._parts;
+    const { left, top, width } = card.getBoundingClientRect();
+    const scale = width / card.offsetWidth || 1;
+    return { x: (x - left) / scale - card.clientLeft, y: (y - top) / scale - card.clientTop };
+  }
+
   /** Line, compass, times and sun on the edge of the tile. */
   _renderRim() {
     const { _parts: parts, _words: words, _sun: sun, _hass: hass } = this;
-    const { width: w, height: h, left, top } = parts.card.getBoundingClientRect();
+    const { offsetWidth: w, offsetHeight: h } = parts.card;
     const matrix = parts.picture.root.getScreenCTM?.();
     if (!w || !h || !matrix) return;
     const { house, turn } = parts.picture.layout;
-    const middle = new DOMPoint(house.x + house.w / 2, house.y + house.h / 2).matrixTransform(matrix);
+    const middle = this._onCard(new DOMPoint(house.x + house.w / 2, house.y + house.h / 2).matrixTransform(matrix));
     // The rim is drawn inside of the border of the card.
     const border = parts.card.clientLeft;
     const frame = {
-      w: w - 2 * border, h: h - 2 * border, cx: middle.x - left - border, cy: middle.y - top - border,
+      w: w - 2 * border, h: h - 2 * border, cx: middle.x, cy: middle.y,
       radius: Number.parseFloat(getComputedStyle(parts.card).borderTopLeftRadius) || 0,
     };
     const taken = [];
