@@ -114,7 +114,7 @@
         },
         "reconfigure": {
           "title": "Change panel surface",
-          "description": "Panels with the same orientation. Light can be split into sun and sky once two surfaces face different ways.",
+          "description": "Panels with the same orientation. Light can be split into sun and sky once two surfaces face different ways.\n\nChanging the azimuth or tilt restarts the learning of this surface: its shading and the clear hours behind the suggested efficiency. Changing the rated power or the efficiency restarts its shading.",
           "data": {
             "name": "Name",
             "azimuth": "Azimuth",

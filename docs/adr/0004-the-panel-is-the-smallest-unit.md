@@ -77,3 +77,28 @@ A panel has an identity of its own, not its sensor's. Decided by: owner (#58).
   made unique where two were the same. Unique IDs, entity IDs, history and
   everything learned keep their keys. The id is opaque from then on and does
   not follow a renamed sensor.
+
+## Amendment 2026-12-31 (#60)
+
+What was learned belongs to the surface as it was when it was learned.
+Decided by: owner (#60).
+
+- The store keeps, per surface, the azimuth, tilt, rated power of one panel
+  and efficiency the learned data rests on (`learned_with`). Data without it
+  counts as learned with the present values.
+- A changed azimuth or tilt puts the sun into other bins under other angles:
+  the shading of the surface's panels and the clear hours behind its suggested
+  efficiency start over.
+- A changed rated power or efficiency would allow converting the map, if the
+  expected power stayed within 2 % of a map learned anew. It does not: a
+  shaded bin holds mostly sky light, which does not scale with the beam share,
+  and the surface's own light enters the solved light. On the invented plant
+  of `tests/test_engine_carry_over.py` a converted map is 4 to 27 % off, and
+  still 8 % for a change of two percentage points. So the shading starts over
+  here too. The clear hours are taken at 100 % efficiency and scale exactly
+  with the rated power, so they are converted; a new efficiency leaves them
+  alone, and an accepted suggestion is not counted twice.
+- Every section of the store is restored on its own. A section that cannot be
+  read starts empty with one warning that names the section and none of its
+  content; the entry loads. Before, one damaged section kept the entry in
+  setup retry for good.

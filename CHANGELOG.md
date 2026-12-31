@@ -18,7 +18,11 @@ release notes.
 - Surfaces with one power sensor or one per panel. With single panels, Bright
   Side learns which panel is shaded at which position of the sun and shows how
   each one performs against what it should deliver. A surface with one sensor
-  is calculated as one large panel and learns its shading too.
+  is calculated as one large panel and learns its shading too. What was
+  learned survives a restart; a damaged part of the stored data starts empty
+  with a warning instead of stopping the integration. A surface whose direction
+  or tilt you change learns anew; a new rated power or efficiency restarts its
+  shading, while an accepted efficiency suggestion stays where it was.
 - Every panel keeps its name, its entities and what it has learned when its
   sensor is renamed, and, if you say so when changing the surface, when it is
   replaced by a new one. Adding a panel never renames the others, and a panel
