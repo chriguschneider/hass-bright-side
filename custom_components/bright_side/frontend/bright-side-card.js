@@ -407,8 +407,11 @@ export class BrightSideCard extends Base {
     const before = this._at ?? home;
     const time = before + minutes * MINUTE;
     // The present is a stop on the way, and the last one without a forecast.
-    const passed = this._at !== null && (before - home) * (time - home) <= 0;
-    if (this._sun.up && (passed || (time > home && to === home))) return void this._release();
+    const passed = this._at !== null && Number.isFinite(minutes) && (before - home) * (time - home) <= 0;
+    if (this._sun.up && (passed || (time > home && to === home))) {
+      this._held = false;
+      return void this._show(null);
+    }
     this._held = true;
     this._show(Math.max(from, Math.min(time, to)));
   }
