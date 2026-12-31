@@ -46,6 +46,8 @@ out of them.
 - **Every panel.** With optimizers or microinverters, Bright Side learns which
   panel is in the shade of the chimney at what time of day, and shows how each
   one performs against what it should deliver.
+- **Your house from above.** The bundled [card](#card) puts every panel in its
+  place without you drawing anything.
 - **What comes next, if you want it.** Choose a weather source and Bright Side
   forecasts the yield of today and tomorrow and the sun on every facade,
   corrects the next hours by its own measurement, and shows how often it was
@@ -209,6 +211,56 @@ Illuminance in lux cannot be converted to W/m² well enough for this check.
 | | Forecast energy today, remaining today, tomorrow | As for the plant; `panels` holds the value of every panel |
 | | Forecast error yesterday / 30 days | As for the plant |
 | Panel | Shading, Performance | Share of the sun blocked right now, and measured against expected |
+
+### Card
+
+![The house from above: two roofs, a garage and a balcony with their panels and what each one delivers, the sun in the south, two panels marked as weaker than the others, and below it the sun on every facade.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/card.png)
+
+Edit a dashboard, add a card and choose *Bright Side*. There is nothing to
+set: the panels are arranged from the azimuth and tilt of your surfaces and the
+numbers of your panels. The slider goes back through the day, *Energy today*
+shows the yield of every panel, and a tap on a panel its details. A dashed
+panel delivers less than two thirds of the best one of its surface right now.
+
+**If a panel is not where it belongs**, open the visual editor. Drag it to its
+place, or tap it and then the place. Drag the name of a surface to move the
+whole surface, or tap it for its settings. Dormers, chimneys and roof windows
+can be added too.
+
+Panels numbered by row and column, such as *Roof 2.4*, are placed at once: row 1
+is at the eaves, and a missing number stays an empty place. Panels numbered 1,
+2, 3 … are broken into even rows; set *Panels per row* if yours are different.
+
+<details>
+<summary>The same in YAML</summary>
+
+Only what differs from the automatic layout is written down, all of it optional:
+
+```yaml
+type: custom:bright-side-card
+title: Solar roof
+facades: true          # false hides the facades
+slider: true           # false hides the time slider
+surfaces:
+  South roof:          # the name of the surface in Bright Side
+    columns: 5         # panels per row
+    mirror: true       # column 1 is on the right
+    from_ridge: true   # row 1 is at the ridge
+    column_first: true # the first number is the column
+    upright: true      # draw the panels upright
+    move: [1, 0.5]     # move the surface right and down, in panels
+    panels:
+      "2.3": [2, 4]    # panel: [row, column]; keep the quotes
+obstacles:
+  - type: dormer       # or chimney, window
+    surface: South roof
+    row: 1             # its lowest row and first column
+    column: 2
+    width: 2           # in panels, halves are possible
+    height: 1
+```
+
+</details>
 
 ### Closing a blind
 

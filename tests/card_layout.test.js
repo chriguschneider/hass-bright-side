@@ -1,0 +1,221 @@
+// The automatic layout (ADR-0011): right without anybody arranging anything.
+import { describe, expect, it } from 'vitest';
+import {
+  gapOf, kindsOf, layoutOf, numbering, onEdge, placesOf, sideOf, turnOf,
+  EAST, NORTH, SOUTH, WEST,
+} from '../custom_components/bright_side/frontend/layout.js';
+import { BARN, count, EAST_WEST, FLAT, GABLE, HIP, STRINGS } from './card_plants.js';
+
+const places = (labels, columns) => Object.fromEntries(numbering(labels, columns));
+const blocks = (plant, config) =>
+  Object.fromEntries(layoutOf(plant, config).blocks.map((b) => [b.surface.name, b]));
+/** Absolute middle of a panel in the picture. */
+const middle = (block, label) => {
+  const c = block.cells.find((k) => k.label === label);
+  return { x: block.x + c.x + c.w / 2, y: block.y + c.y + c.h / 2 };
+};
+const overlap = (a, b) =>
+  a.x < b.x + b.w - 0.01 && b.x < a.x + a.w - 0.01 && a.y < b.y + b.h - 0.01 && b.y < a.y + a.h - 0.01;
+
+describe('numbering', () => {
+  it('reads row and column, and keeps gaps', () => {
+    expect(places(['1.1', '1.4', '2.1'])).toEqual({ 1.1: [1, 1], 1.4: [1, 4], 2.1: [2, 1] });
+    expect(places(['A1', 'A2', 'B1'])).toEqual({ A1: [1, 1], A2: [1, 2], B1: [2, 1] });
+    expect(places(['Row 1 2', 'Row 2 2'])).toEqual({ 'Row 1 2': [1, 2], 'Row 2 2': [2, 2] });
+    // Inverter, string, panel: the string is the best guess for a row.
+    expect(places(['1.1.1', '1.2.1'])).toEqual({ '1.1.1': [1, 1], '1.2.1': [2, 1] });
+  });
+
+  it('counts plain numbers through, with their gaps', () => {
+    expect(places(['1', '4'])).toEqual({ 1: [1, 1], 4: [1, 4] });
+    expect(places(count(6))['6']).toEqual([1, 6]);
+    expect(places(['10', '9', '8'])).toEqual({ 8: [1, 1], 9: [1, 2], 10: [1, 3] });
+  });
+
+  it('breaks long rows evenly', () => {
+    expect(places(count(12))['7']).toEqual([2, 1]);
+    expect(places(count(20))['20']).toEqual([3, 6]);
+    // One string of ten is wiring, not a row of ten.
+    const string = count(10).map((n) => `1.${n}`);
+    expect(places(string)['1.6']).toEqual([2, 1]);
+  });
+
+  it('does not take serial numbers and names for places', () => {
+    expect(places(['48213377', '48213391'])).toEqual({ 48213377: [1, 1], 48213391: [1, 2] });
+    expect(places(['7.48213377', '9.1'])).toEqual({ 7.48213377: [1, 1], 9.1: [1, 2] });
+    expect(places(['left', 'right'])).toEqual({ left: [1, 1], right: [1, 2] });
+  });
+
+  it('never puts two panels on one place', () => {
+    for (const labels of [['A 1.1', 'B 1.1', 'C'], ['01', '1'], ['a1', 'A1']]) {
+      expect(new Set(Object.values(places(labels)).map(String)).size).toBe(labels.length);
+    }
+  });
+
+  it('follows the panels per row somebody set', () => {
+    expect(places(count(6), 3)['4']).toEqual([2, 1]);
+    expect(places(['1.1', '1.2', '2.1'], 2)['2.1']).toEqual([2, 1]);
+    expect(places([])).toEqual({});
+  });
+});
+
+describe('sides of the house', () => {
+  it('turns the house so that its largest roof runs straight', () => {
+    expect(turnOf(GABLE.surfaces)).toBe(20);
+    expect(turnOf(EAST_WEST.surfaces)).toBe(5);
+    expect(turnOf([{ azimuth: 350, tilt: 30, panels: [1] }])).toBe(-10);
+    expect(turnOf([])).toBe(0);
+  });
+
+  it('finds the side of a direction', () => {
+    expect([0, 90, 180, 270, 359].map((a) => sideOf(a, 0))).toEqual([NORTH, EAST, SOUTH, WEST, NORTH]);
+    expect(sideOf(20, 20)).toBe(NORTH);
+    expect(sideOf(-80, 10)).toBe(WEST);
+  });
+
+  it('takes a flat roof for the house when there is no other', () => {
+    expect(kindsOf(GABLE.surfaces)).toEqual(['roof', 'roof', 'flat', 'wall']);
+    expect(kindsOf(FLAT.surfaces)).toEqual(['roof', 'roof']);
+  });
+});
+
+describe('automatic layout', () => {
+  it('puts row 1 at the eaves on every side', () => {
+    const house = blocks({
+      surfaces: ['South', 'North', 'East', 'West'].map((name, i) => ({
+        ...GABLE.surfaces[0], id: name, name, azimuth: [180, 0, 90, 270][i],
+        panels: [{ label: '1.1' }, { label: '2.1' }, { label: '1.2' }],
+      })),
+      facades: [],
+    });
+    expect(middle(house.South, '1.1').y).toBeGreaterThan(middle(house.South, '2.1').y);
+    expect(middle(house.North, '1.1').y).toBeLessThan(middle(house.North, '2.1').y);
+    expect(middle(house.East, '1.1').x).toBeGreaterThan(middle(house.East, '2.1').x);
+    expect(middle(house.West, '1.1').x).toBeLessThan(middle(house.West, '2.1').x);
+    // Column 1 is on the left, or at the top where the rows stand upright.
+    expect(middle(house.South, '1.1').x).toBeLessThan(middle(house.South, '1.2').x);
+    expect(middle(house.East, '1.1').y).toBeLessThan(middle(house.East, '1.2').y);
+  });
+
+  it('puts roofs around the ridge, walls outside, flat ones to the right', () => {
+    const b = blocks(GABLE);
+    expect(b['North roof'].y).toBeLessThan(b['South roof'].y);
+    expect(b.Balcony.y).toBeGreaterThan(b['South roof'].y);
+    expect(b.Garage.x).toBeGreaterThan(b['South roof'].x + b['South roof'].w);
+  });
+
+  it.each(Object.entries({ GABLE, EAST_WEST, HIP, FLAT, STRINGS, BARN }))(
+    'draws %s without overlaps and inside of its box',
+    (_, plant) => {
+      const { blocks: all, bars, box } = layoutOf(plant);
+      const parts = [...all, ...bars];
+      parts.forEach((a, i) => {
+        for (const b of parts.slice(i + 1)) expect(overlap(a, b)).toBe(false);
+        expect(a.x).toBeGreaterThanOrEqual(box.x - 0.01);
+        expect(a.y + a.h).toBeLessThanOrEqual(box.y + box.h + 0.01);
+      });
+      for (const b of all) {
+        for (const c of b.cells) {
+          expect(c.x).toBeGreaterThanOrEqual(0);
+          expect(c.x + c.w).toBeLessThanOrEqual(b.w + 0.01);
+          expect(c.y + c.h).toBeLessThanOrEqual(b.h + 0.01);
+        }
+      }
+    },
+  );
+
+  it('keeps a missing panel as a gap', () => {
+    const { places: at, count: size } = blocks(GABLE)['South roof'];
+    expect(at.get('2.3')).toEqual([2, 3]);
+    expect(size).toEqual({ rows: 2, columns: 3 });
+  });
+
+  it('shows a surface without panel sensors as one field', () => {
+    expect(blocks(STRINGS)['South string'].cells).toHaveLength(1);
+    expect(blocks(STRINGS)['South string'].cells[0].label).toBeNull();
+  });
+
+  it('draws a bar per facade, and none when they are switched off', () => {
+    expect(layoutOf(GABLE).bars.map((b) => b.side)).toEqual([SOUTH, EAST]);
+    expect(layoutOf(GABLE, { facades: false }).bars).toEqual([]);
+  });
+
+  it('draws something for a plant that has only facades', () => {
+    expect(layoutOf({ surfaces: [], facades: GABLE.facades }).bars).toHaveLength(2);
+    expect(layoutOf({ surfaces: [], facades: [] }).box.w).toBeGreaterThan(0);
+  });
+});
+
+describe('changes of the owner', () => {
+  const south = GABLE.surfaces[0];
+
+  it('finds a surface by its name or its ID', () => {
+    for (const key of ['South roof', 'south_roof']) {
+      const b = blocks(GABLE, { surfaces: { [key]: { move: [1, 2] } } })['South roof'];
+      expect(b.x - blocks(GABLE)['South roof'].x).toBe(45);
+      expect(b.y - blocks(GABLE)['South roof'].y).toBe(62);
+    }
+  });
+
+  it('moves one surface and leaves the others', () => {
+    const before = blocks(GABLE);
+    const after = blocks(GABLE, { surfaces: { 'South roof': { move: [3, 0] } } });
+    for (const name of ['North roof', 'Garage', 'Balcony']) {
+      expect([after[name].x, after[name].y]).toEqual([before[name].x, before[name].y]);
+    }
+  });
+
+  it('mirrors, counts from the ridge and swaps rows and columns', () => {
+    const at = (changes, label) => middle(blocks(GABLE, { surfaces: { 'South roof': changes } })['South roof'], label);
+    expect(at({ mirror: true }, '1.1').x).toBeGreaterThan(at({ mirror: true }, '1.3').x);
+    expect(at({ from_ridge: true }, '1.1').y).toBeLessThan(at({ from_ridge: true }, '2.1').y);
+    expect(placesOf(south, { column_first: true }).get('2.3')).toEqual([3, 2]);
+  });
+
+  it('turns the numbering back and forth for any region', () => {
+    for (const plant of [GABLE, HIP]) {
+      for (const changes of [{}, { mirror: true }, { from_ridge: true }, { mirror: true, from_ridge: true }]) {
+        const config = { surfaces: Object.fromEntries(plant.surfaces.map((s) => [s.name, changes])) };
+        for (const b of Object.values(blocks(plant, config))) {
+          for (const [row, column, height, width] of [[1, 1, 1, 1], [1.5, 2, 0.5, 2], [0, -1, 2, 1]]) {
+            const { x, y } = b.toGrid(row, column, height, width);
+            expect(b.fromGrid(x, y, height, width)).toEqual([row, column]);
+          }
+        }
+      }
+    }
+  });
+
+  it('keeps a moved panel where it is when others come and go', () => {
+    const changes = { panels: { 2.3: [2, 2], gone: [9, 9] } };
+    expect(placesOf(south, changes).get('2.3')).toEqual([2, 2]);
+    const more = { ...south, panels: [...south.panels, { label: '2.2' }] };
+    const at = placesOf(more, changes);
+    expect(at.get('2.3')).toEqual([2, 2]);
+    expect(at.get('2.2')).toEqual([3, 1]);
+    expect(new Set([...at.values()].map(String)).size).toBe(6);
+  });
+
+  it('makes room for an obstacle beyond the panels', () => {
+    const chimney = { type: 'chimney', surface: 'North roof', row: 2, column: 1.5, width: 1, height: 1 };
+    const b = blocks(GABLE, { obstacles: [chimney] })['North roof'];
+    expect(b.count).toEqual({ rows: 2, columns: 2 });
+    expect(b.obstacles[0].x).toBeGreaterThan(b.cells[0].x);
+  });
+
+  it('finds the largest gap for a dormer', () => {
+    const plan = { ...south, panels: ['1.1', '1.4', '2.1', '2.4', '3.1', '3.2', '3.3', '3.4'].map((label) => ({ label })) };
+    const b = blocks({ surfaces: [plan], facades: [] })['South roof'];
+    expect(gapOf(b, 2, 2, true)).toEqual({ row: 1, column: 2, width: 2, height: 2 });
+    expect(gapOf(b, 1, 1, false)).toEqual({ row: 1, column: 2, width: 1, height: 1 });
+    expect(gapOf(blocks(BARN).Barn, 1, 1, false)).toEqual({ row: 6, column: 1, width: 1, height: 1 });
+  });
+});
+
+describe('sun on the edge', () => {
+  const box = { x: 0, y: 0, w: 100, h: 60 };
+  it('stands where the sun is, seen from the turned house', () => {
+    expect(onEdge(box, 180, 0, 10)).toMatchObject({ x: expect.closeTo(50), y: expect.closeTo(70) });
+    expect(onEdge(box, 110, 20, 10)).toMatchObject({ x: expect.closeTo(110), y: expect.closeTo(30) });
+  });
+});

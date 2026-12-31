@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
 from homeassistant.const import Platform
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.typing import ConfigType
 
-from .const import CONF_PANELS, SUBENTRY_SURFACE
+from .card import CARD_URL, async_register
+from .const import CONF_PANELS, DOMAIN, SUBENTRY_SURFACE
 from .coordinator import (
     IntegrationConfigEntry,
     IntegrationCoordinator,
@@ -23,8 +27,23 @@ PLATFORMS: list[Platform] = [
 ]
 
 
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Make the card available; Home Assistant can do that only once per run."""
+    await async_register(hass)
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: IntegrationConfigEntry) -> bool:
     """Set up Bright Side from a config entry."""
+    # On every setup and off on every unload: a reload neither loses the card
+    # nor loads it twice.
+    url = hass.data[CARD_URL]
+    add_extra_js_url(hass, url)
+    entry.async_on_unload(lambda: remove_extra_js_url(hass, url))
+
     coordinator = IntegrationCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = IntegrationData(coordinator=coordinator)

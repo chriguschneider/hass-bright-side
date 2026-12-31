@@ -1,0 +1,443 @@
+// The visual editor of the card. Its picture is the one of the card, with
+// panels, obstacles and whole surfaces that can be dragged. Everything also
+// works by tapping and with the arrow keys: a finger is wider than a panel on
+// a phone, and not everybody can drag.
+
+import { EDITOR_TAG, html, loadPlant } from './bright-side-card.js';
+import {
+  withNewObstacle, withObstacle, withOptions, withoutLayout, withoutObstacle, withoutSurface,
+  withPanel, withSurface,
+} from './change.js';
+import { layoutOf, STEP } from './layout.js';
+import { cellKey, Picture, PICTURE_STYLE, svg } from './picture.js';
+import { textFor } from './text.js';
+
+// Pixels a pointer has to travel before a tap becomes a drag.
+const DRAG_FROM = 5;
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+const KINDS = ['dormer', 'chimney', 'window'];
+const half = (value) => Math.round(value * 2) / 2;
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+
+const STYLE = `
+  :host { display: block; }
+  h3 { margin: 16px 0 4px; font-size: 1em; font-weight: 500; }
+  p { margin: 4px 0 8px; color: var(--secondary-text-color); }
+  .area { border: 1px solid var(--divider-color); border-radius: 8px; padding: 4px; }
+  .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+  button { font: inherit; color: var(--primary-color); background: none; border: 1px solid var(--divider-color);
+    border-radius: 18px; min-height: 36px; padding: 0 14px; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--primary-color); }
+  ${PICTURE_STYLE}
+  svg.house .number { display: inline; font-size: 13px; transform: translateY(8px); }
+  svg.house .name { fill: var(--primary-text-color); }
+  svg.house [data-focus] { cursor: grab; outline: none; }
+  svg.house .handle { fill: var(--primary-color); fill-opacity: 0.08; }
+  svg.house .handle.chosen, svg.house .handle:focus-visible { fill-opacity: 0.3; }
+  svg.house .obstacle.chosen rect, svg.house .obstacle.chosen path, svg.house .obstacle:focus-visible path,
+  svg.house .obstacle:focus-visible rect { stroke: var(--primary-color); stroke-width: 2.5; }
+  svg.house .cell rect { fill: color-mix(in srgb, var(--energy-solar-color, #ff9800) 25%, var(--card-background-color, #fff)); }
+  svg.house.placing .block:not(.placing) { opacity: 0.25; }
+  svg.house .slot { fill: color-mix(in srgb, var(--primary-color) 14%, var(--card-background-color, #fff)); stroke: var(--primary-color);
+    stroke-dasharray: 3 3; cursor: pointer; }
+  svg.house .dragged { opacity: 0.8; pointer-events: none; }
+  svg.house .origin { opacity: 0.3; }
+`;
+
+const Base = globalThis.HTMLElement ?? class {};
+
+export class BrightSideCardEditor extends Base {
+  setConfig(config) {
+    this._config = config;
+    if (!this._drag) this._render();
+  }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    if (first) this._load();
+    else for (const form of this._forms ?? []) form.hass = hass;
+  }
+
+  async _load() {
+    try {
+      this._plant = await loadPlant(this._hass);
+    } catch {
+      this._failed = true;
+    }
+    this._render();
+  }
+
+  _save(config) {
+    this._config = config;
+    this._render();
+    this.dispatchEvent(new CustomEvent('config-changed', { bubbles: true, composed: true, detail: { config } }));
+  }
+
+  _render() {
+    if (!this._hass || !this._config) return;
+    const words = (this._words = textFor(this._hass.locale?.language ?? this._hass.language));
+    const root = this.shadowRoot ?? this.attachShadow({ mode: 'open' });
+    const focus = root.activeElement?.dataset?.focus;
+    if (!this._body) {
+      // The general form stays: rebuilding it would take the cursor away
+      // while somebody types the title.
+      this._general = this._form(
+        [
+          { name: 'title', selector: { text: {} } },
+          { name: 'facades', selector: { boolean: {} } },
+          { name: 'slider', selector: { boolean: {} } },
+        ],
+        (value) => this._save(withOptions(this._config, value)),
+      );
+      this._body = html('div');
+      root.replaceChildren(html('style', { textContent: STYLE }), this._general, this._body);
+    }
+    const { title, facades, slider } = this._config;
+    this._general.data = { title, facades: facades !== false, slider: slider !== false };
+    this._forms = [this._general];
+    if (!this._plant) {
+      this._body.replaceChildren(html('p', { textContent: words(this._failed ? 'missing' : 'loading') }));
+      return;
+    }
+    if (!this._plant.surfaces.length) {
+      this._body.replaceChildren(html('p', { textContent: words('noSurface') }));
+      return;
+    }
+    this._body.replaceChildren(
+      html('h3', { textContent: words('arrange') }),
+      html('p', { textContent: words(this._hint()) }),
+      html('div', { className: 'area' }, this._draw()),
+      ...this._settings(),
+    );
+    if (focus) root.querySelector(`[data-focus='${CSS.escape(focus)}']`)?.focus({ preventScroll: true });
+  }
+
+  _hint() {
+    return { panel: 'hintPanel', obstacle: 'hintObstacle' }[this._chosen?.kind] ?? 'hint';
+  }
+
+  _form(schema, changed) {
+    const form = document.createElement('ha-form');
+    form.hass = this._hass;
+    form.schema = schema;
+    form.computeLabel = (field) => this._words(field.name);
+    form.addEventListener('value-changed', (event) => {
+      event.stopPropagation();
+      changed(event.detail.value);
+    });
+    return form;
+  }
+
+  // --- The picture -------------------------------------------------------
+
+  _draw() {
+    const words = this._words;
+    // Without facades: they cannot be arranged and would only be in the way.
+    const layout = (this._layout = layoutOf(this._plant, { ...this._config, facades: false }));
+    const picture = (this._picture = new Picture(layout, words, STEP.x + 4));
+    const { root } = picture;
+    if (this._chosen && !this._find(this._chosen)) this._chosen = null;
+    const chosen = JSON.stringify(this._chosen ?? null);
+    const mark = (element, item, label) => {
+      element.dataset.focus = JSON.stringify(item);
+      element.setAttribute('tabindex', '0');
+      element.setAttribute('role', 'button');
+      element.setAttribute('aria-label', label);
+      element.setAttribute('aria-pressed', String(chosen === JSON.stringify(item)));
+      element.classList.toggle('chosen', chosen === JSON.stringify(item));
+    };
+    for (const block of layout.blocks) {
+      const { surface } = block;
+      const group = picture.blocks.get(surface.id);
+      const handle = svg('rect', { class: 'handle', width: block.w, height: 16, rx: 5 });
+      mark(handle, { kind: 'surface', surface: surface.id }, surface.name);
+      group.append(handle);
+      for (const panel of surface.panels) {
+        const { element } = picture.cells.get(cellKey(surface.id, panel.label));
+        mark(
+          element,
+          { kind: 'panel', surface: surface.id, label: panel.label },
+          `${surface.name}, ${words('panel', { label: panel.label })}`,
+        );
+      }
+      for (const obstacle of block.obstacles) {
+        const element = group.querySelector(`[data-obstacle='${obstacle.index}']`);
+        mark(element, { kind: 'obstacle', index: obstacle.index }, `${surface.name}, ${words(obstacle.type)}`);
+      }
+    }
+    if (this._chosen?.kind === 'panel') this._slots(this._chosen);
+    // Keeps the page still under a finger that drags. `touch-action` would do
+    // the same, but browsers ignore it on parts of an SVG.
+    root.addEventListener(
+      'touchstart',
+      (event) => {
+        if (this._itemAt(event.target)) event.preventDefault();
+      },
+      { passive: false },
+    );
+    root.addEventListener('pointerdown', (event) => this._down(event));
+    root.addEventListener('pointermove', (event) => this._moveTo(event));
+    root.addEventListener('pointerup', (event) => this._up(event));
+    root.addEventListener('pointercancel', () => {
+      this._drag = null;
+      this._render();
+    });
+    root.addEventListener('keydown', (event) => this._key(event));
+    // A screen reader activates without a pointer.
+    root.addEventListener('click', (event) => {
+      if (event.detail === 0) this._tap(this._itemAt(event.target));
+    });
+    return root;
+  }
+
+  _block(id) {
+    return this._layout.blocks.find((b) => b.surface.id === id);
+  }
+
+  /** The block an item belongs to, or nothing when it is gone. */
+  _find(item) {
+    if (item.kind === 'obstacle') {
+      return this._layout.blocks.find((b) => b.obstacles.some((o) => o.index === item.index));
+    }
+    const block = this._block(item.surface);
+    if (item.kind === 'panel' && !block?.places.has(item.label)) return undefined;
+    return block;
+  }
+
+  /**
+   * Free places of the surface and one row and column around it, on a layer
+   * above everything. The panels themselves must not be moved in the document
+   * while a finger is on them: that would end the touch.
+   */
+  _slots({ surface }) {
+    const block = this._block(surface);
+    this._layer?.remove();
+    this._layer = svg('g', { transform: `translate(${block.x} ${block.y})` });
+    const taken = new Set([...block.places.values()].map(String));
+    const { first, count } = block;
+    for (let row = first.row - 1; row <= first.row + count.rows; row++) {
+      for (let column = first.column - 1; column <= first.column + count.columns; column++) {
+        if (taken.has(String([row, column]))) continue;
+        const { x, y, w, h } = block.rect(block.toGrid(row, column));
+        const slot = svg('rect', { class: 'slot', x, y, width: w, height: h, rx: 3 });
+        slot.dataset.slot = JSON.stringify([row, column]);
+        this._layer.append(slot);
+      }
+    }
+    this._picture.root.append(this._layer);
+    this._picture.root.classList.add('placing');
+    this._picture.blocks.get(surface).classList.add('placing');
+  }
+
+  // --- Pointer -----------------------------------------------------------
+
+  _itemAt(target) {
+    const slot = target.closest?.('[data-slot]');
+    if (slot) return { kind: 'slot', place: JSON.parse(slot.dataset.slot) };
+    const item = target.closest?.('[data-focus]')?.dataset.focus;
+    return item ? JSON.parse(item) : null;
+  }
+
+  _point(event) {
+    const matrix = this._picture.root.getScreenCTM().inverse();
+    const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix);
+    return { x, y };
+  }
+
+  _down(event) {
+    if (event.button || this._drag) return;
+    const item = this._itemAt(event.target);
+    // Kept from the first touch: a fast pointer has left it at the next event.
+    const element = event.target.closest?.('[data-focus]');
+    this._drag = { item, original: element, from: this._point(event), client: [event.clientX, event.clientY], id: event.pointerId };
+  }
+
+  _moveTo(event) {
+    const drag = this._drag;
+    if (!drag || drag.id !== event.pointerId || !drag.item || drag.item.kind === 'slot') return;
+    if (!drag.element) {
+      const far = Math.hypot(event.clientX - drag.client[0], event.clientY - drag.client[1]);
+      if (far < DRAG_FROM) return;
+      const { x, y, surface } = this._find(drag.item);
+      if (drag.item.kind === 'panel') this._slots(drag.item);
+      const original =
+        drag.item.kind === 'surface'
+          ? this._picture.blocks.get(surface.id)
+          : drag.original;
+      drag.element = original.cloneNode(true);
+      drag.element.classList.add('dragged');
+      drag.base = [x, y];
+      original.classList.add('origin');
+      this._picture.root.append(drag.element);
+      this._picture.root.setPointerCapture(event.pointerId);
+    }
+    const at = this._point(event);
+    drag.by = { x: at.x - drag.from.x, y: at.y - drag.from.y };
+    drag.element.setAttribute('transform', `translate(${drag.base[0] + drag.by.x} ${drag.base[1] + drag.by.y})`);
+  }
+
+  _up(event) {
+    const drag = this._drag;
+    if (!drag || drag.id !== event.pointerId) return;
+    this._drag = null;
+    if (!drag.element) return void this._tap(drag.item);
+    this._drop(drag.item, drag.by);
+  }
+
+  _drop(item, by) {
+    const block = this._find(item);
+    this._chosen = item.kind === 'panel' ? null : item;
+    if (item.kind === 'surface') {
+      return void this._shift(block, by.x / STEP.x, by.y / STEP.y);
+    }
+    const { origin, pitch, count } = block;
+    const [across, down] = block.side % 2 ? [count.rows, count.columns] : [count.columns, count.rows];
+    if (item.kind === 'panel') {
+      const cell = block.cells.find((c) => c.label === item.label);
+      const x = Math.floor((cell.x + cell.w / 2 + by.x - origin.x) / pitch.x);
+      const y = Math.floor((cell.y + cell.h / 2 + by.y - origin.y) / pitch.y);
+      return void this._place(item, block, block.fromGrid(clamp(x, -1, across), clamp(y, -1, down)));
+    }
+    const o = block.obstacles.find((k) => k.index === item.index);
+    this._stand(item, block, half((o.x + by.x - origin.x) / pitch.x), half((o.y + by.y - origin.y) / pitch.y));
+  }
+
+  _shift(block, x, y) {
+    const move = [half(block.move[0] + x), half(block.move[1] + y)];
+    this._save(withSurface(this._config, block.surface, { move }, this._plant.surfaces));
+  }
+
+  _place(item, block, place) {
+    this._save(withPanel(this._config, block.surface, item.label, place, this._plant.surfaces));
+  }
+
+  /** Put an obstacle at a place of the picture, in panels. */
+  _stand(item, block, x, y) {
+    const { width, height } = this._config.obstacles[item.index];
+    const { count } = block;
+    const [across, down] = block.side % 2 ? [count.rows, count.columns] : [count.columns, count.rows];
+    const [row, column] = block.fromGrid(clamp(x, -1, across), clamp(y, -1, down), height, width);
+    this._save(withObstacle(this._config, item.index, { row, column }));
+  }
+
+  // --- Tapping and keys --------------------------------------------------
+
+  _tap(item) {
+    const chosen = this._chosen;
+    if (chosen?.kind === 'panel') {
+      const block = this._block(chosen.surface);
+      const place =
+        item?.kind === 'slot' ? item.place
+        : item?.kind === 'panel' && item.surface === chosen.surface && item.label !== chosen.label
+          ? block.places.get(item.label)
+          : null;
+      if (place) {
+        this._chosen = null;
+        return void this._place(chosen, block, place);
+      }
+    }
+    this._chosen = JSON.stringify(item) === JSON.stringify(chosen) ? null : item;
+    this._render();
+  }
+
+  _key(event) {
+    const item = this._itemAt(event.target);
+    if (!item) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      return void this._tap(item);
+    }
+    const arrow = ARROWS[event.key];
+    // Only what was chosen moves; otherwise the keys keep scrolling the page.
+    if (!arrow || JSON.stringify(item) !== JSON.stringify(this._chosen)) return;
+    event.preventDefault();
+    const block = this._find(item);
+    if (item.kind === 'surface') return void this._shift(block, arrow[0] / 2, arrow[1] / 2);
+    if (item.kind === 'panel') {
+      const { x, y } = block.toGrid(...block.places.get(item.label));
+      return void this._place(item, block, block.fromGrid(x + arrow[0], y + arrow[1]));
+    }
+    const o = this._config.obstacles[item.index];
+    const { x, y } = block.toGrid(o.row, o.column, o.height, o.width);
+    this._stand(item, block, x + arrow[0] / 2, y + arrow[1] / 2);
+  }
+
+  // --- Settings of what is chosen ----------------------------------------
+
+  _settings() {
+    const words = this._words;
+    const chosen = this._chosen;
+    const button = (name, onclick) => html('button', { type: 'button', textContent: words(name), onclick });
+    const parts = [];
+    let block = chosen && this._find(chosen);
+    if (chosen?.kind === 'surface') {
+      const changes = this._config.surfaces?.[block.surface.name] ?? this._config.surfaces?.[block.surface.id] ?? {};
+      const form = this._form(
+        [
+          { name: 'columns', selector: { number: { min: 1, max: 40, step: 1, mode: 'box' } } },
+          ...['mirror', 'from_ridge', 'column_first', 'upright'].map((name) => ({ name, selector: { boolean: {} } })),
+        ],
+        (value) => {
+          const patch = Object.fromEntries(Object.entries(value).filter(([k, v]) => (v || undefined) !== (changes[k] || undefined)));
+          this._save(withSurface(this._config, block.surface, patch, this._plant.surfaces));
+        },
+      );
+      const { columns, mirror, from_ridge, column_first, upright } = changes;
+      form.data = {
+        columns, mirror: Boolean(mirror), from_ridge: Boolean(from_ridge),
+        column_first: Boolean(column_first), upright: Boolean(upright),
+      };
+      this._forms.push(form);
+      parts.push(html('h3', { textContent: block.surface.name }));
+      if (block.surface.panels.length) parts.push(form);
+      parts.push(html('div', { className: 'buttons' }, button('reset', () => this._save(withoutSurface(this._config, block.surface)))));
+    }
+    if (chosen?.kind === 'obstacle') {
+      const { type, width, height } = this._config.obstacles[chosen.index];
+      const number = { number: { min: 0.5, max: 20, step: 0.5, mode: 'box' } };
+      const form = this._form(
+        [
+          { name: 'type', selector: { select: { mode: 'dropdown', options: KINDS.map((value) => ({ value, label: words(value) })) } } },
+          { name: 'width', selector: number },
+          { name: 'height', selector: number },
+        ],
+        (value) => {
+          // While a number is being typed the field may be empty.
+          if (value.width > 0 && value.height > 0) this._save(withObstacle(this._config, chosen.index, value));
+        },
+      );
+      form.data = { type, width, height };
+      this._forms.push(form);
+      parts.push(
+        html('h3', { textContent: `${block.surface.name}, ${words(type)}` }),
+        form,
+        html('div', { className: 'buttons' }, button('remove', () => {
+          this._chosen = null;
+          this._save(withoutObstacle(this._config, chosen.index));
+        })),
+      );
+    }
+    block = block ?? this._layout.blocks.reduce((a, b) => (b.cells.length > a.cells.length ? b : a));
+    parts.push(
+      html('div', { className: 'buttons' },
+        html('span', { textContent: words('add', { surface: block.surface.name }) }),
+        ...KINDS.map((type) => button(type, () => {
+          this._chosen = { kind: 'obstacle', index: this._config.obstacles?.length ?? 0 };
+          this._save(withNewObstacle(this._config, block, type, this._plant.surfaces));
+        })),
+      ),
+    );
+    if (this._config.surfaces || this._config.obstacles) {
+      parts.push(html('div', { className: 'buttons' }, button('resetAll', () => {
+        this._chosen = null;
+        this._save(withoutLayout(this._config));
+      })));
+    }
+    return parts;
+  }
+}
+
+if (globalThis.customElements && !globalThis.customElements.get(EDITOR_TAG)) {
+  globalThis.customElements.define(EDITOR_TAG, BrightSideCardEditor);
+}
