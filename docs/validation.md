@@ -48,6 +48,13 @@ stations up to 2300 m of their 99th percentile. W/m²:
 | 47.5° | 934 | 922 | 873 | 1070 | 1082 |
 | 62.5° | 927 | 945 | 919 | 1049 | 1100 |
 
+The diffuse light in the sunniest quarter of those sections, median, W/m²:
+
+| Elevation of the sun | 5.5° | 9.5° | 15° | 28° | 47.5° | 62.5° |
+|---|---|---|---|---|---|---|
+| Measured | 29 | 37 | 48 | 62 | 83 | 96 |
+| Model | 29 | 39 | 48 | 65 | 82 | 89 |
+
     usual clear sky, direct    1070 * exp(-0.11 / sin(elevation))
     usual clear sky, diffuse   95 * sqrt(sin(elevation))
     limit of the beam          1190 * exp(-0.07 / sin(elevation))
@@ -66,22 +73,28 @@ The error per day got slightly worse from August to October (4.2 to 4.7 %): the
 low limit had hidden that the light of this plant reads about 5 % too high in
 clear hours, which its efficiencies decide, not the limit.
 
-The correction of the next hours was checked with the clear-sky curve before and
-after at six of the stations, January to December 2026: one hour ahead the global
-radiation is unchanged in winter (20.1 %) and 0.3 points worse in summer (11.7 to
-12.0 %), the direct light in winter improves from 44.6 to 41.8 %.
+The same by the elevation of the sun, error of the light per hour. Without a
+limit the error grows at high sun, which is why there still is one:
+
+| Elevation of the sun | Limit before | Limit now | No limit |
+|---|---|---|---|
+| 4 to 15° | 33.0 % | 27.4 % | 27.4 % |
+| 15 to 30° | 16.3 % | 14.5 % | 14.5 % |
+| 30 to 45° | 9.8 % | 9.5 % | 10.8 % |
+| above 45° | 7.3 % | 8.4 % | 10.3 % |
 
 ## A single panel
 
 The tables of this section compare variants and were measured with the lower
-limit on the beam (#76). With the present one, learned shading and the darker sky (below) included:
+limit on the beam (#76). With the present one, learned shading and the darker
+sky (below) included:
 
 | Surface | August to October | November and December |
 |---|---|---|
 | Partly shaded roof | 4.5 % (+1) | 6.9 % (+1) |
 | Wall | 5.4 % (-1) | 5.4 % (+2) |
 | Roof facing away from the sun | 3.3 % (0) | 6.1 % (-1) |
-| Almost flat, heavily shaded | 17.6 % (-3) | 20.0 % (+13) |
+| Almost flat, heavily shaded | 17.6 % (-3) | 20.3 % (+13) |
 
 Error of the expected power of one panel per hour, light taken from the
 surfaces, shading learned only from the days before:
@@ -162,17 +175,20 @@ not checked: the station does not publish it.
 
 ### Hours split into quarters
 
-A source with hourly means has to be split. Seven days of 15-minute values from
-ICON-D2 were averaged to hours and split again:
+A source with hourly means has to be split. One year of ten-minute
+values from 83 public weather stations (#76) was averaged to hours and split
+again, into six parts:
 
 | Split | Global | Diffuse |
 |---|---|---|
-| The same value four times | 14.6 % | 12.8 % |
-| **In proportion to the clear sky** (used) | 9.7 % | 8.0 % |
+| The same value for all parts | 12.9 % | 14.4 % |
+| In proportion to the Meinel clear sky (before #76) | 9.9 % | 13.4 % |
+| **In proportion to the clear sky** (used) | 9.7 % | 12.5 % |
 
 ### The next hours from the measurement
 
-Measured 2026-12-30 (#13), hourly means of the same plant, 148 days, newest
+Measured 2026-12-30 (#13) with the clear sky and the limit on the beam from
+before #76; the check with the present ones follows below. Hourly means of the same plant, 148 days, newest
 Open-Meteo run. With `k = ghi / clear_sky_ghi` and `b = dni / clear_sky_dni`
 (`engine/clearsky.py`), an interval whose middle lies `h` hours after the
 measurement gets `k = k_forecast + w * (k_measured - k_forecast)`, the same
@@ -196,6 +212,21 @@ chosen on the same data out of 0.75, 1, 1.5, 2, 3 and 4 hours; longer ones
 help the next hour in winter and hurt autumn after the second hour. Adding the
 present error instead of blending towards the measured level was worse at
 every horizon. The hit rate (ADR-0009) keeps judging the uncorrected forecast.
+
+Checked again 2026-12-31 (#76) at six public weather stations that measure global
+and diffuse radiation, January to December 2026, one hour ahead, clear-sky curve
+before and after:
+
+| | Uncorrected | Before | Now |
+|---|---|---|---|
+| Global, March to October | 14.0 % | 11.7 % | 12.0 % |
+| Global, November to February | 26.4 % | 20.1 % | 20.1 % |
+| Direct beam, March to October | 27.2 % | 21.4 % | 21.5 % |
+| Direct beam, November to February | 55.4 % | 44.6 % | 41.8 % |
+
+`b_measured` is capped at 1.2. A cap of 1.02 gives 42.9 % for the beam in winter,
+1.1 gives 42.1 %, 1.2 costs nothing. This uses measured light, not light solved
+from panels.
 
 ## The cautious value
 

@@ -25,6 +25,8 @@ from .clearsky import clear_sky_dni, clear_sky_ghi, max_dni
 from .geometry import ALBEDO, sky_view
 from .sun import Sun
 
+# Below this the clear-sky curve is extrapolated and a ratio to it is noise.
+_INDEX_ELEVATION = 5
 # Below this weight no surface sees the sun and only the sky can be solved. A
 # free surface contributes about 0.5, a fully shaded set stays below 0.005.
 _MIN_BEAM_WEIGHT = 0.02
@@ -81,7 +83,9 @@ def make_light(sun: Sun, dni: float, dhi: float) -> Light:
         ghi=ghi,
         direct_horizontal=beam,
         clear_sky_dni=clear_sky_dni(sun),
-        clear_sky_index=ghi / clear if clear > 20 else None,
+        clear_sky_index=(
+            ghi / clear if sun.elevation >= _INDEX_ELEVATION else None
+        ),
     )
 
 

@@ -37,8 +37,8 @@ def split(
     """Split every (start, end, global, diffuse) longer than a quarter hour.
 
     Global and diffuse follow the clear sky in the middle of each quarter and
-    keep the mean of the interval: this missed real quarters by 9.7 and 8.0 %,
-    a flat split by 14.6 and 12.8 % (ADR-0007, docs/validation.md). An interval
+    keep the mean of the interval: this missed real parts of an hour by 9.7 and
+    12.5 %, a flat split by 12.9 and 14.4 % (ADR-0007, docs/validation.md). An interval
     in which the clear sky delivers nothing stays flat; one of a quarter hour
     or less passes through as it is.
     """

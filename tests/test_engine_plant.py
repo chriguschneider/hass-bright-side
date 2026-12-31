@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -16,7 +17,7 @@ from custom_components.bright_side.engine.geometry import (
     sky_view,
 )
 from custom_components.bright_side.engine.horizon import parse_horizon
-from custom_components.bright_side.engine.light import coefficients
+from custom_components.bright_side.engine.light import coefficients, make_light
 from custom_components.bright_side.engine.plant import (
     Facade,
     Plant,
@@ -68,6 +69,31 @@ def test_a_low_clear_sun_is_not_taken_for_sky(elevation: float, dni: float) -> N
     state = Plant(THREE).evaluate(where, readings(THREE, where, dni, dhi), "d")
     assert state.light.dni == pytest.approx(dni, rel=0.001)
     assert state.light.dhi == pytest.approx(dhi, rel=0.001)
+
+
+def test_very_low_sun_does_not_override_the_horizon() -> None:
+    """The skyline runs through the lowest bin: one value for both sides of it."""
+    skyline = parse_horizon("90 4.5\n270 4.5")
+    south = replace(SOUTH, horizon=skyline)
+    surfaces = (south, NORTH, WALL)
+    plant = Plant(surfaces)
+    above = Sun(135, 5.5)
+    for number in range(19, 22):
+        for _ in range(3):
+            state = plant.evaluate(
+                above, readings(surfaces, above, 372, 30), f"2026-12-{number}"
+            )
+    assert state.light.dni > 300
+    assert plant.shading["south"].known_bins == 0
+    behind = plant.evaluate(
+        Sun(135, 3.5), Readings(surfaces={"wall": 20.0, "north": 20.0}), "2026-12-22"
+    )
+    assert behind.panels["south"].shading == 1
+
+
+def test_no_clear_sky_index_near_the_horizon() -> None:
+    assert make_light(Sun(180, 4.9), 100, 20).clear_sky_index is None
+    assert make_light(Sun(180, 5), 100, 20).clear_sky_index is not None
 
 
 def test_the_beam_still_has_a_limit() -> None:

@@ -233,8 +233,8 @@ actions:
 
 ## How good is it?
 
-On one real plant the light of a day was on average 5 % off a public weather
-station a few kilometres away, and 13 % off in November and December. Numbers,
+On one real plant the light of a day was on average 6 % off a public weather
+station a few kilometres away, and 12 % off in November and December. Numbers,
 limits and method: [`docs/validation.md`](docs/validation.md).
 
 ## AI-assisted development

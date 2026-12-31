@@ -50,8 +50,9 @@ efficiency as long as all are wrong by the same factor. Method and limits:
 
 ## Amendment 2026-12-31 (#76)
 
-The limit on DNI was 102 % of the Meinel clear-sky value. With the sun below
-about 20° that is less than an ordinary sunny day delivers. The beam above the
+The limit on DNI was 102 % of the Meinel clear-sky value. That is less than an
+ordinary sunny day delivers, by a third with the sun near the horizon and by a
+few per cent at 50°. The beam above the
 limit was then explained as sky, which made the global light far too high and
 the sun on the facades too low.
 
@@ -60,7 +61,9 @@ the sun on the facades too low.
 - The usual clear sky (clear-sky index, calibration, correction of the next
   hours) follows the same stations instead of Meinel.
 - What was learned from the light before starts over once: shading, weak panels
-  and calibration. `light_model` in the store says which light it rests on.
+  and calibration. `light_model` in the store says which light it rests on. The
+  hit rate keeps its past days, so for 30 days it mixes facades measured with
+  both.
 
 Removing the limit altogether was measured as well and is worse at high sun.
 Numbers: `docs/validation.md`. Decided by: owner (issue #76).

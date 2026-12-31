@@ -1,7 +1,7 @@
 """What a cloudless sky would deliver.
 
 The curves follow the classic form ``a * exp(-b / sin(elevation))``. Their
-constants are measured: 83 public weather stations, one year of ten-minute
+constants are measured at public weather stations, one year of ten-minute
 values, only full sunshine (docs/validation.md). The Meinel formula used
 before reads 20 to 35 % too low while the sun stands below 12°.
 """
@@ -14,7 +14,7 @@ from math import exp, radians, sin, sqrt
 
 from .sun import Sun, sun_position
 
-# A usual clear sky: the upper quartile of the sunny values.
+# A usual clear sky below 1100 m: the upper quartile of the sunny values.
 _CLEAR_BEAM = (1070.0, 0.11)
 _CLEAR_SKY = 95.0
 # The clearest air: their 99th percentile, mountains up to 2300 m included.
@@ -33,7 +33,7 @@ def clear_sky_dni(sun: Sun) -> float:
 
 
 def max_dni(sun: Sun) -> float:
-    """Direct normal irradiance that is not exceeded even in the clearest air."""
+    """Direct normal irradiance in the clearest air, a fitted upper bound."""
     return _beam(sun, *_MAX_BEAM)
 
 
