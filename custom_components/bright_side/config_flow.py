@@ -65,7 +65,14 @@ from .const import (
     SUBENTRY_SURFACE,
 )
 from .engine.horizon import HorizonError, parse_horizon
-from .panels import PANEL_ENTITY, PANEL_ID, assign, panel_unique_ids, panels_of
+from .panels import (
+    PANEL_ENTITY,
+    PANEL_ID,
+    PANEL_LABEL,
+    assign,
+    panel_unique_ids,
+    panels_of,
+)
 from .sources.meteoswiss import INTEGRATION as METEOSWISS_INTEGRATION
 
 _CURTAILMENT = (CONF_BATTERY_SOC, CONF_PV_INPUT, CONF_INVERTER_OUTPUT)
@@ -385,9 +392,16 @@ class SurfaceFlow(_PlaneFlow):
         return self._store({})
 
     def _replace_schema(self) -> vol.Schema:
+        labels = {
+            p[PANEL_ENTITY]: p[PANEL_LABEL]
+            for p in panels_of(self._get_reconfigure_subentry().data)
+        }
         options = [
             SelectOptionDict(value=NEW_PANEL, label=NEW_PANEL),
-            *(SelectOptionDict(value=e, label=e) for e in self._removed),
+            *(
+                SelectOptionDict(value=e, label=f"{labels[e]}: {e}")
+                for e in self._removed
+            ),
         ]
         selector = SelectSelector(
             SelectSelectorConfig(options=options, translation_key="replaces")

@@ -85,3 +85,12 @@ share is not capped at 1. Below 20 scored days it is unknown.
 `cautious_days` how many could be judged. Each day is judged only by what was
 known the evening before, from the days ADR-0009 stores anyway; it is unknown
 below ten judged days. Decided by: owner (#12, 2026-12-30).
+
+## Amendment 2026-12-31 (#58)
+
+The keys of the attribute `panels` are the labels of the panels (ADR-0004,
+amendment #58). A label is given once and never changes, also when another
+panel is added or a sensor is renamed or replaced, so a template that reads
+`panels["3"]` keeps working. Before, the keys were derived from what differs
+between the entity IDs and could change, or collide, when a panel was added.
+Decided by: owner (#58).

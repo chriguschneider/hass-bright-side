@@ -33,7 +33,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: IntegrationConfigEntry) 
     entry.async_on_unload(
         hass.bus.async_listen(
             er.EVENT_ENTITY_REGISTRY_UPDATED,
-            lambda event: _async_entity_renamed(hass, entry, event),
+            callback(lambda event: _async_entity_renamed(hass, entry, event)),
         )
     )
     # Changed options and added, changed or removed surfaces all end up here.
