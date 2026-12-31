@@ -76,33 +76,34 @@ export const PICTURE_STYLE = `
   svg.house { display: block; width: 100%; margin: 0 auto; overflow: visible; }
   svg.house text { fill: var(--primary-text-color); text-anchor: middle; font-variant-numeric: tabular-nums;
     pointer-events: none; user-select: none; -webkit-user-select: none; }
-  svg.house .value { font-size: var(--value-size, ${TEXT}px); font-weight: 600; }
+  svg.house .value { fill: var(--bs-on-panel); font-size: var(--value-size, ${TEXT}px); font-weight: 600; }
   svg.house .name { font-size: 11px; }
   svg.house .frame { fill: var(--bs-block); stroke: var(--bs-line); }
   svg.house .cell, svg.house .facade { cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; }
   svg.house .panel { fill: var(--bs-panel); transition: fill 0.15s; }
-  svg.house .fill { fill: var(--bs-sun); }
+  svg.house .track { fill: var(--bs-on-panel); fill-opacity: 0.22; pointer-events: none; }
+  svg.house .fill { fill: var(--bs-yield); pointer-events: none; }
   svg.house .hatch { display: none; pointer-events: none; }
-  svg.house .hatch-line { stroke: var(--secondary-text-color); stroke-width: 1.6; stroke-opacity: 0.55; }
+  svg.house .hatch-line { stroke: #000; stroke-width: 2.6; stroke-opacity: 0.34; }
   svg.house .known .hatch { display: inline; }
-  svg.house .known .value { fill: var(--secondary-text-color); }
-  svg.house .mark { display: none; fill: var(--primary-text-color); pointer-events: none; }
+  svg.house .mark { display: none; fill: var(--bs-on-panel); pointer-events: none; }
   svg.house .weak .mark { display: inline; }
-  svg.house .bar { fill: var(--bs-rest); transition: fill 0.3s; }
-  svg.house .lit .bar { fill: var(--bs-sun); }
+  svg.house .bar { fill: var(--bs-rest); }
+  svg.house .glow { fill: var(--bs-sun); pointer-events: none; }
+  svg.house.guess .fill { opacity: 0.45; }
   svg.house .touch { fill: transparent; }
   svg.house .cell:active .panel { fill: var(--bs-press); }
-  svg.house .facade:active .bar { opacity: 0.6; }
+  svg.house .facade:active .bar { fill: var(--bs-press); }
   @media (hover: hover) {
     svg.house .cell:hover .panel { fill: var(--bs-hover); }
-    svg.house .facade:hover .bar { opacity: 0.75; }
+    svg.house .facade:hover .bar { fill: var(--bs-hover); }
   }
   svg.house .cell:focus-visible .panel, svg.house .facade:focus-visible .bar {
     stroke: var(--primary-text-color); stroke-width: 2.5; }
   svg.house .obstacle { pointer-events: none; }
-  svg.house .obstacle rect, svg.house .obstacle path { fill: none; stroke: var(--secondary-text-color); stroke-width: 1.5;
+  svg.house .obstacle rect, svg.house .obstacle path { fill: none; stroke: var(--bs-panel); stroke-width: 2;
     stroke-linejoin: round; }
-  svg.house .obstacle .dark { fill: var(--secondary-text-color); stroke: none; }
+  svg.house .obstacle .dark { fill: var(--bs-panel); stroke: none; }
   svg.house.plain .value, svg.house.far .value { display: none; }
 `;
 
@@ -157,6 +158,7 @@ export class Picture {
       'g', { class: 'facade', tabindex: 0, role: 'button', 'aria-haspopup': 'dialog' },
       svg('rect', { class: 'touch', x: x - REACH, y: y - REACH, width: w + 2 * REACH, height: h + 2 * REACH }),
       svg('rect', { class: 'bar', x, y, width: w, height: h, rx: Math.min(w, h) / 2 }),
+      svg('rect', { class: 'glow', x, y, width: w, height: h, rx: Math.min(w, h) / 2, opacity: 0 }),
     );
     element.dataset.facade = facade.id;
     this.bars.set(facade.id, element);
@@ -192,14 +194,16 @@ export class Picture {
     const value = text(this.labels && label ? shortLabel(label, w) : '', {
       class: 'value', x: middle, y: (this.labels ? y + h / 2 : line) + 5,
     });
-    const fill = svg('rect', { class: 'fill', x: x + 5, y: y + h - 6.5, width: 0, height: 3, rx: 1.5 });
+    const bar = { x: x + 5, y: y + h - 7, width: w - 10, height: 3.5, rx: 1.75 };
+    const fill = svg('rect', { ...bar, class: 'fill', width: 0 });
     const element = svg(
       'g', { class: 'cell', tabindex: 0, role: 'button' },
       svg('rect', { class: 'panel', ...shape }),
       svg('rect', { class: 'hatch', ...shape, fill: 'url(#hatch)' }),
+      svg('rect', { ...bar, class: 'track' }),
       fill,
       // Not only a colour: a corner that points down, seen by everybody.
-      svg('path', { class: 'mark', d: `M${x + w - 12} ${y + 4}h8l-4 6z` }),
+      svg('path', { class: 'mark', d: `M${x + w - 10} ${y + 3}h7l-3.5 5z` }),
       value,
     );
     if (label) {
@@ -220,16 +224,17 @@ export class Picture {
       if (cell.value.textContent !== v.text) cell.value.textContent = v.text;
       const share = Math.min(1, Math.max(0, v.share ?? 0));
       // As wide as it is high at the least: a little is not nothing.
-      cell.fill.setAttribute('width', share > 0 ? Math.max(3, cell.room * share) : 0);
+      cell.fill.setAttribute('width', share > 0 ? Math.max(3.5, cell.room * share) : 0);
       cell.element.classList.toggle('known', v.state === 'known');
       cell.element.classList.toggle('weak', v.state === 'weak');
       cell.element.setAttribute('aria-label', v.label);
     }
   }
 
-  setBar(id, lit, label) {
+  /** `strength` of the sun on a facade, 0 to 1. */
+  setBar(id, strength, label) {
     const bar = this.bars.get(id);
-    bar?.classList.toggle('lit', lit);
+    bar?.lastChild.setAttribute('opacity', strength.toFixed(2));
     bar?.setAttribute('aria-label', label);
   }
 

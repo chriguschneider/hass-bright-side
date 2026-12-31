@@ -8,33 +8,38 @@
 // Node, where HTMLElement and customElements do not exist.
 
 import { EDITOR_TAG } from './bright-side-card-editor.js';
+import { COLORS, DARK_COLORS, isDark } from './colors.js';
 import { validateConfig } from './config.js';
 import {
-  atSunrise, barsOf, drawnAzimuth, energyOf, filled, lastStep, loadPlant, numberOf, sharedDay, STEP_MINUTES, sunAt, sunDay,
+  atSunrise, barsOf, drawnAzimuth, energyOf, filled, incidence, lastStep, loadForecast, loadPlant, numberOf, sharedDay, STEP_MINUTES,
+  sunAt, sunDay,
 } from './day.js';
-import { edgePoint, pointAt, timeNear, timePlace, trackOf, turnBetween } from './edge.js';
+import { besideSun, boxesOf, edgePoint, endRuns, endsOf, hits, pointAt, timeNear, trackOf } from './edge.js';
 import { layoutOf } from './layout.js';
+import { energyBetween, expectedAt, outlookOf } from './outlook.js';
 import { html, Picture, PICTURE_STYLE, svg, text } from './picture.js';
 import { openDialog } from './popup.js';
 import { textFor } from './text.js';
-import { bestOf, blockedAt, cellsOf, headline, shadeOf, sumOf } from './values.js';
+import { bestOf, blockedAt, cellsOf, glow, headline, shadeOf, sumOf } from './values.js';
 
 export const CARD_VERSION = '0.1.0-beta.1';
 export const CARD_TAG = 'bright-side-card';
 
 const MINUTE = 60_000;
 const STEP = STEP_MINUTES * MINUTE;
-// Direct sun on a facade from which it counts as in the sun, W/m².
-const SUNSHINE = 10;
+// From this strength a facade is said to be in the sun.
+const LIT = 0.05;
 
-// The rim of the tile, in pixels from its edge: the line of the day, the
-// letters of the compass, and where the content begins. Each has its own ring,
-// so nothing in one can cover anything in another.
+// The rim of the tile, in pixels from its edge: the line of the day with the
+// times at its ends, the letters of the compass, and where the content begins.
 const LINE = 13;
 const LETTERS = 28;
-const RIM = 38;
-// The time beside the sun while it is dragged: how far from it.
-const BUBBLE = 54;
+const RIM = 40;
+// The ring or the moon around its middle.
+const RING = 10;
+// Width of a digit and of anything else in the times at the ends.
+const DIGIT = 6.1;
+const COLON = 3.2;
 
 // What an arrow key moves the sun by, in minutes.
 const KEY_STEP = 15;
@@ -43,53 +48,56 @@ const PAGE_STEP = 60;
 const STYLE = `
   :host { display: block; }
   ha-card { position: relative; overflow: hidden; color: var(--primary-text-color); -webkit-tap-highlight-color: transparent;
-    --bs-rest: color-mix(in srgb, var(--primary-text-color) 15%, transparent);
-    --bs-hover: color-mix(in srgb, var(--primary-text-color) 20%, transparent);
-    --bs-press: color-mix(in srgb, var(--primary-text-color) 30%, transparent); }
-  ha-card.home-assistant { --bs-sun: var(--energy-solar-color, #ff9800); --bs-block: transparent; --bs-line: var(--divider-color);
-    --bs-panel: color-mix(in srgb, var(--primary-text-color) 8%, transparent); }
-  ha-card.bubble { --bs-sun: #ffb300; --bs-block: color-mix(in srgb, var(--primary-text-color) 7%, transparent); --bs-line: none;
-    --bs-panel: color-mix(in srgb, var(--primary-text-color) 11%, transparent);
-    border: 0; border-radius: 32px; }
+    --bs-line: none;${COLORS} }
+  ha-card.dark {${DARK_COLORS} }
+  ha-card.home-assistant { --bs-block: color-mix(in srgb, var(--bs-panel) 8%, transparent);
+    --bs-line: color-mix(in srgb, var(--bs-panel) 45%, transparent); }
+  ha-card.bubble { border: 0; border-radius: 32px; }
   .content { padding: ${RIM}px; }
   .head { container-type: inline-size; }
   .message { padding: 16px; color: var(--secondary-text-color); }
   .title { padding: 0 4px 6px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
   .head { display: block; width: calc(100% + 8px); margin: -4px -4px 14px; padding: 4px; border: 0; background: none; cursor: pointer;
     font: inherit; color: inherit; text-align: start; border-radius: 12px; transition: background 0.15s; }
-  .head:active { background: var(--bs-hover); }
+  .head:active { background: color-mix(in srgb, var(--primary-text-color) 16%, transparent); }
   @media (hover: hover) { .head:hover:not(:active) { background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); } }
   .head:focus-visible { outline: 2px solid var(--primary-text-color); }
-  .line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px;
+  .line { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; white-space: nowrap;
     font-variant-numeric: tabular-nums; }
+  .line.big { height: calc(1.2 * clamp(22px, 12.5cqi, 32px)); }
   .energy { font-size: clamp(22px, 12.5cqi, 32px); line-height: 1.2; font-weight: 700; }
+  .energy small { font-size: 0.5em; font-weight: 400; color: var(--secondary-text-color); }
   .power { font-size: clamp(14px, 6.6cqi, 17px); font-weight: 600; }
-  .progress { display: block; height: 8px; border-radius: 4px; margin: 8px 0; background: var(--bs-rest); overflow: hidden; }
-  .progress span { display: block; height: 100%; min-width: 8px; border-radius: 4px; background: var(--bs-sun); }
-  .small { font-size: 13px; line-height: 1.4; color: var(--secondary-text-color); }
+  .head.guess .energy { font-size: clamp(20px, 11.2cqi, 32px); }
+  .head.guess .power { color: var(--secondary-text-color); }
+  .progress { display: block; position: relative; height: 8px; border-radius: 4px; margin: 8px 0; background: var(--bs-rest); overflow: hidden; }
+  .progress span { position: absolute; inset: 0 auto 0 0; min-width: 8px; border-radius: 4px; background: var(--bs-sun); }
+  .progress .guess { opacity: 0.45; }
+  .small { font-size: clamp(10.5px, 5.3cqi, 13px); line-height: 1.4; color: var(--secondary-text-color); }
   .small b { font-weight: 600; color: var(--primary-text-color); }
   .small span:last-child { margin-inline-start: auto; }
   .rim { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .rim path { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-  .rim .ahead { stroke: var(--secondary-text-color); stroke-opacity: 0.4; }
-  .rim .gone { stroke: var(--bs-sun); }
-  .rim text { fill: var(--secondary-text-color); font-size: 11px; font-weight: 600; fill-opacity: 0.7;
+  .rim .ahead { stroke: var(--bs-rest); }
+  .rim .gone, .rim .guess { stroke: var(--bs-sun); }
+  .rim .guess { stroke-opacity: 0.45; }
+  .rim .run { stroke: none; }
+  .rim text { fill: var(--secondary-text-color); font-size: 11px; font-weight: 600;
     text-anchor: middle; dominant-baseline: central; }
-  .rim .time { font-size: 10.5px; font-weight: 400; fill-opacity: 1; font-variant-numeric: tabular-nums; }
+  .rim .time { font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
   .sun { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; display: grid; place-items: center;
     cursor: grab; touch-action: none; outline: none; }
   .sun.fixed { pointer-events: none; }
   .sun:active { cursor: grabbing; }
-  .sun i { box-sizing: border-box; width: 20px; height: 20px; border: 4px solid var(--bs-sun); border-radius: 50%;
-    background: var(--ha-card-background, var(--card-background-color, #fff)); transition: scale 0.15s; }
+  .sun i { box-sizing: border-box; width: 20px; height: 20px; border: 3.5px solid var(--bs-ring); border-radius: 50%;
+    background: var(--bs-disc); transition: scale 0.15s; }
   .sun:active i { scale: 1.25; }
   .sun:focus-visible i, .sun:focus-visible svg { outline: 2px solid var(--primary-text-color); outline-offset: 3px; border-radius: 50%; }
-  .sun svg { display: none; width: 22px; height: 22px; fill: var(--secondary-text-color); }
+  .sun svg { display: none; width: 22px; height: 22px; fill: var(--bs-moon); }
   .sun.moon i { display: none; }
   .sun.moon svg { display: block; }
-  .bubble-time { position: absolute; left: 0; top: 0; translate: -50% -50%; padding: 0 12px; border-radius: 15px; background: var(--bs-sun);
-    color: #2b1a00; font-size: 14px; line-height: 30px; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none;
-    white-space: nowrap; }
+  .sun-time { position: absolute; left: 0; top: 0; translate: -50% -50%; pointer-events: none; white-space: nowrap;
+    font-size: 13px; line-height: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
   [hidden] { display: none !important; }
   ${PICTURE_STYLE}
 `;
@@ -133,10 +141,19 @@ export class BrightSideCard extends Base {
   connectedCallback() {
     this._timer = setInterval(() => this._refresh(), STEP);
     if (this._hass) this._refresh();
+    // The time beside the sun is a clock.
+    const tick = () => {
+      this._clockTimer = setTimeout(() => {
+        this._render();
+        tick();
+      }, MINUTE - (Date.now() % MINUTE) + 50);
+    };
+    tick();
   }
 
   disconnectedCallback() {
     clearInterval(this._timer);
+    clearTimeout(this._clockTimer);
     cancelAnimationFrame(this._frame);
     this._at = null;
     this._dialog?.closeDialog();
@@ -169,7 +186,7 @@ export class BrightSideCard extends Base {
     }
     this._render();
     if (this._plant) {
-      await this._loadShading();
+      await Promise.all([this._loadShading(), this._loadOutlook()]);
       try {
         this._day = await sharedDay(hass, {
           power: this._cells.map((c) => c.power).filter(Boolean),
@@ -205,6 +222,15 @@ export class BrightSideCard extends Base {
     } catch {
       // Then every shade counts as unknown, and nothing can be corrected.
       this._shading = null;
+    }
+  }
+
+  async _loadOutlook() {
+    try {
+      this._outlook = this._forecast.today ? outlookOf(await loadForecast(this._hass)) : null;
+    } catch {
+      // Then the sun stops at the present.
+      this._outlook = null;
     }
   }
 
@@ -283,11 +309,12 @@ export class BrightSideCard extends Base {
       left: html('span'),
       right: html('span'),
       rim: svg('svg', { class: 'rim', 'aria-hidden': 'true' }),
-      time: html('div', { className: 'bubble-time', hidden: true, attributes: { 'aria-hidden': 'true' } }),
+      guess: html('span', { className: 'guess' }),
+      time: html('div', { className: 'sun-time', hidden: true, attributes: { 'aria-hidden': 'true' } }),
     };
-    parts.bar = html('span', { className: 'progress' }, parts.fill);
+    parts.bar = html('span', { className: 'progress' }, parts.guess, parts.fill);
     parts.head = html('button', { type: 'button', className: 'head', attributes: { 'aria-haspopup': 'dialog' } },
-      html('span', { className: 'line' }, parts.energy, parts.power),
+      html('span', { className: 'line big' }, parts.energy, parts.power),
       parts.bar,
       html('span', { className: 'line small' }, parts.left, parts.right));
     parts.head.addEventListener('click', () => this._open({ today: true }, parts.head));
@@ -319,7 +346,7 @@ export class BrightSideCard extends Base {
       html('i'), svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: MOON })));
     const drag = (event) => {
       const track = this._track.filter((p) => p.time >= this._range.from && p.time <= this._range.to);
-      const time = timeNear(track, this._onCard({ x: event.clientX, y: event.clientY }), this._at ?? this._range.to);
+      const time = timeNear(track, this._onCard({ x: event.clientX, y: event.clientY }), this._at ?? this._range.home);
       if (time !== null) this._show(time);
     };
     let held = null;
@@ -331,7 +358,7 @@ export class BrightSideCard extends Base {
       this._held = true;
       // The app opens its menu when a finger comes in from the left edge.
       event.stopPropagation();
-      if (!this._parts.sun.classList.contains('moon')) this._show(this._at ?? this._range.to);
+      if (!this._parts.sun.classList.contains('moon')) this._show(this._at ?? this._range.home);
     });
     sun.addEventListener('pointermove', (event) => {
       if (event.pointerId !== held) return;
@@ -361,7 +388,7 @@ export class BrightSideCard extends Base {
       event.stopPropagation();
       return void this._release();
     }
-    const { from, to } = this._range;
+    const { from, to, home } = this._range;
     const later = this._track.at(-1).x < this._track[0].x ? 'ArrowLeft' : 'ArrowRight';
     const minutes = {
       ArrowLeft: later === 'ArrowLeft' ? KEY_STEP : -KEY_STEP,
@@ -377,9 +404,11 @@ export class BrightSideCard extends Base {
     event.preventDefault();
     event.stopPropagation();
     cancelAnimationFrame(this._frame);
-    const time = (this._at ?? to) + minutes * MINUTE;
-    // Past the present there is nothing to look at.
-    if (time >= to && this._sun.up) return void this._release();
+    const before = this._at ?? home;
+    const time = before + minutes * MINUTE;
+    // The present is a stop on the way, and the last one without a forecast.
+    const passed = this._at !== null && (before - home) * (time - home) <= 0;
+    if (this._sun.up && (passed || (time > home && to === home))) return void this._release();
     this._held = true;
     this._show(Math.max(from, Math.min(time, to)));
   }
@@ -394,11 +423,11 @@ export class BrightSideCard extends Base {
     cancelAnimationFrame(this._frame);
     this._held = false;
     const from = this._at;
-    const to = this._range?.to;
+    const to = this._range?.home;
     const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (from === null || to === undefined || still) return void this._show(null);
     const begin = performance.now();
-    const length = Math.min(1400, 300 + ((to - from) / MINUTE) * 2);
+    const length = Math.min(1400, 300 + (Math.abs(to - from) / MINUTE) * 2);
     const glide = (now) => {
       const x = Math.min(1, Math.max(0, (now - begin) / length));
       this._show(x < 1 ? from + (to - from) * (1 - (1 - x) ** 3) : null);
@@ -428,8 +457,10 @@ export class BrightSideCard extends Base {
   /**
    * Everything the tile shows, now (`at` null) or at a time of today:
    * { time, up, over, watts, kwh, delivered, remaining, tomorrow, direct }.
+   * A time ahead has `measured` as well, what was delivered until now.
    */
   _values(at = null) {
+    if (at !== null && at > Date.now()) return this._expected(at);
     const { _cells: cells, _day: day, _plant: plant, _forecast: forecast, _sun: sun } = this;
     const time = at ?? Date.now();
     const step = at === null ? null : Math.max(0, Math.min(Math.floor((at - day.start) / STEP), day.steps - 1));
@@ -452,7 +483,28 @@ export class BrightSideCard extends Base {
       delivered,
       remaining: forecast.remaining_today ? read(forecast.remaining_today) : null,
       tomorrow: this._state(forecast.tomorrow),
-      direct: new Map(plant.facades.map((f) => [f.id, read(f.irradiance)])),
+      direct: new Map(plant.facades.map((f) => [f.id, f.irradiance ? read(f.irradiance) : undefined])),
+    };
+  }
+
+  /** What the forecast says about a time later today. */
+  _expected(time) {
+    const { _cells: cells, _plant: plant, _outlook: outlook } = this;
+    const { delivered, tomorrow } = this._values();
+    const now = Date.now();
+    const sum = (from, to) => sumOf(cells.map((c) => energyBetween(outlook, outlook.watts.get(c.key), from, to)));
+    return {
+      time,
+      up: true,
+      over: false,
+      ahead: true,
+      watts: new Map(cells.map((c) => [c.key, expectedAt(outlook, outlook.watts.get(c.key), time)])),
+      kwh: new Map(),
+      measured: delivered ?? 0,
+      delivered: (delivered ?? 0) + sum(now, time),
+      remaining: sum(time, outlook.end),
+      tomorrow,
+      direct: new Map(plant.facades.map((f) => [f.id, expectedAt(outlook, outlook.direct.get(f.id), time)])),
     };
   }
 
@@ -487,15 +539,20 @@ export class BrightSideCard extends Base {
     this._dialog?.update(this._model(this._opened));
   }
 
-  /** The times the sun can be dragged to: the day so far, with values. */
+  /**
+   * The times the sun can be dragged to: { from, home, to }. As far back as
+   * there are values, ahead as far as the forecast goes; `home` is the present.
+   */
   _setRange(now) {
     const { _sun: sun, _day: day } = this;
     this._range = null;
     if (sun?.from !== null && sun?.from !== undefined) {
       const last = day.start + lastStep(day, this._cells.map((c) => c.power)) * STEP;
-      const from = Math.max(sun.from, day.start);
-      const to = Math.min(now, sun.to);
-      if (last >= from && to > from) this._range = { from, to };
+      const begin = Math.max(sun.from, day.start);
+      const home = Math.min(Math.max(now, begin), sun.to);
+      const from = last >= begin ? begin : home;
+      const to = Math.max(home, Math.min(sun.to, this._outlook?.end ?? 0));
+      if (to > from) this._range = { from, home, to };
     }
     if (!this._range) this._at = null;
     else if (this._at) this._at = Math.min(Math.max(this._at, this._range.from), this._range.to);
@@ -503,15 +560,22 @@ export class BrightSideCard extends Base {
 
   _renderHead(values) {
     const { _parts: parts, _words: words } = this;
-    const { share, left, right } = headline(values);
-    parts.energy.textContent = `${this._number(values.delivered, 1)} kWh`;
+    const { share, sure, left, right } = headline(values);
+    const energy = `${this._number(values.delivered, 1)} kWh`;
+    parts.head.classList.toggle('guess', Boolean(values.ahead));
+    if (values.ahead) {
+      const [before, after] = words('about', { value: '\0' }).split('\0');
+      parts.energy.replaceChildren(html('small', { textContent: before }), energy, after);
+    } else parts.energy.textContent = energy;
     parts.power.textContent = values.up ? `${this._number(sumOf(values.watts.values()))} W` : '';
     // A time without a recorded forecast keeps the place of the bar free:
     // a tile that changes its height moves the sun away under the finger.
     parts.bar.hidden = share === null && !this._forecast.remaining_today;
     parts.bar.style.visibility = share === null ? 'hidden' : '';
-    parts.fill.style.width = `${(share ?? 0) * 100}%`;
-    parts.fill.hidden = !share;
+    parts.fill.style.width = `${(sure ?? 0) * 100}%`;
+    parts.fill.hidden = !sure;
+    parts.guess.style.width = `${(share ?? 0) * 100}%`;
+    parts.guess.hidden = !values.ahead || !share;
     parts.left.textContent = words(left.key);
     parts.right.replaceChildren(...this._emphasized(right));
   }
@@ -527,15 +591,18 @@ export class BrightSideCard extends Base {
   _renderHouse(values) {
     const { _parts: parts, _words: words, _cells: cells } = this;
     // At night the panels show their day instead of a field of zeros.
-    const { up, over, watts, kwh, direct, time } = values;
+    const { up, over, ahead, watts, kwh, direct, time } = values;
     const shown = over ? kwh : watts;
     // By yield per rated watt: a whole surface is no better for being big.
     const most = over ? Math.max(...cells.map((c) => (kwh.get(c.key) ?? 0) / c.rated), 1e-9) : 1;
     const states = over ? new Map() : shadeOf(cells, watts, this._blocked(time));
+    parts.picture.root.classList.toggle('guess', Boolean(ahead));
     parts.picture.setCells(new Map(cells.map((c) => {
       const value = shown.get(c.key) ?? null;
-      const amount = value === null ? words('unknown') : `${this._number(value, over ? 1 : 0)} ${over ? 'kWh' : 'W'}`;
-      const state = states.get(c.key);
+      const exact = `${this._number(value, over ? 1 : 0)} ${over ? 'kWh' : 'W'}`;
+      const amount = value === null ? words('unknown') : ahead ? words('about', { value: exact }) : exact;
+      // A panel that has not delivered yet cannot be weak.
+      const state = ahead && states.get(c.key) === 'weak' ? undefined : states.get(c.key);
       const said = { known: 'knownShade', weak: 'weakShade' }[state];
       return [c.key, {
         // Before sunrise there is nothing to tell, and zeros are no news.
@@ -545,9 +612,11 @@ export class BrightSideCard extends Base {
         label: [`${this._name(c)}: ${amount}`, said && words(said)].filter(Boolean).join(', '),
       }];
     })));
+    const { latitude, longitude } = this._hass.config ?? {};
+    const sun = up && Number.isFinite(latitude) ? sunAt(time, latitude, longitude) : null;
     for (const facade of this._plant.facades) {
-      const lit = !over && (direct.get(facade.id) ?? 0) >= SUNSHINE;
-      parts.picture.setBar(facade.id, lit, `${facade.name}: ${words(lit ? 'inSun' : 'notInSun')}`);
+      const strength = sun ? glow(incidence(sun, facade.azimuth, facade.tilt), direct.get(facade.id)) : 0;
+      parts.picture.setBar(facade.id, strength, `${facade.name}: ${words(strength >= LIT ? 'inSun' : 'notInSun')}`);
     }
   }
 
@@ -572,87 +641,106 @@ export class BrightSideCard extends Base {
     const middle = this._onCard(new DOMPoint(house.x + house.w / 2, house.y + house.h / 2).matrixTransform(matrix));
     // The rim is drawn inside of the border of the card.
     const border = parts.card.clientLeft;
+    const style = getComputedStyle(parts.card);
+    this._dark = isDark(style.backgroundColor, hass.themes?.darkMode);
+    parts.card.classList.toggle('dark', this._dark);
     const frame = {
       w: w - 2 * border, h: h - 2 * border, cx: middle.x, cy: middle.y,
-      radius: Number.parseFloat(getComputedStyle(parts.card).borderTopLeftRadius) || 0,
+      radius: Number.parseFloat(style.borderTopLeftRadius) || 0,
     };
-    const taken = [];
-    const drawing = ['north', 'east', 'south', 'west'].map((name, i) => {
-      const at = edgePoint(frame, LETTERS, i * 90 - turn);
-      taken.push({ ...at, w: 10, h: 10 });
-      return text(words(name), at);
-    });
-
-    const now = this._at ?? Date.now();
+    const drawing = [];
+    const now = Date.now();
+    const time = this._at ?? now;
     const { latitude, longitude } = hass.config ?? {};
     this._track = sun?.path.length
       ? trackOf(frame, LINE, sun.path.map((p) => ({ time: p.time, angle: p.azimuth - turn })))
       : [];
-    const day = this._at !== null;
-    const up = day || sun?.up;
-    parts.sun.hidden = !sun;
-    if (sun) {
-      const spot = up && this._track.length
-        ? pointAt(this._track, now)
-        : edgePoint(frame, LINE, drawnAzimuth(now, latitude, longitude) - turn);
-      if (!up) taken.push({ ...spot, w: 18, h: 18 });
-      this._renderSun(frame, spot, up);
-    }
+    const up = this._at !== null || sun?.up;
+    parts.sun.hidden = parts.time.hidden = !sun;
+    const spot = !sun ? null
+      : up && this._track.length ? pointAt(this._track, time)
+      : edgePoint(frame, LINE, drawnAzimuth(time, latitude, longitude) - turn);
     if (this._track.length) {
-      const passed = this._track.filter((p) => p.time <= now);
-      const gone = up ? [...passed, pointAt(this._track, now)] : passed;
-      const line = (points) => points.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('');
-      drawing.unshift(svg('path', { class: 'ahead', d: line(this._track) }));
-      if (gone.length > 1) drawing.splice(1, 0, svg('path', { class: 'gone', d: line(gone) }));
-      drawing.push(...this._times(frame, taken));
+      const line = (name, from, to) => {
+        const between = this._track.filter((p) => p.time > from && p.time < to);
+        const points = [pointAt(this._track, from), ...between, pointAt(this._track, to)];
+        const d = points.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('');
+        drawing.push(svg('path', { class: name, d }));
+      };
+      const { from, to } = sun;
+      line('ahead', from, to);
+      if (time > now) line('guess', Math.max(from, now), time);
+      const gone = Math.min(time, now, to);
+      if (gone > from) line('gone', from, gone);
     }
+    const runs = this._ends(frame, turn, spot);
+    drawing.push(...runs.flatMap(({ run, content, name }) => {
+      const written = svg('text', { class: 'time' }, svg('textPath', { href: `#${name}`, startOffset: '50%' }));
+      written.firstChild.textContent = content;
+      const d = run.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('');
+      return [svg('path', { class: 'run', id: name, d }), written];
+    }));
+    const taken = runs.flatMap(({ run }) => boxesOf(run, 11));
+    if (sun) taken.push(this._renderSun(frame, spot, up, taken));
+    // A letter is where it is; when a time needs the place, it is left out.
+    ['north', 'east', 'south', 'west'].forEach((name, i) => {
+      const at = edgePoint(frame, LETTERS, i * 90 - turn);
+      if (!taken.some((box) => hits(box, { ...at, w: 10, h: 10 }, 1))) drawing.push(text(words(name), at));
+    });
     parts.rim.replaceChildren(...drawing);
   }
 
-  /** The times of sunrise and sunset at the ends of the line. */
-  _times(frame, taken) {
-    const { rise, set, path } = this._sun;
-    const sense = Math.sign(path.slice(1).reduce((sum, p, i) => sum + turnBetween(path[i].azimuth, p.azimuth), 0)) || 1;
-    const { turn } = this._parts.picture.layout;
-    return [[rise, path[0], -sense], [set, path.at(-1), sense]].flatMap(([time, end, away]) => {
-      if (time === null) return [];
-      const content = this._clock(time, true);
-      const place = timePlace(frame, {
-        inset: LINE, inner: LETTERS, angle: end.azimuth - turn, away, w: content.length * 5.6, h: 11, taken, track: this._track,
-      });
-      if (!place) return [];
-      taken.push(place);
-      return [text(content, { class: 'time', x: place.x.toFixed(1), y: place.y.toFixed(1) })];
+  /** Sunrise and sunset, written in line with the ends of the line. */
+  _ends(frame, turn, spot) {
+    const { rise, set, path } = this._sun ?? {};
+    if (!Number.isFinite(rise) || !Number.isFinite(set)) return [];
+    const texts = [rise, set].map((time) => this._clock(time, true));
+    const widths = texts.map((t) => Math.ceil([...t].reduce((sum, c) => sum + (/\d/.test(c) ? DIGIT : COLON), 0)));
+    const runs = endRuns(frame, {
+      inset: LINE, inner: LETTERS, ends: endsOf(path.map((p) => p.azimuth - turn)), widths,
+      sun: { ...spot, w: 2 * RING, h: 2 * RING },
+    });
+    return runs.map((run, i) => ({ run, content: texts[i], name: ['rise', 'set'][i] }));
+  }
+
+  /** What a time on the edge must not cover, as boxes on the card. */
+  _content() {
+    const { card } = this._parts;
+    return [...card.querySelectorAll('.title, .energy, .power, .progress, .small span, .frame, .bar')].flatMap((element) => {
+      const r = element.getBoundingClientRect();
+      if (!r.width || !r.height) return [];
+      const [a, b] = [this._onCard({ x: r.left, y: r.top }), this._onCard({ x: r.right, y: r.bottom })];
+      return [{ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, w: b.x - a.x, h: b.y - a.y }];
     });
   }
 
-  _renderSun(frame, spot, up) {
+  /** The ring with its time; returns the box of the time. */
+  _renderSun(frame, spot, up, taken) {
     const { _parts: parts, _words: words, _range: range } = this;
     const time = this._at ?? Date.now();
-    const { sun } = parts;
+    const { sun, time: label } = parts;
     sun.style.transform = `translate(${spot.x.toFixed(1)}px, ${spot.y.toFixed(1)}px)`;
     sun.classList.toggle('moon', !up);
     sun.classList.toggle('fixed', !range);
     sun.setAttribute('tabindex', range ? 0 : -1);
     const minutes = (t) => Math.round((t - this._day.start) / MINUTE);
+    const home = range?.home ?? time;
     sun.setAttribute('aria-disabled', String(!range));
     sun.setAttribute('aria-valuemin', minutes(range?.from ?? time));
     sun.setAttribute('aria-valuemax', minutes(range?.to ?? time));
-    sun.setAttribute('aria-valuenow', minutes(Math.min(time, range?.to ?? time)));
+    sun.setAttribute('aria-valuenow', minutes(this._at ?? home));
+    const clock = this._clock(time);
     sun.setAttribute('aria-valuetext',
-      this._at ? this._clock(time) : `${words('now')}, ${this._clock(time)}${up ? '' : `, ${words('sunDown')}`}`);
+      this._at === null ? `${words('now')}, ${clock}${up ? '' : `, ${words('sunDown')}`}`
+      : this._at > Date.now() ? `${clock}, ${words('forecast')}` : clock);
 
-    const bubble = parts.time;
-    bubble.hidden = !this._held || !this._at;
-    if (bubble.hidden) return;
-    bubble.textContent = this._clock(Math.round(time / STEP) * STEP);
-    const dx = frame.cx - spot.x;
-    const dy = frame.cy - spot.y;
-    const far = Math.hypot(dx, dy) || 1;
-    const inside = (value, size, whole) => Math.min(whole - size / 2 - 6, Math.max(size / 2 + 6, value));
-    const x = inside(spot.x + (dx / far) * BUBBLE, bubble.offsetWidth, frame.w);
-    const y = inside(spot.y + (dy / far) * BUBBLE, bubble.offsetHeight, frame.h);
-    bubble.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    // While it moves only every fifth minute, or nobody could read it.
+    label.textContent = this._at === null ? clock : this._clock(Math.round(time / STEP) * STEP);
+    const box = besideSun(frame, {
+      inset: LINE, spot, ring: RING, w: label.offsetWidth, h: 11, blocks: [...this._content(), ...taken],
+    });
+    label.style.transform = `translate(${box.x.toFixed(1)}px, ${box.y.toFixed(1)}px) rotate(${box.turn}deg)`;
+    return box;
   }
 
   // --- Pop-ups -----------------------------------------------------------
@@ -663,6 +751,7 @@ export class BrightSideCard extends Base {
     this._note = null;
     openDialog(this, {
       look: this._config.look ?? 'home-assistant',
+      dark: this._dark,
       words: this._words,
       model: this._model(what),
       opener,

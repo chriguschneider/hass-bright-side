@@ -3,6 +3,7 @@
 // the one of the browser: it keeps the focus inside, closes with Escape and
 // lies above everything, whatever Home Assistant builds its dialogs from.
 
+import { COLORS, DARK_COLORS } from './colors.js';
 import { html, svg } from './picture.js';
 
 export const DIALOG_TAG = 'bright-side-dialog';
@@ -11,6 +12,8 @@ const WIDTH = 600;
 const HEIGHT = 120;
 
 const STYLE = `
+  dialog {${COLORS} }
+  .dark dialog {${DARK_COLORS} }
   dialog { box-sizing: border-box; border: 0; padding: 0; margin: auto; width: min(480px, 95vw); max-height: 90dvh;
     overflow: auto; overscroll-behavior: contain; color: var(--primary-text-color);
     background: var(--ha-dialog-surface-background, var(--card-background-color, #fff));
@@ -26,7 +29,7 @@ const STYLE = `
   .chart .ends { display: flex; justify-content: space-between; color: var(--secondary-text-color); font-size: 0.8em;
     margin: 4px 0 8px; font-variant-numeric: tabular-nums; }
   .bar { fill: var(--bs-sun); }
-  .bar.ahead { fill: var(--secondary-text-color); opacity: 0.55; }
+  .bar.ahead { opacity: 0.45; }
   dl { margin: 0; }
   dl div { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; border-top: 1px solid var(--divider-color); }
   dt { color: var(--secondary-text-color); }
@@ -40,10 +43,10 @@ const STYLE = `
   button:focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: 2px; }
   .close { border-radius: 50%; }
   .sure { border-color: var(--error-color, #db4437); }
-  .more { border: 0; color: var(--primary-color); padding: 0 8px; margin: 0 -8px; }
+  .more { border: 0; text-decoration: underline var(--primary-color); text-underline-offset: 4px; padding: 0 8px; margin: 0 -8px; }
   [hidden] { display: none !important; }
 
-  .bubble dialog { --bs-sun: #ffb300; margin: auto auto 0; width: min(520px, 100vw); max-width: 100vw; border-radius: 32px 32px 0 0;
+  .bubble dialog { margin: auto auto 0; width: min(520px, 100vw); max-width: 100vw; border-radius: 32px 32px 0 0;
     background: var(--ha-card-background, var(--card-background-color, #fff));
     transition: translate 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), display 0.28s allow-discrete, overlay 0.28s allow-discrete;
     translate: 0 100%; }
@@ -54,7 +57,6 @@ const STYLE = `
   .bubble .buttons button:not(.more) { border: 0; background: color-mix(in srgb, var(--primary-text-color) 10%, transparent); }
   .bubble .buttons button:not(.more):active { background: color-mix(in srgb, var(--primary-text-color) 22%, transparent); }
 
-  .home-assistant dialog { --bs-sun: var(--energy-solar-color, #ff9800); }
   /* As the dialogs of Home Assistant do on a phone. */
   @media (max-width: 450px), (max-height: 500px) {
     .home-assistant dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
@@ -121,7 +123,7 @@ export class BrightSideDialog extends Base {
   }
 
   _show() {
-    const { words, look, model } = this._params;
+    const { words, look, dark, model } = this._params;
     const root = this.shadowRoot ?? this.attachShadow({ mode: 'open' });
     const close = html('button', { type: 'button', className: 'close', attributes: { 'aria-label': words('close') }, onclick: () => this.closeDialog() },
       svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: CLOSE })));
@@ -147,7 +149,7 @@ export class BrightSideDialog extends Base {
     });
     // Home Assistant listens for keys of its own.
     dialog.addEventListener('keydown', (event) => event.stopPropagation());
-    root.replaceChildren(html('style', { textContent: STYLE }), html('div', { className: look }, dialog));
+    root.replaceChildren(html('style', { textContent: STYLE }), html('div', { className: dark ? `${look} dark` : look }, dialog));
     this._buttons = null;
     this.update(model);
     dialog.showModal();

@@ -77,7 +77,8 @@ export function fromStatistics(rows, start, steps) {
   return values;
 }
 
-/** Ask the integration what the plant is. */
+/** Ask the integration what it expects of the rest of today, and what the plant is. */
+export const loadForecast = (hass) => hass.callWS({ type: 'bright_side/forecast' });
 export const loadPlant = (hass) => hass.callWS({ type: 'bright_side/layout' });
 
 // Steps read again when a day is continued: statistics are written late, and
@@ -265,6 +266,14 @@ export function sunAt(time, latitude, longitude) {
     Math.tan(declination) * Math.cos(lat) - Math.sin(lat) * Math.cos(angle),
   );
   return { azimuth: (azimuth / rad + 360) % 360, elevation: elevation / rad, declination: declination / rad };
+}
+
+/** Cosine of the angle between the sun and the normal of a plane, 0 from behind. */
+export function incidence({ azimuth, elevation }, plane, tilt = 90) {
+  const rad = Math.PI / 180;
+  if (elevation <= 0) return 0;
+  const across = Math.cos(elevation * rad) * Math.sin(tilt * rad) * Math.cos((azimuth - plane) * rad);
+  return Math.max(0, Math.sin(elevation * rad) * Math.cos(tilt * rad) + across);
 }
 
 // The upper edge of the sun is on the horizon, refraction included.

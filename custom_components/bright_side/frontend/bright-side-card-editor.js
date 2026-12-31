@@ -3,6 +3,7 @@
 // works by tapping and with the arrow keys: a finger is wider than a panel on
 // a phone, and not everybody can drag.
 
+import { COLORS } from './colors.js';
 import {
   settingsOf, validateConfig, withNewObstacle, withObstacle, withOptions, withoutLayout,
   withoutObstacle, withoutSurface, withPanel, withSettings, withSurface,
@@ -27,15 +28,13 @@ const STYLE = `
   p { margin: 4px 0 8px; color: var(--secondary-text-color); }
   .area { border: 1px solid var(--divider-color); border-radius: 8px; padding: 4px; }
   .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
-  button { font: inherit; color: var(--primary-color); background: none; border: 1px solid var(--divider-color);
+  button { font: inherit; color: var(--primary-text-color); background: none; border: 1px solid var(--primary-color);
     border-radius: 18px; min-height: 36px; padding: 0 14px; cursor: pointer; }
   button:focus-visible { outline: 2px solid var(--primary-color); }
-  :host { --bs-block: color-mix(in srgb, var(--primary-text-color) 5%, transparent); --bs-line: var(--divider-color);
-    --bs-panel: color-mix(in srgb, var(--primary-text-color) 13%, var(--card-background-color, #fff));
-    --bs-hover: color-mix(in srgb, var(--primary-text-color) 20%, var(--card-background-color, #fff)); --bs-press: var(--bs-hover); }
+  :host { --bs-line: color-mix(in srgb, var(--bs-panel) 45%, transparent);${COLORS} }
   ${PICTURE_STYLE}
   svg.house .value.long { font-size: 10px; }
-  svg.house .fill { display: none; }
+  svg.house .fill, svg.house .track { display: none; }
   svg.house .obstacle { pointer-events: auto; }
   svg.house .name { fill: var(--primary-text-color); }
   svg.house [data-focus] { cursor: grab; outline: none; }

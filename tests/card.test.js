@@ -4,12 +4,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { BrightSideCard, CARD_TAG, CARD_VERSION } from '../custom_components/bright_side/frontend/bright-side-card.js';
 import { validateConfig } from '../custom_components/bright_side/frontend/config.js';
 import {
-  atSunrise, barsOf, drawnAzimuth, energyOf, filled, fromStatistics, lastStep, loadDay, midnight, numberOf, resample,
+  atSunrise, barsOf, drawnAzimuth, energyOf, filled, fromStatistics, incidence, lastStep, loadDay, midnight, numberOf, resample,
   sunAt, sunDay,
 } from '../custom_components/bright_side/frontend/day.js';
 import { LANGUAGES, textFor } from '../custom_components/bright_side/frontend/text.js';
+import { isDark } from '../custom_components/bright_side/frontend/colors.js';
+import { energyBetween, expectedAt, outlookOf } from '../custom_components/bright_side/frontend/outlook.js';
 import {
-  bestOf, blockedAt, cellsOf, headline, shadeOf, sumOf,
+  bestOf, blockedAt, cellsOf, glow, headline, shadeOf, sumOf,
 } from '../custom_components/bright_side/frontend/values.js';
 import { GABLE, STRINGS } from './card_plants.js';
 
@@ -96,23 +98,94 @@ describe('cells', () => {
   });
 });
 
+describe('the sun on a facade', () => {
+  const cosine = (degrees) => Math.sin((degrees * Math.PI) / 180);
+
+  it('counts by the angle: grazing is nothing, facing is everything', () => {
+    expect([10, 15, 60, 90].map((a) => glow(cosine(a)))).toEqual([0, 0, 1, 1]);
+    expect(glow(cosine(35))).toBeGreaterThan(0.4);
+    expect(glow(cosine(35))).toBeLessThan(0.6);
+    const low = { azimuth: 200, elevation: 10 };
+    expect(incidence(low, 200)).toBeCloseTo(Math.cos((10 * Math.PI) / 180));
+    expect(incidence(low, 20)).toBe(0);
+    expect(incidence({ azimuth: 0, elevation: 90 }, 180, 0)).toBeCloseTo(1);
+    expect(incidence({ azimuth: 200, elevation: -1 }, 200)).toBe(0);
+  });
+
+  it('is gone behind clouds, however well the wall faces it', () => {
+    expect(glow(1, 0)).toBe(0);
+    expect(glow(1, 120)).toBeCloseTo(0.5);
+    expect(glow(1, 600)).toBe(1);
+    // A beam across the wall is weak on it, and full sun all the same.
+    expect(glow(0.9, 0.9 * 240)).toBeCloseTo(1);
+    expect(glow(1, null)).toBe(0);
+  });
+});
+
+describe('light and dark', () => {
+  it('is read off the background of the card', () => {
+    expect(isDark('rgb(28, 28, 28)', false)).toBe(true);
+    expect(isDark('rgb(255, 255, 255)', true)).toBe(false);
+    expect(isDark('color(srgb 0.1 0.1 0.12)', false)).toBe(true);
+    // Transparent or a picture: what Home Assistant says.
+    expect(isDark('rgba(0, 0, 0, 0)', false)).toBe(false);
+    expect(isDark('rgba(255, 255, 255, 0.1)', true)).toBe(true);
+    expect(isDark('', true)).toBe(true);
+  });
+});
+
+describe('the rest of today', () => {
+  const start = Date.UTC(2026, 5, 15, 13);
+  const quarter = 900_000;
+  const answer = (times) => ({
+    minutes: 15, times: times.map((n) => new Date(start + n * quarter).toISOString()),
+    panels: [{ surface: 's', panel: '1', watts: times.map((n) => 100 * n) }], facades: [{ id: 'f', direct: times.map(() => 50) }],
+  });
+
+  it('counts up to the first gap', () => {
+    const outlook = outlookOf(answer([0, 1, 2, 4]));
+    expect(outlook).toMatchObject({ start, end: start + 3 * quarter });
+    expect([...outlook.watts]).toEqual([['["s","1"]', [0, 100, 200]]]);
+    expect(outlookOf(answer([]))).toBeNull();
+    expect(outlookOf(undefined)).toBeNull();
+  });
+
+  it('tells power at a time and energy between two', () => {
+    const outlook = outlookOf(answer([0, 1, 2]));
+    const watts = outlook.watts.get('["s","1"]');
+    expect(expectedAt(outlook, watts, start + 1.5 * quarter)).toBe(100);
+    expect(expectedAt(outlook, watts, start + 2 * quarter)).toBe(150);
+    expect(expectedAt(outlook, watts, start + 9 * quarter)).toBe(200);
+    expect(expectedAt(outlook, undefined, start)).toBeNull();
+    expect(energyBetween(outlook, watts, start, outlook.end)).toBeCloseTo(0.075);
+    expect(energyBetween(outlook, watts, start + 1.5 * quarter, start + 2 * quarter)).toBeCloseTo(0.0125);
+  });
+});
+
 describe('the headline', () => {
   it('fills the bar with what was delivered, of all that is expected', () => {
     expect(headline({ delivered: 3, remaining: 1, tomorrow: 9, over: false })).toEqual({
-      share: 0.75, left: { key: 'delivered' }, right: { key: 'toCome', value: 1 },
+      share: 0.75, sure: 0.75, left: { key: 'delivered' }, right: { key: 'toCome', value: 1 },
     });
     expect(headline({ delivered: 0, remaining: 0, tomorrow: null, over: false }).share).toBe(0);
   });
 
   it('is full after sunset and looks ahead', () => {
     expect(headline({ delivered: 4, remaining: 0, tomorrow: 5.6, over: true })).toEqual({
-      share: 1, left: { key: 'dayDone' }, right: { key: 'tomorrowAbout', value: 5.6 },
+      share: 1, sure: 1, left: { key: 'dayDone' }, right: { key: 'tomorrowAbout', value: 5.6 },
     });
+  });
+
+  it('tells what is no estimate for a time ahead', () => {
+    expect(headline({ delivered: 6, measured: 3, remaining: 2, tomorrow: 5, over: false })).toEqual({
+      share: 0.75, sure: 0.375, left: { key: 'byThen' }, right: { key: 'toCome', value: 2 },
+    });
+    expect(headline({ delivered: 0, measured: 0, remaining: 2, tomorrow: 5, over: false })).toMatchObject({ share: 0, sure: 0 });
   });
 
   it('invents nothing without a forecast or a recorder', () => {
     expect(headline({ delivered: 4, remaining: null, tomorrow: null, over: false })).toEqual({
-      share: null, left: { key: 'delivered' }, right: null,
+      share: null, sure: null, left: { key: 'delivered' }, right: null,
     });
     expect(headline({ delivered: null, remaining: 2, tomorrow: null, over: false }).share).toBeNull();
     expect(headline({ delivered: null, remaining: null, tomorrow: null, over: true })).toMatchObject({ share: null, right: null });
@@ -436,6 +509,28 @@ describe('pop-ups', () => {
     vi.useFakeTimers({ now: start + 23 * HOUR });
     const card = cardWith();
     expect(card._model({ cell: card._cells[1].key }).buttons.map((b) => b.name)).toEqual(['forget', 'more']);
+    vi.useRealTimers();
+  });
+
+  it('leave the past alone while the sun is ahead', () => {
+    vi.useFakeTimers({ now: start + 13 * HOUR });
+    const card = cardWith();
+    const times = Array.from({ length: 44 }, (_, i) => new Date(start + 13 * HOUR + i * 900_000).toISOString());
+    card._outlook = outlookOf({
+      minutes: 15, times, facades: [], panels: card._cells.map((c) => ({ surface: c.surface.id, panel: c.label, watts: times.map(() => 100) })),
+    });
+    card._setRange(Date.now());
+    expect(card._range.home).toBe(Date.now());
+    expect(card._range.to).toBe(card._sun.to);
+    const now = card._values();
+    const later = card._values(Date.now() + 2 * HOUR);
+    expect(later.measured).toBe(now.delivered);
+    expect(later.delivered - now.delivered).toBeCloseTo(card._cells.length * 0.2);
+    expect(later.remaining).toBeCloseTo(card._cells.length * 0.9);
+    // Without a forecast the present is the end.
+    card._outlook = null;
+    card._setRange(Date.now());
+    expect(card._range.to).toBe(card._range.home);
     vi.useRealTimers();
   });
 

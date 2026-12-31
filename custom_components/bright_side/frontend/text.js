@@ -3,7 +3,7 @@
 
 const EN = {
   now: 'Now',
-  drag: 'The sun: drag it back through the day',
+  drag: 'The sun: drag it through the day',
   loading: 'Loading …',
   missing: 'Bright Side is not set up, or was updated and Home Assistant has not been restarted.',
   noSurface: 'No surface yet. Add one in Bright Side under Settings → Devices & services.',
@@ -15,6 +15,8 @@ const EN = {
   delivered: 'delivered',
   toCome: 'about {value} kWh to come',
   dayDone: 'today',
+  byThen: 'by then',
+  forecast: 'forecast',
   tomorrowAbout: 'tomorrow about {value} kWh',
   // The pop-ups
   close: 'Close',
@@ -86,7 +88,7 @@ const EN = {
 
 const DE = {
   now: 'Jetzt',
-  drag: 'Die Sonne: ziehe sie zurück durch den Tag',
+  drag: 'Die Sonne: ziehe sie durch den Tag',
   loading: 'Wird geladen …',
   missing: 'Bright Side ist nicht eingerichtet, oder wurde aktualisiert und Home Assistant noch nicht neu gestartet.',
   noSurface: 'Noch keine Fläche. In Bright Side unter Einstellungen → Geräte & Dienste eine hinzufügen.',
@@ -97,6 +99,8 @@ const DE = {
   delivered: 'geliefert',
   toCome: 'noch etwa {value} kWh',
   dayDone: 'heute',
+  byThen: 'bis dann',
+  forecast: 'Prognose',
   tomorrowAbout: 'morgen etwa {value} kWh',
   close: 'Schliessen',
   today: 'Heute',

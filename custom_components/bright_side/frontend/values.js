@@ -68,24 +68,50 @@ export function sumOf(values) {
   return known.length ? known.reduce((a, b) => a + b, 0) : null;
 }
 
+// Sun that only grazes a wall leaves it grey: nothing up to 15° above the
+// plane of the wall, all of it from 60° on.
+const GRAZING = Math.sin((15 * Math.PI) / 180);
+const FACING = Math.sin((60 * Math.PI) / 180);
+// Direct light, measured across the beam, from which the sun counts as fully
+// out: twice what the WMO calls sunshine. W/m².
+const FULL_SUN = 240;
+
+/**
+ * How strongly the sun is on a facade, 0 to 1.
+ *
+ * `cosine` is that of the sun to the normal of the facade, `beam` the direct
+ * sun on it in W/m². The light of the sky is not in it, so clouds make a wall
+ * grey. An unknown beam (null) is no sun; without the sensor (undefined)
+ * only the angle counts.
+ */
+export function glow(cosine, beam) {
+  const angle = Math.min(1, Math.max(0, (cosine - GRAZING) / (FACING - GRAZING)));
+  if (beam === undefined || !angle) return angle;
+  return angle * Math.min(1, Math.max(0, (beam ?? 0) / cosine / FULL_SUN));
+}
+
 /**
  * The bar and the two texts below it: { share, left, right }, texts as
  * { key, value }. The whole bar is what was delivered plus what is still
  * expected, so it is full when the sun has set. Without a forecast there is
- * no whole, so there is no bar.
+ * no whole, so there is no bar. For a time ahead `measured` is the part of
+ * `delivered` that is no estimate, and `sure` its share of the bar.
  */
-export function headline({ delivered, remaining, tomorrow, over }) {
+export function headline({ delivered, remaining, tomorrow, over, measured = null }) {
   if (over) {
     return {
       share: delivered === null ? null : 1,
+      sure: delivered === null ? null : 1,
       left: { key: 'dayDone' },
       right: tomorrow === null ? null : { key: 'tomorrowAbout', value: tomorrow },
     };
   }
   const whole = delivered === null || remaining === null ? null : delivered + remaining;
+  const part = (value) => (whole === null ? null : whole > 0 ? value / whole : 0);
   return {
-    share: whole === null ? null : whole > 0 ? delivered / whole : 0,
-    left: { key: 'delivered' },
+    share: part(delivered),
+    sure: part(measured ?? delivered),
+    left: { key: measured === null ? 'delivered' : 'byThen' },
     right: remaining === null ? null : { key: 'toCome', value: remaining },
   };
 }
