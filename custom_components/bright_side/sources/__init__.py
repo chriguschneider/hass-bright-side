@@ -10,6 +10,7 @@ engine may not.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from typing import NamedTuple
 
@@ -40,3 +41,19 @@ class SourceRateLimited(SourceUnavailable):
 
 class SourceFormatError(SourceError):
     """The answer does not look like it used to, or values are missing."""
+
+
+def trim_end[T](
+    rows: Sequence[T], missing: Callable[[T], bool], source: str
+) -> Sequence[T]:
+    """Drop the run of rows with a missing value at the very end (ADR-0006).
+
+    Only shortens the forecast; a forecast with nothing left raises, so it
+    never replaces the last one with nothing.
+    """
+    count = len(rows)
+    while count and missing(rows[count - 1]):
+        count -= 1
+    if not count:
+        raise SourceFormatError(f"{source} forecast contains no values")
+    return rows[:count]

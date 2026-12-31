@@ -123,7 +123,7 @@ def test_only_missing_values_raise() -> None:
     payload = _payload()
     payload["minutely_15"]["shortwave_radiation"] = [None] * 12
 
-    with pytest.raises(SourceFormatError):
+    with pytest.raises(SourceFormatError, match="Open-Meteo forecast contains no"):
         parse(payload)
 
 
