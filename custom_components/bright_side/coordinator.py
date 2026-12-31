@@ -17,6 +17,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     ATTR_UNIT_OF_MEASUREMENT,
@@ -34,6 +35,7 @@ from homeassistant.core import (
     HomeAssistant,
     callback,
 )
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.event import (
@@ -59,6 +61,7 @@ from .const import (
     CONF_PV_INPUT,
     CONF_SEASON,
     CONF_STATION,
+    CONF_STATION_CADENCE,
     CONF_SUMMER_STATES,
     CONF_TEMPERATURE,
     CONF_TILT,
@@ -75,6 +78,8 @@ from .const import (
     SOURCE_METEOSWISS,
     SOURCE_NONE,
     SOURCE_OPEN_METEO,
+    STATION_HOURLY,
+    STATION_SEVERAL,
     SUBENTRY_FACADE,
     SUBENTRY_SURFACE,
     SUNSHINE_DNI,
@@ -515,6 +520,10 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             else ForecastUpdater(hass, entry, source, self._forecast_updated)
         )
         self.station = StationComparison() if entry.options.get(CONF_STATION) else None
+        # The sensor with the measurement time of the station's values, and
+        # which of the two was written since they were last read together.
+        self._station_time: str | None = None
+        self._station_written: set[str] = set()
 
     @callback
     def _forecast_updated(self) -> None:
@@ -716,31 +725,92 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             self.forecast.async_start(self.config_entry)
         if self.station is not None:
             self.station.restore(saved.get("station", {}))
-            # A value already there has no known hour; only what arrives
-            # from now on is compared. "Reported" catches an hour with the
-            # same value as the one before.
             station = self.config_entry.options[CONF_STATION]
+            if self._station_cadence == STATION_SEVERAL:
+                self._station_time = self._measurement_time(station)
+            # A value already there counts only with its measurement time;
+            # without one, only what arrives from now on is compared.
+            if self._station_time is not None:
+                self._file_measured(dt_util.utcnow())
+            # "Reported" catches a value equal to the one before.
+            entities = [e for e in (station, self._station_time) if e]
             for track in (
                 async_track_state_change_event,
                 async_track_state_report_event,
             ):
                 self.config_entry.async_on_unload(
-                    track(self.hass, station, self._async_station_reported)
+                    track(self.hass, entities, self._async_station_reported)
                 )
 
-    @callback
-    def _async_station_reported(self, event: Event[Any]) -> None:
-        """File the station's value under its hour and show the difference."""
-        if self.station is None:
-            return
+    @property
+    def _station_cadence(self) -> str:
+        return self.config_entry.options.get(CONF_STATION_CADENCE, STATION_SEVERAL)
+
+    def _measurement_time(self, station: str) -> str | None:
+        """The MeteoSwiss sensor that says when the station's value was measured.
+
+        Found through the entity registry: the one enabled timestamp sensor of
+        the same integration on the station's device (docs/upstream.md).
+        """
+        registry = er.async_get(self.hass)
+        entry = registry.async_get(station)
+        if entry is None or entry.platform != meteoswiss.INTEGRATION:
+            return None
+        if entry.device_id is None:
+            return None
+        found = [
+            e.entity_id
+            for e in er.async_entries_for_device(registry, entry.device_id)
+            if e.domain == "sensor"
+            and e.platform == entry.platform
+            and (e.device_class or e.original_device_class)
+            == SensorDeviceClass.TIMESTAMP
+        ]
+        return found[0] if len(found) == 1 else None
+
+    def _station_value(self) -> float | None:
         number = self._number(self.config_entry.options[CONF_STATION])
         if number is None or number[1] not in (
             None,
             UnitOfIrradiance.WATTS_PER_SQUARE_METER,
         ):
+            return None
+        return number[0]
+
+    def _file_measured(self, now: datetime) -> bool:
+        """File the station's value under its measurement time."""
+        if self.station is None or self._station_time is None:
+            return False
+        state = self.hass.states.get(self._station_time)
+        measured = dt_util.parse_datetime(state.state) if state else None
+        value = self._station_value()
+        if measured is None or measured.tzinfo is None or value is None:
+            return False
+        self.station.measured(dt_util.as_utc(measured), value)
+        return True
+
+    @callback
+    def _async_station_reported(self, event: Event[Any]) -> None:
+        """File the station's value and show the difference."""
+        if self.station is None:
             return
         now = dt_util.utcnow()
-        self.station.report(now, number[0])
+        if self._station_time is not None:
+            # Value and time are written one after the other in the same
+            # update, in either order: read them once both are new, so a new
+            # value is never paired with the old time.
+            self._station_written.add(event.data["entity_id"])
+            if len(self._station_written) < 2:
+                return
+            self._station_written.clear()
+            if not self._file_measured(now):
+                return
+        elif (value := self._station_value()) is None:
+            return
+        elif self._station_cadence == STATION_HOURLY:
+            self.station.report(now, value)
+        else:
+            self.station.live(now, value)
         self._schedule_save(now)
         if self.data is not None:
             # Not async_set_updated_data: it would restart the update timer, and

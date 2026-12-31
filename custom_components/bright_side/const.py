@@ -19,6 +19,12 @@ CONF_SUMMER_STATES = "summer_states"
 CONF_FORECAST_SOURCE = "forecast_source"
 CONF_WEATHER_ENTITY = "weather_entity"
 CONF_STATION = "station_entity"
+CONF_STATION_CADENCE = "station_cadence"
+
+# How often the weather station reports (ADR-0010).
+STATION_SEVERAL = "several"
+STATION_HOURLY = "hourly"
+STATION_CADENCES = (STATION_SEVERAL, STATION_HOURLY)
 
 # Weather sources (ADR-0005). None is the default: the location only leaves
 # Home Assistant after the user chose a source (ADR-0006).
