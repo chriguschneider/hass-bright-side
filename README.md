@@ -214,7 +214,7 @@ Illuminance in lux cannot be converted to W/m² well enough for this check.
 
 ### Card
 
-![The card in its two looks, dark and light: the house from above with two roofs, a garage and a balcony, the power of every panel, a bar with the energy delivered today and still to come, and the sun on the edge of the tile between sunrise and sunset. Beside it the pop-up of a panel with its course of the day and its known shade.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/card.png)
+![The card in its two looks, dark and light: the house from above with two roofs, a garage and a balcony, the power of every panel, a bar with the energy delivered today and still to come, and the sun with the time on the edge of the tile between sunrise and sunset. Beside it the pop-up of a panel with its course of the day and its known shade.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/card.png)
 
 Edit a dashboard, add a card and choose *Bright Side*. (Not in the list right
 after the installation? Reload the browser.) There is nothing to set: the
@@ -225,10 +225,12 @@ of your panels, with the sunny side of the house at the bottom.
   shows how much of the day is delivered; what is still to come needs the
   [forecast](#weather-forecast).
 - **The sun** runs along the edge of the tile, in its true direction from the
-  house. Drag it back and the whole card shows that time of today; let go and
-  it returns to the present. The arrow keys work too.
-- **Every panel** shows its power, after sunset its energy of the day. Amber bars
-  around the house are facades with the sun on them.
+  house. Drag it back and the whole card shows that time of today. Drag it ahead,
+  up to sunset, and it shows what the [forecast](#weather-forecast) expects. Let
+  go and it returns to the present. The arrow keys work too.
+- **Every panel** shows its power, after sunset its energy of the day.
+- **The bars around the house** are your facades: the stronger the orange, the
+  more directly the sun shines on them. Under clouds they stay grey.
 - **Hatched** is a panel in a shade that Bright Side has learned. A **small
   triangle** marks one that delivers less than two thirds of the best panel of
   its surface without a known reason.
@@ -279,6 +281,23 @@ obstacles:
     width: 2           # in panels, halves are possible
     height: 1
 ```
+
+</details>
+
+<details>
+<summary>Other colours</summary>
+
+The card follows the light or dark theme by itself. A theme can set its colours:
+
+| Property | Colours | Default |
+|---|---|---|
+| `bright-side-panel-color` | Panels, and in lighter tones all that rests | `#44739E` |
+| `bright-side-panel-text-color` | Numbers on the panels | `#FFFFFF` |
+| `bright-side-yield-color` | Bar in a panel | `#FFD700` |
+| `bright-side-light-color` | Day so far, energy of today, facades in the sun | `#FF9800`, dark `#FFB300` |
+| `bright-side-sun-color` | The sun | `#FFD700` |
+| `bright-side-sun-ring-color` | The ring around it | `#FF9800` |
+| `bright-side-moon-color` | The moon | as the panels, dark `#84D1FD` |
 
 </details>
 

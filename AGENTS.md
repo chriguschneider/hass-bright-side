@@ -174,9 +174,11 @@ custom_components/bright_side/
 │   ├── popup.js         # its pop-ups
 │   ├── layout.js        # where every panel goes, pure
 │   ├── edge.js          # sun, times and compass on the edge of the tile, pure
-│   ├── values.js        # shade, best panels and the headline, pure
+│   ├── values.js        # shade, best panels, sun on a facade and the headline, pure
+│   ├── outlook.js       # the rest of today as the forecast expects it, pure
 │   ├── config.js        # checks and changes the configuration, pure
 │   ├── picture.js       # draws the layout
+│   ├── colors.js        # the colours, light and dark
 │   ├── day.js           # today from the recorder, position of the sun
 │   └── text.js          # English and German
 ├── brand/               # icon.png, icon@2x.png
@@ -261,8 +263,9 @@ Releases are automated via tag push (`.github/workflows/release.yml`, ADR-0001):
   a given light by `tests/synthetic.py`.
 - **Card**: `npm ci` once, then `npm test` (vitest, Node, no browser) and
   `npm run check` (syntax). What can be tested without a DOM lives in
-  `layout.js`, `edge.js`, `values.js`, `config.js` and `day.js`. Look at the card in a browser as
-  well, at phone width and in a dark theme, and drag with a finger.
+  `layout.js`, `edge.js`, `values.js`, `outlook.js`, `config.js` and `day.js`.
+  Look at the card in a browser as well, at phone width, in a light and a dark
+  theme, and drag with a finger.
 - **New behavior gets a test**: a config-flow field gets a flow test, a
   stored field that identifies the user gets a diagnostics assertion.
 

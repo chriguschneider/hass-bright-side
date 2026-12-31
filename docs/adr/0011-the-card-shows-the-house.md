@@ -37,6 +37,9 @@ rows and columns of the numbering, not coordinates of the drawing.
 facades and their entity IDs. Everybody who can open a dashboard may call it,
 so it returns no location and no readings. `bright_side/shading` adds what was
 learned about every panel; correcting that is for administrators (ADR-0004).
+`bright_side/forecast` returns what every panel should deliver during the rest
+of today and how much direct sun every facade should get, in quarters of an
+hour. The forecast sensors know surfaces only, not panels.
 The answers are internal to the card and may change with any version.
 
 **The sunny side is at the bottom**, so that the sun runs along the lower edge
@@ -55,9 +58,12 @@ there is no roof:
 where a line from the centre of the house in its true direction meets the
 edge; the letters of the compass follow the same rule. Line, letters and
 content have their own distance from the edge, so they cannot collide at any
-size of the tile. The part of the day that is over is amber. The sun is the
-slider: it can be dragged back as far as sunrise, never ahead of the present,
-and glides back when it is let go. Two exceptions:
+size of the tile. The part of the day that is over is orange. The sun is the
+slider: back as far as sunrise with what was measured, ahead as far as sunset
+with what is expected, and it glides back to the present when it is let go.
+What is only expected looks like it: "about" in front of the energy, paler
+colours. Without a forecast the present is the last stop. Two exceptions to
+the true direction:
 
 - When the sun passes within 10° of the zenith, its direction stands still for
   hours and then jumps. It is then drawn as if the house stood 10° away from
@@ -66,14 +72,32 @@ and glides back when it is let go. Two exceptions:
   not rise, there is no line. At night a moon stands in the direction of the
   sun below the horizon. It is a sign for the night, not the moon in the sky.
 
+**The card names three times and no more**: now (or the time dragged to)
+beside the sun, sunrise and sunset in the line itself, beyond its ends. A
+letter of the compass gives way to them.
+
+**The colour of a facade says how strongly the sun hits it** (`glow` in
+`values.js`): nothing up to 15° above the plane of the wall, all of it from
+60° on, times the direct light, which counts in full from 240 W/m² across the
+beam. The light of the sky is not in it: under clouds a wall is grey, however
+bright it is. The angle is the true one in space, so a high summer sun colours
+a south wall only faintly. The pop-up gives the W/m².
+
 **The tile shows, a tap explains.** A tap opens a pop-up about what was
 tapped and never changes the tile. It is a native `<dialog>` in the style of
 Home Assistant, because its own dialog elements are not public and change. It
 is opened through Home Assistant's dialog manager (`show-dialog`), which gives
 the back gesture its meaning.
 
-**Two looks, one structure.** `look` changes corners, frames, colours and the
-way the pop-up opens, nothing else. Amber always means sun or yield, and what
+**Two looks, one structure.** `look` changes corners, frames and the way the
+pop-up opens, nothing else.
+
+**The colours are those of the icon** (`colors.js`): blue for panels and
+everything at rest, gold and orange for the sun and what it gives. Each is a
+CSS custom property with a default, so a theme can change it. Text has the
+colour of the theme and is never yellow or orange, which would be hard to read
+on white. Whether the card is light or dark is decided from the background it
+really has, then from Home Assistant, not from the operating system. What
 matters is never told by colour alone.
 
 **No number is invented.** Without a forecast there is no bar and nothing
