@@ -104,7 +104,7 @@ export function weakOf(cells, watts) {
 
 const STYLE = `
   :host { display: block; }
-  .content { padding: 12px 16px 16px; }
+  .content { padding: 12px 16px 16px; color: var(--primary-text-color); }
   .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
   .status { font-weight: 500; font-variant-numeric: tabular-nums; }
   .modes { display: flex; border: 1px solid var(--divider-color); border-radius: 18px; overflow: hidden; }
@@ -336,13 +336,14 @@ export class BrightSideCard extends Base {
     const { _parts: parts, _words: words, _hass: hass, _cells: cells } = this;
     const energy = this._mode === 'energy';
 
-    // The slider covers the light part of the day; its right end is now.
+    // The slider covers the light part of the day; its right end is now, also
+    // hours after sunset.
     const light = daylight(this._day, cells.map((c) => c.power));
     const showTime = !energy && light && this._config.slider !== false;
     parts.time.hidden = !showTime;
     let step = null;
     if (showTime) {
-      const end = this._day.steps;
+      const end = Math.min(this._day.steps, light.last + 2);
       if (this._step !== null && this._step !== undefined) step = Math.max(light.first, Math.min(this._step, end - 1));
       parts.range.min = light.first;
       parts.range.max = end;
@@ -431,7 +432,9 @@ export class BrightSideCard extends Base {
     }
     if (kwh.get(cell.key) !== null) facts.push(words('today', { value: this._number(kwh.get(cell.key), 2) }));
     const live = [];
-    if (!past) {
+    // Performance holds its last value at night; only show it with the light
+    // it was measured in.
+    if (!past && !energy && best.get(cell.surface.id) >= WEAK_FROM) {
       for (const key of ['performance', 'shading']) {
         const value = numberOf(hass.states[cell[key]]);
         if (value !== null) live.push(`${words(key)} ${this._number(value)} %`);

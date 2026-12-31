@@ -398,13 +398,13 @@ export class BrightSideCardEditor extends Base {
       const number = { number: { min: 0.5, max: 20, step: 0.5, mode: 'box' } };
       const form = this._form(
         [
-          { name: 'type', selector: { select: { mode: 'dropdown', options: KINDS.map((value) => ({ value, label: words(value) })) } } },
+          { name: 'type', required: true, selector: { select: { mode: 'dropdown', options: KINDS.map((value) => ({ value, label: words(value) })) } } },
           { name: 'width', selector: number },
           { name: 'height', selector: number },
         ],
         (value) => {
           // While a number is being typed the field may be empty.
-          if (value.width > 0 && value.height > 0) this._save(withObstacle(this._config, chosen.index, value));
+          if (value.type && value.width > 0 && value.height > 0) this._save(withObstacle(this._config, chosen.index, value));
         },
       );
       form.data = { type, width, height };
