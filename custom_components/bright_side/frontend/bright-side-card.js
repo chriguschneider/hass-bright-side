@@ -278,6 +278,10 @@ export class BrightSideCard extends Base {
     const root = this.shadowRoot ?? this.attachShadow({ mode: 'open' });
     const look = this._config.look ?? 'home-assistant';
     const card = html('ha-card', { className: look });
+    // Home Assistant fades a card into the colours of a new theme.
+    card.addEventListener('transitionend', (event) => {
+      if (event.target === card && event.propertyName === 'background-color') this._render();
+    });
     root.replaceChildren(html('style', { textContent: STYLE }), card);
     this._size?.disconnect();
 
@@ -698,7 +702,7 @@ export class BrightSideCard extends Base {
     // A letter is where it is; when a time needs the place, it is left out.
     ['north', 'east', 'south', 'west'].forEach((name, i) => {
       const at = edgePoint(frame, LETTERS, i * 90 - turn);
-      if (!taken.some((box) => hits(box, { ...at, w: 10, h: 10 }, 1))) drawing.push(text(words(name), at));
+      if (!taken.some((box) => hits(box, { ...at, w: 10, h: 10 }, 3))) drawing.push(text(words(name), at));
     });
     parts.rim.replaceChildren(...drawing);
   }
