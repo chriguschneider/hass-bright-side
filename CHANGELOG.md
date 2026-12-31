@@ -9,6 +9,10 @@ release notes.
 
 ## [Unreleased]
 
+First beta. Values, entity names and options may still change; please report
+what looks wrong. Needs Home Assistant 2026.2.0 or newer. Snow on the panels
+is not detected yet, and of a throttled plant only a full battery is.
+
 ### Added
 
 - Direct and diffuse sunlight, measured by the solar panels themselves, plus
@@ -81,6 +85,9 @@ release notes.
   the time they were measured. Only ten minutes that both describe in full are
   compared; ten minutes with missing or untrusted light are left out. A day
   clearly off points at a wrong efficiency or horizon.
+- A rated power that is far too small for a surface (5 for 5 kWp) is refused
+  with the hint that it is asked in watts. German texts say *gedrosselt* and
+  *Panel* throughout.
 
 ## [v0.0.1] — 2026-12-30
 

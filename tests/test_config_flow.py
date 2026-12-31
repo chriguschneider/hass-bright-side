@@ -72,6 +72,13 @@ async def test_add_surface(hass: HomeAssistant, sunny_plant: MockConfigEntry) ->
     result = await configure(result["flow_id"], SURFACE)
     assert result["errors"] == {"base": "no_power"}
 
+    # 5 for 5 kWp: the form asks for watts.
+    result = await configure(
+        result["flow_id"],
+        {**SURFACE, "peak_power": 5, "power_entity": "sensor.garage_power"},
+    )
+    assert result["errors"] == {"peak_power": "peak_power_too_small"}
+
     panels = ["sensor.garage_1", "sensor.garage_2"]
     result = await configure(
         result["flow_id"],

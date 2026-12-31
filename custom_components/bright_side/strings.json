@@ -104,7 +104,7 @@
           "data_description": {
             "azimuth": "Direction it faces: 0 north, 90 east, 180 south, 270 west.",
             "tilt": "0 is flat, 90 is a wall.",
-            "peak_power": "Sum of the rated power of all panels of this surface.",
+            "peak_power": "Sum of the rated power of all panels of this surface, in watts: 5000 for 5 kWp.",
             "power_entity": "Only if there is no reading per panel: one sensor for the whole surface, for example the string. With single panels it steps in when all of them are silent.",
             "panel_entities": "One sensor per panel, for example from optimizers or microinverters. Every panel is then calculated on its own. Choose all panels of the surface: the rated power is divided by their number.",
             "efficiency": "Share of the rated power that really arrives, after dirt, cables and inverter. 87 to 93 % is usual.",
@@ -129,7 +129,7 @@
           "data_description": {
             "azimuth": "Direction it faces: 0 north, 90 east, 180 south, 270 west.",
             "tilt": "0 is flat, 90 is a wall.",
-            "peak_power": "Sum of the rated power of all panels of this surface.",
+            "peak_power": "Sum of the rated power of all panels of this surface, in watts: 5000 for 5 kWp.",
             "power_entity": "Only if there is no reading per panel: one sensor for the whole surface, for example the string. With single panels it steps in when all of them are silent.",
             "panel_entities": "One sensor per panel, for example from optimizers or microinverters. Every panel is then calculated on its own. Choose all panels of the surface: the rated power is divided by their number.",
             "efficiency": "Share of the rated power that really arrives, after dirt, cables and inverter. 87 to 93 % is usual.",
@@ -146,7 +146,8 @@
         "reconfigure_successful": "Saved."
       },
       "error": {
-        "no_power": "Choose the sensors of the panels, or one power sensor for the whole surface.",
+        "peak_power_too_small": "The rated power is in watts, not kilowatts: enter 5000 for 5 kWp.",
+        "no_power":"Choose the sensors of the panels, or one power sensor for the whole surface.",
         "horizon_invalid": "Cannot read {detail}. Expected: azimuth 0 to 360 in rising order, then elevation 0 to 90.",
         "panel_in_use": "{detail} already belongs to another surface. A panel can only be in one.",
         "replaced_twice": "Two new sensors cannot replace the same panel."

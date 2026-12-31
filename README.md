@@ -25,6 +25,11 @@
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
+> **Beta.** Bright Side has run on very few plants so far. Values, entity names
+> and options may still change between beta versions. Please
+> [report](https://github.com/chriguschneider/hass-bright-side/issues) what looks
+> wrong. It needs **Home Assistant 2026.2.0** or newer.
+
 ## What it does
 
 Your solar panels already know how strong the sun is. Bright Side reads that
@@ -48,16 +53,17 @@ out of them.
 
 It only provides values. Moving the blinds stays with your automations.
 
-> **Early version.** It works, but it has run on very few plants so far.
-
 ### What you need
 
 - At least **two surfaces that face clearly different ways**, each with its own
   power reading (string, microinverter or optimizer). One orientation alone
   cannot separate sun and sky.
 - A plant that is not throttled all the time. With a full battery and no
-  feed-in, panels stop measuring light; Bright Side detects that.
-- Snow on the panels makes the light unusable until it is gone.
+  feed-in, panels stop measuring light. **Only that case is detected**, and only
+  if battery charge, PV input and inverter output are all configured. A limit on
+  the export is not detected.
+- **Snow on the panels is not detected yet** ([#17](https://github.com/chriguschneider/hass-bright-side/issues/17)).
+  Until it is gone, the light is wrong.
 
 ## Installation
 
@@ -65,7 +71,9 @@ It only provides values. Moving the blinds stays with your automations.
 
 1. Click **Open in HACS** above, or in HACS → ⋮ → *Custom repositories* add
    `https://github.com/chriguschneider/hass-bright-side` as type *Integration*.
-2. Download **Bright Side** and restart Home Assistant.
+2. Open **Bright Side** in HACS. While there is only a beta, HACS offers
+   nothing to download until you open ⋮ → *Redownload* and switch on **Show
+   beta versions**. Download the newest version and restart Home Assistant.
 3. Settings → Devices & services → **Add integration** → *Bright Side*.
 
 ### Manual
@@ -78,11 +86,22 @@ Copy `custom_components/bright_side/` into your Home Assistant
 1. **Add the integration.** All fields are optional: an outdoor temperature, the
    three sensors that reveal a throttled plant, and an entity that knows summer
    from winter.
-2. **Add panel surface**, once per orientation: direction, tilt and rated power,
-   plus the power sensors of all its panels. Every panel is then calculated on
-   its own. Without a reading per panel, choose one sensor for the surface: it
-   is then calculated as one large panel and learns its shading as a whole.
+2. **Add panel surface**, once per orientation: direction, tilt and rated power
+   **in watts** (5000 for 5 kWp), plus the power sensors of all its panels. Every
+   panel is then calculated on its own. Without a reading per panel, choose one
+   sensor for the surface: it is then calculated as one large panel and learns
+   its shading as a whole.
 3. **Add facade**, once per wall or roof window that interests you.
+
+*Add panel surface* and *Add facade* are buttons on the integration page
+(Settings → Devices & services → Bright Side), not steps of the first form.
+
+**Shading.** A facade is shaded when its direct sun passes a threshold: 200 W/m²
+in summer, 350 W/m² in winter, adjustable between 50 and 800 W/m² with the two
+*Shading threshold* numbers. Summer is April to September (October to March in
+the southern hemisphere) unless you choose a season entity and say which of its
+states mean summer. **Learning** the shading of a panel needs a few sunny days
+(two at the least); the attribute `learned` of its shading tells.
 
 The **horizon** of a surface describes what stands in front of it: one line per
 point, direction and height in degrees.
@@ -106,8 +125,8 @@ own. Everything that measures keeps working without it.
   weather entity of the
   [MeteoSwiss integration](https://github.com/chriguschneider/hass-meteoswiss-weather),
   which you choose in a second step.
-- **MeteoSwiss** needs a version of that integration that delivers diffuse
-  radiation, with its hourly forecast turned on. The forecast is for the place
+- **MeteoSwiss** needs version 1.2.0 or newer of that integration, the first
+  that delivers diffuse radiation, with its hourly forecast turned on. The forecast is for the place
   chosen there. Its hours are split into quarters along the course of a clear
   sky. Source: MeteoSwiss.
 - **When it fails,** the last forecast stays until it has run out, and Bright
@@ -130,6 +149,9 @@ own. Everything that measures keeps working without it.
   that held on your plant, in %, and `cautious_days` over how many days. The
   value is unknown until 20 days are scored. It is no guarantee, and Bright Side
   only offers it; it controls nothing.
+- **Winter:** the forecast is worse in winter. Measured with Open-Meteo, the
+  daily error was 10 % over August to December, but 24 % in November and
+  December, and too high by 8 % ([`docs/validation.md`](docs/validation.md)).
 - **Energy dashboard:** under Settings → Dashboards → Energy → Solar panels,
   choose *Bright Side* as the forecast of production.
 - Weather data by [Open-Meteo.com](https://open-meteo.com/), licensed under
@@ -165,22 +187,32 @@ Illuminance in lux cannot be converted to W/m² well enough for this check.
 
 | Where | Entity | Meaning |
 |---|---|---|
-| Plant | Direct normal, diffuse, global and direct horizontal irradiance | The light, in W/m² |
+| Plant | Direct normal, diffuse, global and direct horizontal irradiance, Clear sky DNI | The light, in W/m² |
 | | Clear sky index | 100 % is a cloudless sky |
 | | Sunshine, Sunshine today | Direct sun above 120 W/m² (WMO), and its hours |
 | | Irradiance valid | Off while the light cannot be trusted; `reason` says why |
+| | Curtailment | On while a full battery throttles the plant; needs the three sensors |
 | | Model error | How well the surfaces agree with each other |
-| | Shading threshold summer / winter | From how much sun a facade should be shaded |
+| | Shading threshold | The threshold of the season in force, in W/m² |
+| | Shading threshold summer / winter | Numbers: from how much sun a facade should be shaded (default 200 / 350, range 50 to 800) |
 | | Forecast energy today, remaining today, tomorrow | Only with a weather forecast: expected yield in kWh |
+| | Forecast error yesterday / 30 days, Sun forecast hit rate | Only with a weather forecast: how well it hit |
 | | Difference to the station today / yesterday | Only with a weather station: the light against the station, in % |
 | Facade | Direct sun | Sunlight on it without the light of the sky, in W/m² |
 | | Shade | On while the sun calls for shading |
+| | Direct sun next hours, Sun expected at, Direct sun peak today / tomorrow | Only with a weather forecast |
 | Surface | Irradiance, Expected power, Performance | Measured, calculated, and one against the other |
+| | Suggested efficiency | Unknown until 20 clear, unshaded hours are collected |
 | | Shading | Only with one sensor for the surface: share of the sun blocked right now |
+| | Weak panel | Only with several panels: on when one delivers clearly less than its neighbours |
 | | Forecast energy today, remaining today, tomorrow | As for the plant; `panels` holds the value of every panel |
+| | Forecast error yesterday / 30 days | As for the plant |
 | Panel | Shading, Performance | Share of the sun blocked right now, and measured against expected |
 
 ### Closing a blind
+
+The entity IDs below are those of an English system with a facade named *South
+windows*; yours follow your language and your names.
 
 ```yaml
 triggers:
@@ -201,7 +233,7 @@ actions:
 ## How good is it?
 
 On one real plant the light of a day was on average 5 % off a public weather
-station a few kilometres away, and 13 % off in November and December. Numbers, limits and method:
+station a few kilometres away, and 13 % off in November and December, so expect less in winter. Numbers, limits and method:
 [`docs/validation.md`](docs/validation.md).
 
 ## AI-assisted development

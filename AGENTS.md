@@ -147,12 +147,24 @@ custom_components/bright_side/
 │   ├── light.py         # direct and diffuse light from surfaces (ADR-0003)
 │   ├── shading.py       # learned shading per panel (ADR-0004)
 │   ├── demand.py        # shading demand with dead band
+│   ├── monitor.py       # finds a weak panel, tells it from shade (ADR-0004)
+│   ├── calibration.py   # suggests an efficiency from clear hours
+│   ├── forecast.py      # expected power of every panel under a forecast sky
+│   ├── nowcast.py       # moves the next hours towards what the plant measures
+│   ├── score.py         # hit rate and error of the forecast (ADR-0009)
+│   ├── caution.py       # cautious yield from days with a similar forecast
+│   ├── station.py       # light against a weather station (ADR-0010)
 │   └── plant.py         # puts it all together: Plant.evaluate()
+├── sources/             # weather sources (ADR-0005)
+│   ├── open_meteo.py    # the one host, only after opt-in (ADR-0006)
+│   └── meteoswiss.py    # read through its integration (ADR-0007)
 ├── __init__.py          # entry setup/unload, platforms, update listener
 ├── coordinator.py       # reads the sensors, runs the engine, stores what is learned
 ├── config_flow.py       # plant, options, subentries for surfaces and facades
+├── panels.py            # stable identity and label of every panel
 ├── entity.py            # base entity, one device per surface and facade
 ├── sensor.py / binary_sensor.py / number.py
+├── energy.py            # forecast for the Energy dashboard (ADR-0008)
 ├── diagnostics.py       # redacted diagnostics download
 ├── const.py             # DOMAIN, VERSION, constants
 ├── brand/               # icon.png, icon@2x.png
