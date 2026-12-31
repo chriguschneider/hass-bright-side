@@ -57,7 +57,6 @@ from .const import (
     CONF_FORECAST_SOURCE,
     CONF_HORIZON,
     CONF_INVERTER_OUTPUT,
-    CONF_PANELS,
     CONF_PEAK_POWER,
     CONF_POWER,
     CONF_PV_INPUT,
@@ -117,6 +116,7 @@ from .engine.score import Day, Score, Scorecard, predict
 from .engine.shading import ShadingMap
 from .engine.station import Difference, StationComparison
 from .engine.sun import sun_position
+from .panels import PANEL_ENTITY, PANEL_ID, panels_of
 from .sources import (
     Interval,
     SourceError,
@@ -488,7 +488,7 @@ def build_plant(
                     peak_power=data[CONF_PEAK_POWER],
                     efficiency=data[CONF_EFFICIENCY] / 100,
                     horizon=parse_horizon(data.get(CONF_HORIZON)),
-                    panels=tuple(data.get(CONF_PANELS, ())),
+                    panels=tuple(p[PANEL_ID] for p in panels_of(data)),
                     used_for_light=data[CONF_USED_FOR_LIGHT],
                 )
             )
@@ -873,7 +873,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
     def _power_entities(self) -> list[str]:
         entities: set[str] = set()
         for subentry in self.config_entry.subentries.values():
-            entities.update(subentry.data.get(CONF_PANELS, ()))
+            entities.update(p[PANEL_ENTITY] for p in panels_of(subentry.data))
             if power := subentry.data.get(CONF_POWER):
                 entities.add(power)
         return sorted(entities)
@@ -996,8 +996,8 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             if subentry.subentry_type != SUBENTRY_SURFACE:
                 continue
             surfaces[subentry.subentry_id] = self._power(subentry.data.get(CONF_POWER))
-            for panel in subentry.data.get(CONF_PANELS, ()):
-                panels[panel] = self._power(panel)
+            for panel in panels_of(subentry.data):
+                panels[panel[PANEL_ID]] = self._power(panel[PANEL_ENTITY])
         ambient = None
         if number := self._number(self.config_entry.options.get(CONF_TEMPERATURE)):
             ambient, unit = number

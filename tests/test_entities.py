@@ -15,7 +15,6 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.bright_side.engine.calibration import MIN_HOURS
-from custom_components.bright_side.sensor import panel_labels
 
 from .conftest import PANELS, shine
 from .synthetic import MORNING, NOON
@@ -145,8 +144,9 @@ async def test_weak_panel_sensor_names_the_panel(
     await coordinator.async_refresh()
     weak = hass.states.get("binary_sensor.roof_weak_panel")
     assert weak.state == "on"
-    assert weak.attributes["panels"] == [PANELS[2]]
-    assert weak.attributes["loss"] == {PANELS[2]: 80}
+    # By label, like the panel entities and the forecast attribute.
+    assert weak.attributes["panels"] == ["3"]
+    assert weak.attributes["loss"] == {"3": 80}
 
 
 async def test_suggested_efficiency_is_unknown_until_there_are_enough_hours(
@@ -281,13 +281,3 @@ async def test_season_entity(
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
     assert value(hass, "sensor.bright_side_shading_threshold") == threshold
-
-
-def test_panel_labels() -> None:
-    assert panel_labels(PANELS) == {p: str(n) for n, p in enumerate(PANELS, 1)}
-    grid = ["sensor.a_panel_1_1_power", "sensor.a_panel_2_1_power"]
-    assert list(panel_labels(grid).values()) == ["1", "2"]
-    both = [*grid, "sensor.a_panel_2_2_power"]
-    assert list(panel_labels(both).values()) == ["1 1", "2 1", "2 2"]
-    assert panel_labels(["sensor.x"]) == {"sensor.x": "1"}
-    assert list(panel_labels(["sensor.p", "sensor.p_2"]).values()) == ["1", "2"]

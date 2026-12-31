@@ -16,6 +16,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_NAME, Platform, UnitOfPower
 from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import (
     BooleanSelector,
     EntitySelector,
@@ -23,6 +24,7 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
     TextSelector,
@@ -36,6 +38,7 @@ from .const import (
     CONF_FORECAST_SOURCE,
     CONF_HORIZON,
     CONF_INVERTER_OUTPUT,
+    CONF_PANEL_ENTITIES,
     CONF_PANELS,
     CONF_PEAK_POWER,
     CONF_POWER,
@@ -62,9 +65,13 @@ from .const import (
     SUBENTRY_SURFACE,
 )
 from .engine.horizon import HorizonError, parse_horizon
+from .panels import PANEL_ENTITY, PANEL_ID, assign, panel_unique_ids, panels_of
 from .sources.meteoswiss import INTEGRATION as METEOSWISS_INTEGRATION
 
 _CURTAILMENT = (CONF_BATTERY_SOC, CONF_PV_INPUT, CONF_INVERTER_OUTPUT)
+
+# Answer in the replace step: the sensor is a panel of its own.
+NEW_PANEL = "new"
 
 
 def _sensor(device_class: SensorDeviceClass, multiple: bool = False) -> EntitySelector:
@@ -140,7 +147,9 @@ SURFACE_SCHEMA = vol.Schema(
         vol.Required(CONF_TILT): _number(0, 90, "°"),
         vol.Required(CONF_PEAK_POWER): _number(1, 1_000_000, UnitOfPower.WATT),
         # Panels first: calculating every panel is the default (ADR-0004).
-        vol.Optional(CONF_PANELS): _sensor(SensorDeviceClass.POWER, multiple=True),
+        vol.Optional(CONF_PANEL_ENTITIES): _sensor(
+            SensorDeviceClass.POWER, multiple=True
+        ),
         vol.Optional(CONF_POWER): _sensor(SensorDeviceClass.POWER),
         vol.Required(CONF_EFFICIENCY, default=90): _number(50, 110, "%", 0.1),
         vol.Required(CONF_USED_FOR_LIGHT, default=True): BooleanSelector(),
@@ -167,7 +176,7 @@ def _plant_errors(user_input: dict[str, Any]) -> dict[str, str]:
 
 def _surface_errors(user_input: dict[str, Any]) -> tuple[dict[str, str], str]:
     """Return the errors and the offending horizon line."""
-    if not user_input.get(CONF_POWER) and not user_input.get(CONF_PANELS):
+    if not user_input.get(CONF_POWER) and not user_input.get(CONF_PANEL_ENTITIES):
         return {"base": "no_power"}, ""
     try:
         parse_horizon(user_input.get(CONF_HORIZON))
@@ -180,6 +189,8 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
     """Set up the plant. The location comes from Home Assistant."""
 
     VERSION = 1
+    # 2: panels with an id and a label (panels.py, async_migrate_entry).
+    MINOR_VERSION = 2
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -260,6 +271,23 @@ class _PlaneFlow(ConfigSubentryFlow):
         """Return form errors and a detail for the message."""
         return {}, ""
 
+    def finish(self, step: str, data: dict[str, Any]) -> SubentryFlowResult:
+        """Store the plane; the name becomes the title."""
+        title = data.pop(CONF_NAME)
+        if step == "user":
+            return self.async_create_entry(title=title, data=data)
+        return self.async_update_and_abort(
+            self._get_entry(),
+            self._get_reconfigure_subentry(),
+            title=title,
+            data=data,
+        )
+
+    def current(self) -> dict[str, Any]:
+        """What the form shows of the plane that is changed."""
+        subentry = self._get_reconfigure_subentry()
+        return {CONF_NAME: subentry.title, **subentry.data}
+
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
@@ -270,9 +298,7 @@ class _PlaneFlow(ConfigSubentryFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
         """Change a plane."""
-        subentry = self._get_reconfigure_subentry()
-        current = {CONF_NAME: subentry.title, **subentry.data}
-        return self._step("reconfigure", user_input, user_input or current)
+        return self._step("reconfigure", user_input, user_input or self.current())
 
     def _step(
         self,
@@ -285,16 +311,7 @@ class _PlaneFlow(ConfigSubentryFlow):
         if user_input is not None:
             errors, detail = self.validate(user_input)
             if not errors:
-                data = dict(user_input)
-                title = data.pop(CONF_NAME)
-                if step == "user":
-                    return self.async_create_entry(title=title, data=data)
-                return self.async_update_and_abort(
-                    self._get_entry(),
-                    self._get_reconfigure_subentry(),
-                    title=title,
-                    data=data,
-                )
+                return self.finish(step, dict(user_input))
         return self.async_show_form(
             step_id=step,
             data_schema=self.add_suggested_values_to_schema(self.schema, shown),
@@ -308,9 +325,118 @@ class SurfaceFlow(_PlaneFlow):
 
     schema = SURFACE_SCHEMA
 
+    def __init__(self) -> None:
+        """Hold the form while the replace step asks about new sensors."""
+        super().__init__()
+        self._data: dict[str, Any] = {}
+        self._added: list[str] = []
+        self._removed: list[str] = []
+
     def validate(self, user_input: dict[str, Any]) -> tuple[dict[str, str], str]:
-        """A surface needs a measurement and a readable horizon."""
-        return _surface_errors(user_input)
+        """A surface needs a measurement and a readable horizon.
+
+        A panel belongs to one surface: its readings would count twice.
+        """
+        errors, detail = _surface_errors(user_input)
+        if errors:
+            return errors, detail
+        own = (
+            self._get_reconfigure_subentry().subentry_id
+            if self.source == "reconfigure"
+            else None
+        )
+        used = {
+            p[PANEL_ENTITY]: subentry.title
+            for subentry in self._get_entry().subentries.values()
+            if subentry.subentry_id != own
+            for p in panels_of(subentry.data)
+        }
+        for entity in user_input.get(CONF_PANEL_ENTITIES, ()):
+            if entity in used:
+                return {CONF_PANEL_ENTITIES: "panel_in_use"}, (
+                    f"{entity} ({used[entity]})"
+                )
+        return {}, ""
+
+    def current(self) -> dict[str, Any]:
+        """The form chooses sensors; the panels behind them are kept."""
+        shown = super().current()
+        panels = panels_of(shown)
+        shown.pop(CONF_PANELS, None)
+        shown[CONF_PANEL_ENTITIES] = [p[PANEL_ENTITY] for p in panels]
+        return shown
+
+    def finish(self, step: str, data: dict[str, Any]) -> SubentryFlowResult:
+        """Turn the chosen sensors into panels, asking about replaced ones."""
+        entities = list(dict.fromkeys(data.pop(CONF_PANEL_ENTITIES, ())))
+        before = (
+            panels_of(self._get_reconfigure_subentry().data)
+            if step == "reconfigure"
+            else []
+        )
+        known = [p[PANEL_ENTITY] for p in before]
+        self._data = {**data, CONF_PANEL_ENTITIES: entities}
+        self._added = [e for e in entities if e not in known]
+        self._removed = [e for e in known if e not in entities]
+        if self._added and self._removed:
+            return self.async_show_form(
+                step_id="replace", data_schema=self._replace_schema()
+            )
+        return self._store({})
+
+    def _replace_schema(self) -> vol.Schema:
+        options = [
+            SelectOptionDict(value=NEW_PANEL, label=NEW_PANEL),
+            *(SelectOptionDict(value=e, label=e) for e in self._removed),
+        ]
+        selector = SelectSelector(
+            SelectSelectorConfig(options=options, translation_key="replaces")
+        )
+        return vol.Schema(
+            {vol.Required(e, default=NEW_PANEL): selector for e in self._added}
+        )
+
+    async def async_step_replace(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Ask for every new sensor whether it replaces a removed one."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            replaces = {
+                new: old for new, old in user_input.items() if old != NEW_PANEL
+            }
+            if len(set(replaces.values())) < len(replaces):
+                errors["base"] = "replaced_twice"
+            else:
+                return self._store(replaces)
+        return self.async_show_form(
+            step_id="replace",
+            data_schema=self.add_suggested_values_to_schema(
+                self._replace_schema(), user_input
+            ),
+            errors=errors,
+        )
+
+    def _store(self, replaces: dict[str, str]) -> SubentryFlowResult:
+        """Store the panels; entities of a panel that is gone go with it."""
+        data = dict(self._data)
+        entities = data.pop(CONF_PANEL_ENTITIES)
+        if self.source != "reconfigure":
+            return super().finish("user", {**data, CONF_PANELS: assign([], entities)})
+        subentry = self._get_reconfigure_subentry()
+        before = panels_of(subentry.data)
+        panels = assign(before, entities, replaces)
+        kept = {p[PANEL_ID] for p in panels}
+        registry = er.async_get(self.hass)
+        for panel in before:
+            if panel[PANEL_ID] in kept:
+                continue
+            for unique_id in panel_unique_ids(subentry.subentry_id, panel[PANEL_ID]):
+                if entity_id := registry.async_get_entity_id(
+                    Platform.SENSOR, DOMAIN, unique_id
+                ):
+                    registry.async_remove(entity_id)
+        return super().finish("reconfigure", {**data, CONF_PANELS: panels})
 
 
 class FacadeFlow(_PlaneFlow):

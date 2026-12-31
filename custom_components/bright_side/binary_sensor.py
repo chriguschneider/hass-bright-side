@@ -18,6 +18,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .const import SUBENTRY_FACADE
 from .coordinator import IntegrationConfigEntry, TwinData
 from .entity import TwinEntity
+from .panels import PANEL_ID, PANEL_LABEL, panels_of
 
 PARALLEL_UPDATES = 0
 
@@ -121,10 +122,13 @@ class WeakPanelSensor(TwinEntity, BinarySensorEntity):
     def __init__(self, coordinator, description, subentry) -> None:
         super().__init__(coordinator, description, subentry)
         self._surface = subentry.subentry_id
+        self._labels = {p[PANEL_ID]: p[PANEL_LABEL] for p in panels_of(subentry.data)}
 
     @property
     def _weak(self) -> dict[str, float]:
-        return self.coordinator.data.panel_problems.get(self._surface, {})
+        """Weak panels by their label, as everywhere a user reads them."""
+        problems = self.coordinator.data.panel_problems.get(self._surface, {})
+        return {self._labels.get(p, p): share for p, share in problems.items()}
 
     @property
     def is_on(self) -> bool:
