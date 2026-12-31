@@ -146,7 +146,7 @@ def _station_difference(day: str) -> TwinSensorDescription:
     return _percent(
         f"station_difference_{day}",
         value=lambda d: _share(read(d).share),
-        attributes=lambda d: {"hours": read(d).hours},
+        attributes=lambda d: {"hours": round(read(d).hours, 2)},
         suggested_display_precision=1,
     )
 

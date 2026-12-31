@@ -138,16 +138,28 @@ own. Everything that measures keeps working without it.
 
 ### Weather station
 
-Optional. Choose a sensor with the hourly global radiation of a station nearby
-as *Weather station*, in W/m², from any integration. Bright Side
-compares its own light with it and shows the difference of today so far and of
-yesterday in percent; positive means the panels saw more light. Only full hours
-that both describe count: a station value is the mean of the hour that ended
-before it arrived, and an hour in which the light was missing or could not be
-trusted is left out on both sides. The attribute `hours` says how many were
+Optional. The comparison is a check of your setup: a station that measures the
+sunlight on its own shows whether the efficiency and horizon of your surfaces
+are right. Choose a sensor with the global radiation of a station nearby as
+*Weather station*, in W/m², from any integration. Bright Side compares its own
+light with it and shows the difference of today so far and of yesterday in
+percent; positive means the panels saw more light.
+
+*How often the station reports*: keep **several times an hour** for almost every
+station, a personal weather station that reports every minute as well as the
+ten-minute means of the MeteoSwiss integration. Choose **once an hour, mean of
+the past hour** only for a sensor that delivers exactly that.
+
+Only ten minutes that both describe in full count, and an hourly value needs the
+light of its whole hour. Ten minutes in which the light was missing or could not
+be trusted, or the station said nothing, are left out on both sides. With the
+MeteoSwiss integration, every value is filed under its measurement time, read
+from the enabled *Measurement time* sensor of the same station; any other value
+covers the time since the one before. The attribute `hours` says how long was
 compared. The station has its own clouds, so a few percent are normal; a
 difference that stays large day after day points at a wrong efficiency or
 horizon. Nothing is downloaded, and the station never changes the light.
+Illuminance in lux cannot be converted to W/m² well enough for this check.
 
 ### Entities
 

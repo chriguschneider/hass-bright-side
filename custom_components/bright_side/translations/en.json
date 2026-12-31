@@ -11,7 +11,8 @@
           "inverter_output_entity": "Inverter output",
           "season_entity": "Season",
           "summer_states": "States that mean summer",
-          "station_entity": "Weather station"
+          "station_entity": "Weather station",
+          "station_cadence": "How often the station reports"
         },
         "data_description": {
           "temperature_entity": "Warm panels deliver less. Without a sensor, 20 °C is assumed.",
@@ -20,7 +21,8 @@
           "inverter_output_entity": "Power from the inverter to the house and grid.",
           "season_entity": "Decides between the summer and winter shading threshold. Without it, April to September is summer (southern hemisphere: October to March).",
           "summer_states": "For example: on, or Summer.",
-          "station_entity": "Optional. A sensor with the hourly global radiation of a station nearby. Bright Side compares its own light with it per day; a day that is clearly off points at a wrong efficiency or horizon. Only for comparison, never used for the light."
+          "station_entity": "Optional. A sensor with the global radiation of a station nearby, in W/m². Bright Side compares its own light with it per day; a day that is clearly off points at a wrong efficiency or horizon. Only for comparison, never used for the light.",
+          "station_cadence": "Most stations report several times an hour. Choose once an hour only for a sensor whose value is the mean of the past hour."
         }
       }
     },
@@ -44,6 +46,7 @@
           "season_entity": "Season",
           "summer_states": "States that mean summer",
           "station_entity": "Weather station",
+          "station_cadence": "How often the station reports",
           "update_interval": "Update interval",
           "forecast_source": "Weather forecast"
         },
@@ -54,7 +57,8 @@
           "inverter_output_entity": "Power from the inverter to the house and grid.",
           "season_entity": "Decides between the summer and winter shading threshold. Without it, April to September is summer (southern hemisphere: October to March).",
           "summer_states": "For example: on, or Summer.",
-          "station_entity": "Optional. A sensor with the hourly global radiation of a station nearby. Bright Side compares its own light with it per day; a day that is clearly off points at a wrong efficiency or horizon. Only for comparison, never used for the light.",
+          "station_entity": "Optional. A sensor with the global radiation of a station nearby, in W/m². Bright Side compares its own light with it per day; a day that is clearly off points at a wrong efficiency or horizon. Only for comparison, never used for the light.",
+          "station_cadence": "Most stations report several times an hour. Choose once an hour only for a sensor whose value is the mean of the past hour.",
           "update_interval": "New panel readings are used at once; this keeps the sun position current in between.",
           "forecast_source": "Off by default. With Open-Meteo, the location of Home Assistant, rounded to about one kilometre, is sent to open-meteo.com once an hour. Weather data by Open-Meteo.com (CC BY 4.0), free for non-commercial use only. MeteoSwiss is read from its integration inside Home Assistant, nothing is sent."
         }
@@ -408,6 +412,12 @@
         "none": "None",
         "open_meteo": "Open-Meteo",
         "meteoswiss": "MeteoSwiss (integration)"
+      }
+    },
+    "station_cadence": {
+      "options": {
+        "several": "Several times an hour",
+        "hourly": "Once an hour, mean of the past hour"
       }
     }
   }

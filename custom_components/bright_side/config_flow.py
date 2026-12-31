@@ -42,6 +42,7 @@ from .const import (
     CONF_PV_INPUT,
     CONF_SEASON,
     CONF_STATION,
+    CONF_STATION_CADENCE,
     CONF_SUMMER_STATES,
     CONF_TEMPERATURE,
     CONF_TILT,
@@ -55,6 +56,8 @@ from .const import (
     MIN_UPDATE_INTERVAL,
     SOURCE_METEOSWISS,
     SOURCE_NONE,
+    STATION_CADENCES,
+    STATION_SEVERAL,
     SUBENTRY_FACADE,
     SUBENTRY_SURFACE,
 )
@@ -98,6 +101,11 @@ PLANT_FIELDS: dict[vol.Marker, Any] = {
     vol.Optional(CONF_SUMMER_STATES): TextSelector(TextSelectorConfig(multiple=True)),
     # Compared, never used for the light (ADR-0010).
     vol.Optional(CONF_STATION): _sensor(SensorDeviceClass.IRRADIANCE),
+    vol.Required(CONF_STATION_CADENCE, default=STATION_SEVERAL): SelectSelector(
+        SelectSelectorConfig(
+            options=list(STATION_CADENCES), translation_key=CONF_STATION_CADENCE
+        )
+    ),
 }
 PLANT_SCHEMA = vol.Schema(PLANT_FIELDS)
 OPTIONS_SCHEMA = vol.Schema(
