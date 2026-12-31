@@ -21,13 +21,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from math import radians, sin
 
-from .clearsky import clear_sky_dni, clear_sky_ghi
+from .clearsky import clear_sky_dni, clear_sky_ghi, max_dni
 from .geometry import ALBEDO, sky_view
 from .sun import Sun
 
-# Beam cannot exceed what a cloudless atmosphere lets through; 2 % margin for
-# the error of the clear-sky model itself.
-_CEILING = 1.02
 # Below this weight no surface sees the sun and only the sky can be solved. A
 # free surface contributes about 0.5, a fully shaded set stays below 0.005.
 _MIN_BEAM_WEIGHT = 0.02
@@ -99,7 +96,7 @@ def light_from_horizontal(sun: Sun, ghi: float, dhi: float) -> Light:
     dhi = min(max(dhi, 0.0), ghi)
     sin_el = sin(radians(sun.elevation))
     dni = (ghi - dhi) / sin_el if sin_el > 0 else 0.0
-    return make_light(sun, min(dni, _CEILING * clear_sky_dni(sun)), dhi)
+    return make_light(sun, min(dni, max_dni(sun)), dhi)
 
 
 def _normal(rows: Sequence[Row]) -> tuple[float, float, float, float, float]:
@@ -145,8 +142,9 @@ def solve_light(sun: Sun, rows: Sequence[Row]) -> Light | None:
     if (fitted := fit(rows)) is None:
         return None
     dni, dhi = fitted
-    limit = _CEILING * clear_sky_dni(sun)
-    clipped = min(max(dni, 0.0), limit)
+    # The limit of the clearest air, not of a usual clear sky: a beam cut too
+    # low is explained as sky light and makes everything else wrong (#76).
+    clipped = min(max(dni, 0.0), max_dni(sun))
     if clipped != dni:
         # The beam hit a physical limit: solve the sky again against it.
         dhi = (b2 - s12 * clipped) / s22

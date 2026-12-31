@@ -19,8 +19,8 @@ readings can be separated.
   degenerate: scaling every efficiency by c and the light by 1/c fits equally
   well, and the solution drifts to impossible values.
 - **No circumsolar sky model inside the solver.** It feeds back on itself.
-- DNI is limited to 102 % of the Meinel clear-sky value. When a limit is hit,
-  DHI is solved again against the limited DNI.
+- DNI is limited to what the clearest air lets through (`max_dni` in
+  `engine/clearsky.py`, see the amendment of #76). When a limit is hit, DHI is solved again against the limited DNI.
 - When no surface sees the sun, DNI is 0 and only DHI is solved.
 - When all surfaces see sun and sky in the same proportion (an east/west roof
   at noon), the answer is "unknown" with the reason `geometry`, not a guess.
@@ -47,3 +47,20 @@ the beam of the reference comes from the clear-sky model, and from the measured
 light only the ratio of sky to beam in clear hours, which is the same for every
 efficiency as long as all are wrong by the same factor. Method and limits:
 `engine/calibration.py`, `docs/validation.md`. Decided by: owner (issue #18).
+
+## Amendment 2026-12-31 (#76)
+
+The limit on DNI was 102 % of the Meinel clear-sky value. With the sun below
+about 20° that is less than an ordinary sunny day delivers. The beam above the
+limit was then explained as sky, which made the global light far too high and
+the sun on the facades too low.
+
+- The limit is a curve of its own, taken from the brightest measurements of 83
+  weather stations, not a margin on a usual clear sky.
+- The usual clear sky (clear-sky index, calibration, correction of the next
+  hours) follows the same stations instead of Meinel.
+- What was learned from the light before starts over once: shading, weak panels
+  and calibration. `light_model` in the store says which light it rests on.
+
+Removing the limit altogether was measured as well and is worse at high sun.
+Numbers: `docs/validation.md`. Decided by: owner (issue #76).

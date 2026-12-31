@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
@@ -9,6 +10,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.bright_side import async_migrate_entry
 from custom_components.bright_side.const import DOMAIN
+from custom_components.bright_side.coordinator import LIGHT_MODEL
 from custom_components.bright_side.engine.shading import ShadingMap
 from custom_components.bright_side.panels import assign, derived_labels
 
@@ -35,6 +37,7 @@ def store(entry: MockConfigEntry) -> dict:
         "minor_version": 1,
         "key": f"{DOMAIN}.{entry.entry_id}",
         "data": {
+            "light_model": LIGHT_MODEL,
             "shading": {panel: learned() for panel in PANELS},
             "monitor": {"streak": {PANELS[2]: 3}, "loss": {PANELS[2]: 0.8}},
         },
@@ -189,8 +192,13 @@ async def test_unique_ids_of_the_synthetic_plant(
 
 
 async def test_a_renamed_sensor_keeps_its_panel(
-    hass: HomeAssistant, config_entry: MockConfigEntry, hass_storage
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    hass_storage,
 ) -> None:
+    # Shading is unknown while the sun is behind the panel or down.
+    freezer.move_to(NOON)
     registry = er.async_get(hass)
     source = registry.async_get_or_create(
         "sensor", "test", "optimizer_1", suggested_object_id="roof_panel_1_1_power"

@@ -20,7 +20,9 @@ UPDATE = timedelta(minutes=5)
 def clear(when):
     """The cloudless sky at ``when``, as light."""
     where = sun(when)
-    return make_light(where, clear_sky_dni(where), clear_sky_ghi(where) * 0.13)
+    dni = clear_sky_dni(where)
+    beam = dni * sin(radians(where.elevation))
+    return make_light(where, dni, clear_sky_ghi(where) - beam)
 
 
 def overcast(start, hours):

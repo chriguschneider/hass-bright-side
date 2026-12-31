@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from custom_components.bright_side.engine.clearsky import max_dni
 from custom_components.bright_side.engine.geometry import (
     ALBEDO,
     cos_incidence,
@@ -55,6 +56,25 @@ def test_light_is_found_again(surfaces, dni: float, dhi: float) -> None:
     assert state.light.ghi == pytest.approx(
         state.light.direct_horizontal + state.light.dhi
     )
+
+
+@pytest.mark.parametrize(
+    ("elevation", "dni"), [(5.5, 372), (9.5, 523), (9.5, 740), (13, 653), (17, 763)]
+)
+def test_a_low_clear_sun_is_not_taken_for_sky(elevation: float, dni: float) -> None:
+    """Direct light as stations measure it under a clear winter sky (#76)."""
+    where = Sun(200, elevation)
+    dhi = 45
+    state = Plant(THREE).evaluate(where, readings(THREE, where, dni, dhi), "d")
+    assert state.light.dni == pytest.approx(dni, rel=0.001)
+    assert state.light.dhi == pytest.approx(dhi, rel=0.001)
+
+
+def test_the_beam_still_has_a_limit() -> None:
+    """More beam than the clearest air lets through is an error of the input."""
+    where = Sun(180, 60)
+    state = Plant(THREE).evaluate(where, readings(THREE, where, 1300, 80), "d")
+    assert state.light.dni == pytest.approx(max_dni(where))
 
 
 def test_model_error_needs_a_third_surface() -> None:

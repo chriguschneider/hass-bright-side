@@ -13,7 +13,7 @@ from enum import StrEnum
 from math import isclose, radians, sin
 
 from .calibration import Calibration
-from .clearsky import CLEAR_BEAM_SHARE, clear_sky_dni
+from .clearsky import clear_sky_dni
 from .geometry import (
     angle_between,
     beam_on_plane,
@@ -45,6 +45,10 @@ _BLACKOUT = 1.5
 # in front of the panel.
 _LEARN_DNI = 300
 _LEARN_COS = 0.1
+# Share of the beam in the global light from which the sky counts as clear for
+# the calibration: a cloudless sky with the sun above 30°. Lower sun rarely
+# reaches it, which keeps the least certain part of the clear-sky curve out.
+_CLEAR_BEAM_SHARE = 0.87
 # Below this there is nothing meaningful to compare a measurement with.
 _COMPARE_MIN = 100
 # A shaded panel still sees the sky. One that delivers less than half of the
@@ -207,7 +211,7 @@ def _sky_per_beam(sun: Sun, rows: Sequence[Row]) -> float | None:
         return None
     dni, dhi = fitted
     beam = dni * sin(radians(sun.elevation))
-    if beam < CLEAR_BEAM_SHARE * (beam + dhi):
+    if beam < _CLEAR_BEAM_SHARE * (beam + dhi):
         # More sky than a cloudless one has: clouds or haze.
         return None
     return dhi / dni

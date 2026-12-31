@@ -9,6 +9,18 @@ release notes.
 
 ## [Unreleased]
 
+**Low winter sun is no longer mistaken for bright sky.** On clear days with the sun below about 20°, Bright Side showed far too much light in total and too little direct sun on the facades, so *Shade* could come late or end early. Every plant is affected, most of all in winter and in the morning and evening.
+
+### Fixed
+
+- **Direct, diffuse and global irradiance** with a low, clear sun. Against a weather station the error of such hours fell from 43 % to 13 %.
+- **Expected power and performance of the panels**, above all on surfaces facing away from the sun and on walls.
+- **Clear-sky index and suggested efficiency** no longer read too high in winter: a cloudless sky is now what 83 weather stations measured.
+
+### Changed
+
+- **Learned shading, weak panels and the suggested efficiency start over once** after this update, because they were learned from the wrong light. Shading is back after two sunny days. Thresholds, hit rate and the comparison with a weather station stay.
+
 ## [v0.1.0-beta.1] — 2026-12-31
 
 ![Two houses under equally bright skies. In the sun, one side of the roof delivers 1969 W and the other 254 W: there is direct sun on the south windows and Shade is on. Under clouds both sides deliver 1094 W: no direct sun, and Shade is off.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/sun-or-sky.png)
