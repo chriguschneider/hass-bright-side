@@ -19,6 +19,10 @@ release notes.
   Side learns which panel is shaded at which position of the sun and shows how
   each one performs against what it should deliver. A surface with one sensor
   is calculated as one large panel and learns its shading too.
+- Every panel keeps its name, its entities and what it has learned when its
+  sensor is renamed, and, if you say so when changing the surface, when it is
+  replaced by a new one. Adding a panel never renames the others, and a panel
+  can only belong to one surface.
 - A check that says when the light cannot be trusted, and why: missing data, a
   throttled plant, or a sun position that does not allow it.
 - Optional weather forecast from Open-Meteo, off by default. It refreshes once

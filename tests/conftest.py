@@ -48,6 +48,9 @@ def surface_data(surface: Surface, **extra) -> dict:
     }
 
 
+# As the version before panel ids stored it (minor version 1): every set-up
+# test also runs the migration, and the unique IDs in test_panels.py prove it
+# keeps them.
 SUBENTRIES = [
     ConfigSubentryDataWithId(
         subentry_id="roof",

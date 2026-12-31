@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 
+from .const import CONF_PANELS, SUBENTRY_SURFACE
 from .coordinator import (
     IntegrationConfigEntry,
     IntegrationCoordinator,
@@ -12,6 +14,7 @@ from .coordinator import (
     storage,
 )
 from .entity import create_devices
+from .panels import PANEL_ENTITY, migrate_surface, panels_of
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -27,10 +30,63 @@ async def async_setup_entry(hass: HomeAssistant, entry: IntegrationConfigEntry) 
     entry.runtime_data = IntegrationData(coordinator=coordinator)
 
     create_devices(hass, entry)
+    entry.async_on_unload(
+        hass.bus.async_listen(
+            er.EVENT_ENTITY_REGISTRY_UPDATED,
+            callback(lambda event: _async_entity_renamed(hass, entry, event)),
+        )
+    )
     # Changed options and added, changed or removed surfaces all end up here.
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
+
+
+async def async_migrate_entry(
+    hass: HomeAssistant, entry: IntegrationConfigEntry
+) -> bool:
+    """Bring an entry written by an older version up to date.
+
+    Minor version 2: panels are objects with an id and a label (panels.py).
+    Unique IDs, entity IDs, labels and everything learned stay as they were.
+    """
+    if entry.version > 1:
+        return False
+    if entry.minor_version < 2:
+        for subentry in list(entry.subentries.values()):
+            if subentry.subentry_type != SUBENTRY_SURFACE:
+                continue
+            if (data := migrate_surface(subentry.data)) is not None:
+                hass.config_entries.async_update_subentry(entry, subentry, data=data)
+        hass.config_entries.async_update_entry(entry, minor_version=2)
+    return True
+
+
+@callback
+def _async_entity_renamed(
+    hass: HomeAssistant,
+    entry: IntegrationConfigEntry,
+    event: Event[er.EventEntityRegistryUpdatedData],
+) -> None:
+    """Let a panel follow its sensor to a new entity ID.
+
+    The update listener reloads the entry with the new sensor; the panel keeps
+    its id, so its entities and what it learned stay.
+    """
+    data = event.data
+    if data["action"] != "update" or "old_entity_id" not in data:
+        return
+    old, new = data["old_entity_id"], data["entity_id"]
+    for subentry in list(entry.subentries.values()):
+        panels = panels_of(subentry.data)
+        if not any(p[PANEL_ENTITY] == old for p in panels):
+            continue
+        for panel in panels:
+            if panel[PANEL_ENTITY] == old:
+                panel[PANEL_ENTITY] = new
+        hass.config_entries.async_update_subentry(
+            entry, subentry, data={**subentry.data, CONF_PANELS: panels}
+        )
 
 
 async def async_unload_entry(

@@ -136,6 +136,10 @@
             "used_for_light": "Bei einer stark beschatteten Fläche ausschalten. Sie wird weiter berechnet, bestimmt aber das Licht nicht mehr mit.",
             "horizon": "Eine Zeile pro Punkt: Richtung und Höhe der Horizontlinie in Grad, zum Beispiel 120 15. Leer bedeutet freie Sicht."
           }
+        },
+        "replace": {
+          "title": "Neue Panelsensoren",
+          "description": "Es wurden Panels entfernt und hinzugefügt. Für jeden neuen Sensor: Ersetzt er einen entfernten? Ein ersetztes Panel behält seinen Namen, seine Entitäten und was es gelernt hat. Ein entferntes Panel, das nichts ersetzt, wird mit seinen Entitäten und der gelernten Beschattung gelöscht."
         }
       },
       "abort": {
@@ -143,7 +147,9 @@
       },
       "error": {
         "no_power": "Die Sensoren der Panels wählen oder einen Leistungssensor für die ganze Fläche.",
-        "horizon_invalid": "Nicht lesbar: {detail}. Erwartet: Richtung 0 bis 360 in steigender Reihenfolge, dann Höhe 0 bis 90."
+        "horizon_invalid": "Nicht lesbar: {detail}. Erwartet: Richtung 0 bis 360 in steigender Reihenfolge, dann Höhe 0 bis 90.",
+        "panel_in_use": "{detail} gehört schon zu einer anderen Fläche. Ein Panel kann nur in einer sein.",
+        "replaced_twice": "Zwei neue Sensoren können nicht dasselbe Panel ersetzen."
       }
     },
     "facade": {
@@ -418,6 +424,11 @@
       "options": {
         "several": "Mehrmals pro Stunde",
         "hourly": "Einmal pro Stunde, Mittel der vergangenen Stunde"
+      }
+    },
+    "replaces": {
+      "options": {
+        "new": "Neues Panel"
       }
     }
   }

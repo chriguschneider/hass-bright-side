@@ -6,7 +6,7 @@ weather station, how far the light is off its readings (ADR-0010).
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -30,7 +30,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_PANELS, SUBENTRY_SURFACE
+from .const import SUBENTRY_SURFACE
 from .coordinator import (
     ForecastEnergy,
     IntegrationConfigEntry,
@@ -44,6 +44,7 @@ from .engine.plant import PanelState, SurfaceState
 from .engine.score import Error, HitRate
 from .engine.station import Difference
 from .entity import TwinEntity
+from .panels import PANEL_ID, PANEL_LABEL, panels_of
 
 PARALLEL_UPDATES = 0
 
@@ -420,32 +421,6 @@ def _whole_surface_sensors(surface: str) -> tuple[TwinSensorDescription, ...]:
     )
 
 
-def panel_labels(panels: Sequence[str]) -> dict[str, str]:
-    """Name the panels by the part of their entity ID that differs.
-
-    ``sensor.roof_panel_1_2_power`` and ``sensor.roof_panel_1_3_power`` become
-    "2" and "3".
-    """
-    parts = {p: p.split(".", 1)[-1].split("_") for p in panels}
-    if len(panels) < 2:
-        return dict.fromkeys(panels, "1")
-
-    def shared(rows: Iterable[list[str]]) -> int:
-        count = 0
-        for column in zip(*rows, strict=False):
-            if len(set(column)) > 1:
-                break
-            count += 1
-        return count
-
-    head = shared(parts.values())
-    tail = shared([row[head:][::-1] for row in parts.values()])
-    return {
-        p: " ".join(row[head : len(row) - tail]) or str(index)
-        for index, (p, row) in enumerate(parts.items(), start=1)
-    }
-
-
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: IntegrationConfigEntry,
@@ -478,8 +453,8 @@ def _descriptions(
             result.extend(_facade_score_sensors(subentry.subentry_id))
         return result
     result = list(_surface_sensors(subentry.subentry_id))
-    panels = subentry.data.get(CONF_PANELS, ())
-    labels = panel_labels(panels)
+    panels = panels_of(subentry.data)
+    labels = {p[PANEL_ID]: p[PANEL_LABEL] for p in panels}
     if with_forecast:
         result.extend(_surface_forecast_sensors(subentry.subentry_id, labels))
         result.extend(_surface_score_sensors(subentry.subentry_id))

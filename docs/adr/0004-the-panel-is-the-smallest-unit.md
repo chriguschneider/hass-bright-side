@@ -55,3 +55,25 @@ others. Decided by: owner.
   calculation that only knows the surface needs a reason in its ADR.
 - The rules above stay: the panels of a surface still give one reading for the
   light, and learned shading does not feed back into it.
+
+## Amendment 2026-12-31 (#58)
+
+A panel has an identity of its own, not its sensor's. Decided by: owner (#58).
+
+- A surface stores its panels as `{id, entity_id, label}` (`panels.py`). The
+  `id` is generated when the panel is added; it is part of the unique IDs of
+  the panel's entities and keys the learned shading and the weak-panel
+  monitor. The `label` is given once, is unique within the surface, and names
+  the panel everywhere a user reads it: entity names, the `panels` attribute
+  of the forecast (ADR-0008) and the weak-panel sensor.
+- A sensor renamed in the entity registry is followed: only `entity_id`
+  changes. When a surface is changed and panels were both removed and added,
+  the form asks for each new sensor whether it replaces a removed panel. A
+  replacement keeps id, label and everything learned; a panel that is removed
+  and not replaced loses its entities and its learned data.
+- A panel sensor belongs to one surface; the form refuses it in a second one.
+- Entries written before (minor version 1, a list of entity IDs) are migrated:
+  the id of such a panel is its old entity ID, and its label the one it had,
+  made unique where two were the same. Unique IDs, entity IDs, history and
+  everything learned keep their keys. The id is opaque from then on and does
+  not follow a renamed sensor.

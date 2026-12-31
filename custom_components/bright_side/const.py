@@ -46,7 +46,10 @@ CONF_AZIMUTH = "azimuth"
 CONF_TILT = "tilt"
 CONF_PEAK_POWER = "peak_power"
 CONF_POWER = "power_entity"
-CONF_PANELS = "panel_entities"
+# The form field for the panel sensors; stored as panels (panels.py) since
+# minor version 2 of the entry.
+CONF_PANEL_ENTITIES = "panel_entities"
+CONF_PANELS = "panels"
 CONF_EFFICIENCY = "efficiency"
 CONF_HORIZON = "horizon"
 CONF_USED_FOR_LIGHT = "used_for_light"
