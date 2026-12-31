@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/icon.svg" alt="Bright Side icon: a solar panel and its calculated counterpart under the sun" width="120" />
+  <img src="https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/icon.svg" alt="Bright Side icon: a house whistling in the sun, one side of its roof lit, the other in the shade" width="120" />
 </p>
 
 <h1 align="center">Bright Side</h1>
