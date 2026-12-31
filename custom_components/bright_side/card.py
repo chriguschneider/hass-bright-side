@@ -3,11 +3,13 @@
 The card (``frontend/``) reads states like any other. What it cannot read from
 them is which panels belong together, which way they face and what their
 entities are called; the ``bright_side/layout`` command answers that
-(ADR-0011).
+(ADR-0011). ``bright_side/shading`` tells which shade is known, and two
+commands for administrators correct it (ADR-0004).
 """
 
 from __future__ import annotations
 
+from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
@@ -17,7 +19,9 @@ from homeassistant.components import websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigSubentry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from .const import (
@@ -29,6 +33,8 @@ from .const import (
     SUBENTRY_FACADE,
     SUBENTRY_SURFACE,
 )
+from .coordinator import IntegrationConfigEntry
+from .engine.shading import BIN_AZIMUTH, BIN_ELEVATION
 from .panels import PANEL_ENTITY, PANEL_ID, PANEL_LABEL, panels_of
 
 CARD_FILENAME = "bright-side-card.js"
@@ -59,7 +65,8 @@ async def async_register(hass: HomeAssistant) -> None:
         [StaticPathConfig(folder, str(FRONTEND), cache_headers=True)]
     )
     hass.data[CARD_URL] = f"{folder}/{CARD_FILENAME}"
-    websocket_api.async_register_command(hass, _ws_layout)
+    for command in (_ws_layout, _ws_shading, _ws_accept_shade, _ws_forget_shade):
+        websocket_api.async_register_command(hass, command)
 
 
 @callback
@@ -110,6 +117,22 @@ def _facade(subentry: ConfigSubentry, ids: dict[str, str]) -> dict[str, Any]:
 
 
 @callback
+def _entry(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> IntegrationConfigEntry | None:
+    """The plant a command is about; None after answering that there is none."""
+    for entry in hass.config_entries.async_loaded_entries(DOMAIN):
+        if msg.get("entry_id", entry.entry_id) == entry.entry_id:
+            return entry
+    connection.send_error(
+        msg["id"], websocket_api.ERR_NOT_FOUND, "Bright Side is not set up"
+    )
+    return None
+
+
+@callback
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/layout"})
 def _ws_layout(
     hass: HomeAssistant,
@@ -117,18 +140,18 @@ def _ws_layout(
     msg: dict[str, Any],
 ) -> None:
     """Describe the plant to the card; no location, no readings."""
-    entries = hass.config_entries.async_loaded_entries(DOMAIN)
-    if not entries:
-        connection.send_error(
-            msg["id"], websocket_api.ERR_NOT_FOUND, "Bright Side is not set up"
-        )
+    if (entry := _entry(hass, connection, msg)) is None:
         return
-    entry = entries[0]
     ids = _ids(hass, entry.entry_id)
     planes = list(entry.subentries.values())
     connection.send_result(
         msg["id"],
         {
+            "entry_id": entry.entry_id,
+            "forecast": {
+                day: ids.get(f"{entry.entry_id}_forecast_energy_{day}")
+                for day in ("today", "remaining_today", "tomorrow")
+            },
             "surfaces": [
                 _surface(s, ids) for s in planes if s.subentry_type == SUBENTRY_SURFACE
             ],
@@ -137,3 +160,123 @@ def _ws_layout(
             ],
         },
     )
+
+
+def _units(entry: IntegrationConfigEntry) -> dict[tuple[str, str | None], str]:
+    """What learns its shading, by surface and label (None: the surface)."""
+    units: dict[tuple[str, str | None], str] = {}
+    for owner, subentry in entry.subentries.items():
+        if subentry.subentry_type != SUBENTRY_SURFACE:
+            continue
+        panels = panels_of(subentry.data)
+        units |= {(owner, p[PANEL_LABEL]): p[PANEL_ID] for p in panels}
+        if not panels:
+            units[owner, None] = owner
+    return units
+
+
+@callback
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/shading"})
+def _ws_shading(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Tell which shade is known, per panel and position of the sun."""
+    if (entry := _entry(hass, connection, msg)) is None:
+        return
+    known = entry.runtime_data.coordinator.plant.shading
+    connection.send_result(
+        msg["id"],
+        {
+            "azimuth": BIN_AZIMUTH,
+            "elevation": BIN_ELEVATION,
+            "panels": [
+                {
+                    "surface": surface,
+                    "panel": label,
+                    "blocked": {
+                        key: round(share, 3)
+                        for key, share in known[unit].blocked().items()
+                    },
+                }
+                for (surface, label), unit in _units(entry).items()
+                if unit in known
+            ],
+        },
+    )
+
+
+_ONE_PANEL = {
+    vol.Required("entry_id"): cv.string,
+    vol.Required("surface"): cv.string,
+    vol.Optional("panel", default=None): vol.Any(None, cv.string),
+}
+
+
+@callback
+def _unit(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> tuple[IntegrationConfigEntry, str] | None:
+    """The plant and panel a command names; None after answering an error."""
+    if (entry := _entry(hass, connection, msg)) is None:
+        return None
+    unit = _units(entry).get((msg["surface"], msg["panel"]))
+    if unit is None or unit not in entry.runtime_data.coordinator.plant.shading:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "No such panel")
+        return None
+    return entry, unit
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/shading/accept",
+        vol.Optional("at"): cv.datetime,
+        **_ONE_PANEL,
+    }
+)
+@websocket_api.async_response
+async def _ws_accept_shade(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Call the shade of a panel normal, now or at a moment of today."""
+    if (found := _unit(hass, connection, msg)) is None:
+        return
+    entry, unit = found
+    at: datetime | None = msg.get("at")
+    if at is not None:
+        at, now = dt_util.as_utc(at), dt_util.utcnow()
+        if at > now or dt_util.as_local(at).date() != dt_util.as_local(now).date():
+            connection.send_error(
+                msg["id"], websocket_api.ERR_INVALID_FORMAT, "Not a moment of today"
+            )
+            return
+    if not await entry.runtime_data.coordinator.async_accept_shade(unit, at):
+        connection.send_error(
+            msg["id"], "no_value", "No direct sun was measured there at this time today"
+        )
+        return
+    connection.send_result(msg["id"])
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/shading/forget", **_ONE_PANEL}
+)
+@websocket_api.async_response
+async def _ws_forget_shade(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Learn the shading of a panel from the start."""
+    if (found := _unit(hass, connection, msg)) is None:
+        return
+    entry, unit = found
+    await entry.runtime_data.coordinator.async_forget_shade(unit)
+    connection.send_result(msg["id"])

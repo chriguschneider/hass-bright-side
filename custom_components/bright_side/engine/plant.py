@@ -303,6 +303,14 @@ class Plant:
             elif not isclose(peak, 1.0):
                 self.calibration.scale(surface.id, peak)
 
+    def accept_shade(self, unit: str, sun: Sun, day: str) -> bool:
+        """Call what ``unit`` gets today at this sun position its normal shade."""
+        return self.shading[unit].accept(sun, day)
+
+    def forget_shade(self, unit: str) -> None:
+        """Learn the shading of one unit from the start."""
+        self.shading[unit] = ShadingMap()
+
     def evaluate(
         self, sun: Sun, readings: Readings, day: str, hour: str | None = None
     ) -> PlantState:

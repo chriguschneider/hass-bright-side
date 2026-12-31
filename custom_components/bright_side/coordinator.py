@@ -1121,6 +1121,34 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         self.thresholds[season] = value
         await self.async_refresh()
 
+    async def async_accept_shade(self, unit: str, at: datetime | None) -> bool:
+        """Store today's shade of a unit as normal; False without a value.
+
+        ``at`` is a moment of today, None the last measurement.
+        """
+        moment = at or dt_util.utcnow()
+        config = self.hass.config
+        sun = (
+            self.data.plant.sun
+            if at is None
+            else sun_position(at, config.latitude, config.longitude)
+        )
+        day = dt_util.as_local(moment).date().isoformat()
+        if not self.plant.accept_shade(unit, sun, day):
+            return False
+        await self._async_shade_changed()
+        return True
+
+    async def async_forget_shade(self, unit: str) -> None:
+        """Forget the learned shading of a unit."""
+        self.plant.forget_shade(unit)
+        await self._async_shade_changed()
+
+    async def _async_shade_changed(self) -> None:
+        # Stored at once: somebody decided this, a power cut must not undo it.
+        await self.async_save()
+        await self.async_refresh()
+
     @callback
     def _schedule_save(self, now: datetime) -> None:
         """Save at a fixed time, not a fixed delay after the last change.

@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from http import HTTPStatus
 from pathlib import Path
 
+import pytest
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -18,8 +21,8 @@ from pytest_homeassistant_custom_component.typing import (
 from custom_components.bright_side.card import CARD_URL, FRONTEND
 from custom_components.bright_side.const import VERSION
 
-from .conftest import PANELS
-from .synthetic import LATITUDE, LONGITUDE
+from .conftest import PANELS, shine
+from .synthetic import LATITUDE, LONGITUDE, NOON, sun
 
 # `sunny_plant` comes before the clients: it sets the clock, and an access
 # token from before that would have expired.
@@ -75,6 +78,9 @@ async def test_layout_describes_the_plant(
     assert reply["success"]
     roof, back, wall = reply["result"]["surfaces"]
 
+    assert reply["result"]["entry_id"] == sunny_plant.entry_id
+    # No weather source was chosen.
+    assert set(reply["result"]["forecast"].values()) == {None}
     assert roof["name"] == "Roof"
     assert (roof["azimuth"], roof["tilt"], roof["peak_power"]) == (180, 35, 1600)
     assert roof["power"] is None
@@ -121,6 +127,117 @@ async def test_layout_follows_renamed_and_disabled_entities(
     after = await first_panel()
     assert after["shading"] == "sensor.shady"
     assert after["performance"] is None
+
+
+async def _shade(client, action: str = "", **values) -> dict:
+    await client.send_json_auto_id({"type": f"bright_side/shading{action}", **values})
+    return await client.receive_json()
+
+
+async def _blocked(client, surface: str, panel: str | None) -> dict[str, float]:
+    result = (await _shade(client))["result"]
+    assert (result["azimuth"], result["elevation"]) == (10, 6)
+    return next(
+        p["blocked"]
+        for p in result["panels"]
+        if (p["surface"], p["panel"]) == (surface, panel)
+    )
+
+
+async def test_shade_is_accepted_and_forgotten(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    hass_storage: dict,
+) -> None:
+    """Known at once, stored at once, and only for the panel that was meant."""
+    shine(hass, NOON, 700, 90, {PANELS[0]: 0.25})
+    await sunny_plant.runtime_data.coordinator.async_refresh()
+    client = await hass_ws_client(hass)
+    panel = {"entry_id": sunny_plant.entry_id, "surface": "roof", "panel": "1.1"}
+    # Nothing was learned on one day alone.
+    assert await _blocked(client, "roof", "1.1") == {}
+    assert hass.states.get("sensor.roof_panel_1_1_shading").attributes["learned"] is (
+        False
+    )
+
+    assert (await _shade(client, "/accept", **panel))["success"]
+    (share,) = (await _blocked(client, "roof", "1.1")).values()
+    # The bin holds the bright moment of the setup as well.
+    assert 0.3 < share < 0.8
+    assert await _blocked(client, "roof", "1.2") == {}
+    state = hass.states.get("sensor.roof_panel_1_1_shading")
+    assert state.attributes["learned"] is True
+    assert float(state.state) == pytest.approx(share * 100, abs=0.2)
+    stored = hass_storage[f"bright_side.{sunny_plant.entry_id}"]["data"]["shading"]
+    (bin_,) = stored[PANELS[0]].values()
+    assert len(bin_["history"]) == 2
+
+    assert (await _shade(client, "/forget", **panel))["success"]
+    assert await _blocked(client, "roof", "1.1") == {}
+
+
+async def test_shade_of_an_earlier_moment_and_of_a_whole_surface(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    # In another bin; much later the token of the client would have expired.
+    later = NOON + timedelta(minutes=25)
+    freezer.move_to(later)
+    shine(hass, later, 700, 90)
+    await sunny_plant.runtime_data.coordinator.async_refresh()
+    client = await hass_ws_client(hass)
+    wall = {"entry_id": sunny_plant.entry_id, "surface": "wall"}
+    assert (await _shade(client, "/accept", at=NOON.isoformat(), **wall))["success"]
+    noon = sun(NOON)
+    assert list(await _blocked(client, "wall", None)) == [
+        f"{int(noon.azimuth // 10)}/{int(noon.elevation // 6)}"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("values", "code"),
+    [
+        ({"surface": "roof", "panel": "9.9"}, "not_found"),
+        ({"surface": "roof"}, "not_found"),
+        ({"surface": "south"}, "not_found"),
+        ({"surface": "wall", "entry_id": "other"}, "not_found"),
+        ({"surface": "wall", "panel": ["1.1"]}, "invalid_format"),
+        ({"surface": "wall", "at": "noon"}, "invalid_format"),
+        ({"surface": "wall", "at": "2026-06-20T12:00:00Z"}, "invalid_format"),
+        ({"surface": "wall", "at": "2026-06-21T13:00:00Z"}, "invalid_format"),
+        # Today, but nobody measured then.
+        ({"surface": "wall", "at": "2026-06-21T07:00:00Z"}, "no_value"),
+    ],
+)
+async def test_shade_is_checked(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    values: dict,
+    code: str,
+) -> None:
+    client = await hass_ws_client(hass)
+    message = {"entry_id": sunny_plant.entry_id, **values}
+    reply = await _shade(client, "/accept", **message)
+    assert not reply["success"]
+    assert reply["error"]["code"] == code
+
+
+async def test_only_administrators_change_what_was_learned(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    hass_read_only_access_token: str,
+) -> None:
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    panel = {"entry_id": sunny_plant.entry_id, "surface": "roof", "panel": "1.1"}
+    for action in ("/accept", "/forget"):
+        reply = await _shade(client, action, **panel)
+        assert reply["error"]["code"] == "unauthorized"
+    assert (await _shade(client))["success"]
 
 
 async def test_layout_without_a_plant(
