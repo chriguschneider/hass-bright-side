@@ -261,7 +261,11 @@ class ForecastUpdater:
 
     async def async_refresh(self, _now: datetime | None = None) -> None:
         """Fetch the forecast once and schedule the next refresh."""
-        self._unsub = None
+        # Never more than one pending refresh, also when this one did not come
+        # from the timer.
+        if self._unsub is not None:
+            self._unsub()
+            self._unsub = None
         # A state arriving during this fetch must not start a second one; a
         # failure below listens again.
         self._stop_watching()
