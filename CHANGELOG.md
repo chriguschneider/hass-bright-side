@@ -9,92 +9,50 @@ release notes.
 
 ## [Unreleased]
 
-First beta. Values, entity names and options may still change; please report
-what looks wrong. Needs Home Assistant 2026.2.0 or newer. Snow on the panels
-is not detected yet, and of a throttled plant only a full battery is.
+## [v0.1.0-beta.1] — 2026-12-31
 
-### Added
+![Two houses under equally bright skies. In the sun, one side of the roof delivers 1969 W and the other 254 W: there is direct sun on the south windows and Shade is on. Under clouds both sides deliver 1094 W: no direct sun, and Shade is off.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/sun-or-sky.png)
 
-- Direct and diffuse sunlight, measured by the solar panels themselves, plus
-  sunshine now and hours of sunshine today.
-- Direct sun on any facade or roof window, and whether it calls for shading,
-  with separate thresholds for summer and winter.
-- Surfaces with one power sensor or one per panel. With single panels, Bright
-  Side learns which panel is shaded at which position of the sun and shows how
-  each one performs against what it should deliver. A surface with one sensor
-  is calculated as one large panel and learns its shading too. What was
-  learned survives a restart; a damaged part of the stored data starts empty
-  with a warning instead of stopping the integration. A surface whose direction
-  or tilt you change learns anew; a new rated power or efficiency restarts its
-  shading, while an accepted efficiency suggestion stays where it was.
-- Every panel keeps its name, its entities and what it has learned when its
-  sensor is renamed, and, if you say so when changing the surface, when it is
-  replaced by a new one. Adding a panel never renames the others, and a panel
-  can only belong to one surface.
-- A check that says when the light cannot be trusted, and why: missing data, a
-  throttled plant, or a sun position that does not allow it.
-- Optional weather forecast from Open-Meteo, off by default. It refreshes once
-  an hour, keeps the last forecast while the service is down, also across a
-  restart without internet, and never holds
-  up the measurement. Its age is shown as the attribute `forecast_age` of the
-  global horizontal irradiance.
-- MeteoSwiss as a weather source, read from the hourly forecast of a weather
-  entity of the MeteoSwiss integration, without a request of its own. Its
-  hours are split into quarters along the course of a clear sky. The hours of
-  today that have passed are kept across a restart, so the forecast of today
-  stays known although MeteoSwiss starts at the running hour.
-- With a weather source, every facade shows the direct sun expected in the next
-  three hours, when it first reaches the shading threshold, and the peak of
-  today and tomorrow, so a morning decision does not have to wait for the sun.
-  The time is unknown when no sun is expected within 24 hours, and it does not
-  jump while a cloud passes.
-- A problem sensor per surface with several panels: it turns on when a panel
-  delivers less than half of what its neighbours deliver on three sunny days in
-  a row, and names the panel and the size of the loss. Shade that is learned,
-  or a surface that is weaker as a whole, is not reported.
-- With a weather forecast chosen: expected energy today, remaining today and
-  tomorrow, for the plant and every surface, with the value of every panel as
-  an attribute of its surface. Bright Side can be chosen as the production
-  forecast in the Energy dashboard.
-- With a weather forecast chosen: how well it hits. Every day is compared with
-  what the forecast said the evening before, as the error of yesterday's yield
-  and of the last 30 days for the plant and every surface, and per facade how
-  often sun was announced correctly, missed, or announced in vain. Days on
-  which the plant was throttled or data is missing are left out and counted.
-- With a weather forecast chosen: the next hours of the forecast move towards
-  the light the panels measure now, fading back to the weather model within six
-  hours. On a recorded winter, the error of the next hour fell from 38 to 28 %.
-  A throttled plant or missing data corrects nothing.
-- With a weather forecast chosen: the energy of today and tomorrow carries the
-  power curve as the attribute `watts`, in 15-minute steps keyed by local time
-  with offset, the way other solar forecasts offer it, so a battery automation
-  only needs a new entity. The curve stays out of the recorder. Next to it, a
-  cautious value (`cautious`, kWh): the forecast cut down to what the worst of
-  the 15 past days with a similar forecast brought. `cautious_reached` says how
-  often that held on your plant. Unknown until 20 days are scored.
-- A suggested efficiency per surface, so it no longer has to be guessed: from
-  hours that are clear and free of shade, Bright Side works out what the surface
-  really delivers against a cloudless sky. It is unknown until 20 such hours
-  are collected, and it is only a suggestion: copy it into the surface's
-  settings if it convinces you.
-- Optionally compare the light with a weather station: choose a sensor with the
-  global radiation of a station nearby, and Bright Side shows how far its own
-  light was off today so far and yesterday, in percent, with the number of
-  hours compared. Stations that report every minute or every ten minutes work
-  as well as hourly ones; values of the MeteoSwiss integration are filed under
-  the time they were measured. Only ten minutes that both describe in full are
-  compared; ten minutes with missing or untrusted light are left out. A day
-  clearly off points at a wrong efficiency or horizon.
-- A rated power that is far too small for a surface (5 for 5 kWp) is refused
-  with the hint that it is asked in watts. German texts say *gedrosselt* and
-  *Panel* throughout.
+**Your solar panels know which side of the house the sun is on.** Bright Side reads it out of them: how much light comes from the sun, how much from the sky, and which windows need shade. A bright grey day no longer closes the blinds. If you like, it also forecasts your solar yield.
 
-## [v0.0.1] — 2026-12-30
+**This is a beta**, the very first version, for people who have panels facing at least two directions and like to test. In *Settings → Marketplace* (HACS before Home Assistant 2026.11) add `https://github.com/chriguschneider/hass-bright-side` under *Custom repositories*, choose *Include pre-releases* in its ⋮ menu and install it. Tell me what looks wrong in the [issues](https://github.com/chriguschneider/hass-bright-side/issues).
 
-### Added
+**What you need to do:** restart Home Assistant after installing, add the integration *Bright Side*, then add your panel surfaces and the facades that interest you.
 
-- Repository scaffold from `repo-standard`: conventions (`AGENTS.md`), ADR
-  process, CI, release workflow and opt-in agent automation.
+### Details
 
-[Unreleased]: https://github.com/chriguschneider/hass-bright-side/compare/v0.0.1...HEAD
-[v0.0.1]: https://github.com/chriguschneider/hass-bright-side/releases/tag/v0.0.1
+Needs Home Assistant 2026.2.0 or newer. Values, entity names and options may still change between beta versions.
+
+#### Light and shade
+
+- **Sun and sky, separated.** Direct, diffuse and global irradiance in W/m², sunshine now and hours of sunshine today, all measured by the panels.
+- **Every facade and roof window.** Direct sun on it, and *Shade* when that passes a threshold: one for summer, one for winter, both adjustable.
+- **It says when it does not know.** *Irradiance valid* turns off and gives the reason: missing data, a throttled plant, or a sun position that does not allow it.
+
+#### Panels
+
+- **One power sensor per surface, or one per panel.** With single panels, Bright Side learns which one is shaded at which position of the sun and compares each with what it should deliver. A surface with one sensor is calculated as one large panel.
+- **Weak panel.** A problem sensor per surface names a panel that delivers less than half of what its neighbours do on three sunny days in a row. Shade that is learned is not reported.
+- **Suggested efficiency** per surface, from clear hours without shade, so you do not have to guess it. Unknown until 20 such hours are collected.
+- **What was learned stays.** It survives a restart, a renamed sensor and, if you say so in the form, a replaced one. A surface whose direction, tilt, rated power or efficiency you change learns its shading anew.
+
+#### Forecast (optional, off by default)
+
+- **Two sources:** Open-Meteo, or the MeteoSwiss integration without a request of its own. The last forecast stays while the source is down, also across a restart.
+- **Yield** of today, the rest of today and tomorrow, for the plant, every surface and every panel. It can be chosen in the Energy dashboard, and the attribute `watts` holds the curve in 15-minute steps.
+- **Sun per facade:** the next three hours, when it first reaches the threshold, and the peak of today and tomorrow.
+- **Corrected by your panels:** the next hours move towards the light measured now, fading out within six hours.
+- **It keeps score:** the error of yesterday and of 30 days, how often sun was announced correctly, and a cautious yield (`cautious`) for days when too much hope is expensive, from 20 scored days on.
+
+#### Weather station (optional)
+
+- **A check of your setup:** choose a sensor with the global radiation of a station nearby and see how far the light of the panels is off, today so far and yesterday.
+
+#### Known limits
+
+- Snow on the panels is not detected yet ([#17](https://github.com/chriguschneider/hass-bright-side/issues/17)).
+- Throttling is only noticed when a full battery causes it and battery charge, PV input and inverter output are configured.
+- Forecast and light are less accurate in winter; numbers are in [`docs/validation.md`](https://github.com/chriguschneider/hass-bright-side/blob/master/docs/validation.md).
+
+[Unreleased]: https://github.com/chriguschneider/hass-bright-side/compare/v0.1.0-beta.1...HEAD
+[v0.1.0-beta.1]: https://github.com/chriguschneider/hass-bright-side/releases/tag/v0.1.0-beta.1
