@@ -11,7 +11,7 @@
   <a href="https://hacs.xyz/"><img alt="HACS Custom" src="https://img.shields.io/badge/HACS-Custom-orange.svg" /></a>
   <a href="https://github.com/chriguschneider/hass-bright-side/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/chriguschneider/hass-bright-side/total" /></a>
   <a href="https://github.com/chriguschneider/hass-bright-side/actions/workflows/ci.yml"><img alt="CI status" src="https://img.shields.io/github/actions/workflow/status/chriguschneider/hass-bright-side/ci.yml?branch=master&label=CI" /></a>
-  <a href="https://github.com/chriguschneider/hass-bright-side/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/chriguschneider/hass-bright-side" /></a>
+  <a href="https://github.com/chriguschneider/hass-bright-side/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/chriguschneider/hass-bright-side?include_prereleases" /></a>
   <a href="https://github.com/chriguschneider/hass-bright-side/commits/master"><img alt="Last commit" src="https://img.shields.io/github/last-commit/chriguschneider/hass-bright-side" /></a>
   <a href="https://buymeacoffee.com/chriguschneider"><img alt="Buy Me a Coffee" src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-FFDD00.svg" /></a>
   <a href="#ai-assisted-development"><img alt="AI Assisted" src="https://img.shields.io/badge/AI-assisted-2196F3.svg" /></a>
@@ -34,6 +34,8 @@
 
 Your solar panels already know how strong the sun is. Bright Side reads that
 out of them.
+
+![Two houses under equally bright skies. In the sun, one side of the roof delivers 1969 W and the other 254 W: there is direct sun on the south windows and Shade is on. Under clouds both sides deliver 1094 W: no direct sun, and Shade is off.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/sun-or-sky.png)
 
 - **Sun and sky, separated.** Panels that face different ways reveal how much
   light comes straight from the sun and how much from the sky. A bright grey
@@ -67,14 +69,15 @@ It only provides values. Moving the blinds stays with your automations.
 
 ## Installation
 
-### HACS (recommended)
+### Marketplace (HACS before Home Assistant 2026.11)
 
-1. Click **Open in HACS** above, or in HACS → ⋮ → *Custom repositories* add
-   `https://github.com/chriguschneider/hass-bright-side` as type *Integration*.
-2. Open **Bright Side** in HACS. While there is only a beta, HACS offers
-   nothing to download until you open ⋮ → *Redownload* and switch on **Show
-   beta versions**. Download the newest version and restart Home Assistant.
-3. Settings → Devices & services → **Add integration** → *Bright Side*.
+1. In Settings → Marketplace → ⋮ → *Custom repositories* add
+   `https://github.com/chriguschneider/hass-bright-side`, or use the button
+   above.
+2. For a beta choose *Include pre-releases* in the ⋮ menu of Bright Side. In
+   HACS pick the version when you download.
+3. Install **Bright Side** and restart Home Assistant.
+4. Settings → Devices & services → **Add integration** → *Bright Side*.
 
 ### Manual
 
@@ -147,8 +150,7 @@ own. Everything that measures keeps working without it.
   similar forecast and takes the worst of them, so it holds back more in
   unsettled weather than under a clear sky. `cautious_reached` says how often
   that held on your plant, in %, and `cautious_days` over how many days. The
-  value is unknown until 20 days are scored. It is no guarantee, and Bright Side
-  only offers it; it controls nothing.
+  value is unknown until 20 days are scored. It is no guarantee.
 - **Winter:** the forecast is worse in winter. Measured with Open-Meteo, the
   daily error was 10 % over August to December, but 24 % in November and
   December, and too high by 8 % ([`docs/validation.md`](docs/validation.md)).
@@ -174,10 +176,9 @@ the past hour** only for a sensor that delivers exactly that.
 
 Only ten minutes that both describe in full count, and an hourly value needs the
 light of its whole hour. Ten minutes in which the light was missing or could not
-be trusted, or the station said nothing, are left out on both sides. With the
-MeteoSwiss integration, every value is filed under its measurement time, read
-from the enabled *Measurement time* sensor of the same station; any other value
-covers the time since the one before. The attribute `hours` says how long was
+be trusted, or the station said nothing, are left out on both sides. Values
+of the MeteoSwiss integration are filed under their measurement time, read from
+the enabled *Measurement time* sensor of the same station. The attribute `hours` says how long was
 compared. The station has its own clouds, so a few percent are normal; a
 difference that stays large day after day points at a wrong efficiency or
 horizon. Nothing is downloaded, and the station never changes the light.
@@ -233,8 +234,8 @@ actions:
 ## How good is it?
 
 On one real plant the light of a day was on average 5 % off a public weather
-station a few kilometres away, and 13 % off in November and December, so expect less in winter. Numbers, limits and method:
-[`docs/validation.md`](docs/validation.md).
+station a few kilometres away, and 13 % off in November and December. Numbers,
+limits and method: [`docs/validation.md`](docs/validation.md).
 
 ## AI-assisted development
 
