@@ -31,6 +31,11 @@ export function expectedAt({ start, length }, values, time) {
   return values[low] + ((values[low + 1] ?? values[low]) - values[low]) * (place - low);
 }
 
+/** The values as `barsOf` takes a forecast: { ISO time: value }. */
+export function barsAhead(outlook, values) {
+  return Object.fromEntries((values ?? []).map((value, i) => [new Date(outlook.start + i * outlook.length).toISOString(), value]));
+}
+
 /** Energy in kWh between two times. */
 export function energyBetween({ start, length }, values, from, to) {
   return (values ?? []).reduce((sum, watts, i) => {

@@ -9,7 +9,7 @@ import {
 } from '../custom_components/bright_side/frontend/day.js';
 import { LANGUAGES, textFor } from '../custom_components/bright_side/frontend/text.js';
 import { isDark } from '../custom_components/bright_side/frontend/colors.js';
-import { energyBetween, expectedAt, outlookOf } from '../custom_components/bright_side/frontend/outlook.js';
+import { barsAhead, energyBetween, expectedAt, outlookOf } from '../custom_components/bright_side/frontend/outlook.js';
 import {
   bestOf, blockedAt, cellsOf, glow, headline, shadeOf, sumOf,
 } from '../custom_components/bright_side/frontend/values.js';
@@ -157,6 +157,8 @@ describe('the rest of today', () => {
     expect(expectedAt(outlook, watts, start + 2 * quarter)).toBe(150);
     expect(expectedAt(outlook, watts, start + 9 * quarter)).toBe(200);
     expect(expectedAt(outlook, undefined, start)).toBeNull();
+    expect(barsAhead(outlook, watts)[new Date(start + quarter).toISOString()]).toBe(100);
+    expect(barsAhead(null, undefined)).toEqual({});
     expect(energyBetween(outlook, watts, start, outlook.end)).toBeCloseTo(0.075);
     expect(energyBetween(outlook, watts, start + 1.5 * quarter, start + 2 * quarter)).toBeCloseTo(0.0125);
   });

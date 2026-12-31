@@ -16,7 +16,7 @@ import {
 } from './day.js';
 import { besideSun, boxesOf, edgePoint, endRuns, endsOf, hits, pointAt, timeNear, trackOf } from './edge.js';
 import { layoutOf } from './layout.js';
-import { energyBetween, expectedAt, outlookOf } from './outlook.js';
+import { barsAhead, energyBetween, expectedAt, outlookOf } from './outlook.js';
 import { html, Picture, PICTURE_STYLE, svg, text } from './picture.js';
 import { openDialog } from './popup.js';
 import { textFor } from './text.js';
@@ -792,7 +792,7 @@ export class BrightSideCard extends Base {
     const words = this._words;
     return {
       title: facade.name,
-      chart: this._chart([facade.irradiance], 'W/m²'),
+      chart: this._chart([facade.irradiance], 'W/m²', barsAhead(this._outlook, this._outlook?.direct.get(facade.id))),
       rows: [[words('rowSun'), `${this._number(direct.get(facade.id))} W/m²`]],
       buttons: this._history(facade.irradiance),
     };
@@ -821,7 +821,7 @@ export class BrightSideCard extends Base {
     if (cell.label && faults.includes(cell.label)) notes.push(words('fault'));
     return {
       title: cell.label ? `${cell.surface.name} ${cell.label}` : cell.surface.name,
-      chart: this._chart([cell.power], 'W'),
+      chart: this._chart([cell.power], 'W', barsAhead(this._outlook, this._outlook?.watts.get(cell.key))),
       rows,
       note: this._note ?? notes.join(' '),
       buttons: [...this._corrections(cell, over), ...this._history(cell.power)],
