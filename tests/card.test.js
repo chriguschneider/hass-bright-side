@@ -415,6 +415,17 @@ describe('the edge of the tile', () => {
   });
 });
 
+describe('reading anew', () => {
+  it('goes on after something went wrong', async () => {
+    const card = new BrightSideCard();
+    card._hass = {};
+    card._load = vi.fn().mockRejectedValueOnce(new Error('broken')).mockResolvedValue();
+    await expect(card._refresh()).rejects.toThrow('broken');
+    await card._refresh();
+    expect(card._load).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('pop-ups', () => {
   const HOUR = 3_600_000;
   const start = Date.UTC(2026, 5, 15);

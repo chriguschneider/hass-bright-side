@@ -136,6 +136,8 @@ export class BrightSideCard extends Base {
       language ||
       this._watched?.some((id) => before.states[id] !== hass.states[id]);
     if (changed) this._render();
+    // The colours of a new theme are there only after this.
+    else if (before.themes !== hass.themes) requestAnimationFrame(() => this._render());
   }
 
   connectedCallback() {
@@ -172,9 +174,16 @@ export class BrightSideCard extends Base {
 
   /** Read the plant and the day anew. The last good answer stays on screen. */
   async _refresh() {
-    const hass = this._hass;
-    if (!hass || this._loading) return;
+    if (!this._hass || this._loading) return;
     this._loading = true;
+    try {
+      await this._load(this._hass);
+    } finally {
+      this._loading = false;
+    }
+  }
+
+  async _load(hass) {
     try {
       const plant = await loadPlant(hass);
       if (JSON.stringify(plant) !== JSON.stringify(this._plant)) this._take(plant);
@@ -199,7 +208,6 @@ export class BrightSideCard extends Base {
       }
       this._render();
     }
-    this._loading = false;
   }
 
   _take(plant) {
@@ -639,7 +647,9 @@ export class BrightSideCard extends Base {
     const { _parts: parts, _words: words, _sun: sun, _hass: hass } = this;
     const { offsetWidth: w, offsetHeight: h } = parts.card;
     const matrix = parts.picture.root.getScreenCTM?.();
-    if (!w || !h || !matrix) return;
+    // A card that has just been built has no height yet; it is measured again
+    // when it gets one.
+    if (Math.min(w, h) < 2 * RIM || !matrix) return;
     const { house, turn } = parts.picture.layout;
     const middle = this._onCard(new DOMPoint(house.x + house.w / 2, house.y + house.h / 2).matrixTransform(matrix));
     // The rim is drawn inside of the border of the card.

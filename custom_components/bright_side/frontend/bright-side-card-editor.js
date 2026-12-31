@@ -38,7 +38,7 @@ const STYLE = `
   svg.house .obstacle { pointer-events: auto; }
   svg.house .name { fill: var(--primary-text-color); }
   svg.house [data-focus] { cursor: grab; outline: none; }
-  svg.house .handle { fill: var(--primary-color); fill-opacity: 0.08; }
+  svg.house .handle { fill: var(--bs-panel); fill-opacity: 0.12; }
   svg.house .handle.chosen, svg.house .handle:focus-visible { fill-opacity: 0.3; }
   svg.house .obstacle.chosen rect, svg.house .obstacle.chosen path, svg.house .obstacle:focus-visible path,
   svg.house .obstacle:focus-visible rect { stroke: var(--primary-color); stroke-width: 2.5; }
