@@ -56,6 +56,7 @@ from .const import (
     DOMAIN,
     FORECAST_SOURCES,
     MAX_UPDATE_INTERVAL,
+    MIN_PEAK_POWER,
     MIN_UPDATE_INTERVAL,
     SOURCE_METEOSWISS,
     SOURCE_NONE,
@@ -183,6 +184,8 @@ def _plant_errors(user_input: dict[str, Any]) -> dict[str, str]:
 
 def _surface_errors(user_input: dict[str, Any]) -> tuple[dict[str, str], str]:
     """Return the errors and the offending horizon line."""
+    if user_input.get(CONF_PEAK_POWER, 0) < MIN_PEAK_POWER:
+        return {CONF_PEAK_POWER: "peak_power_too_small"}, ""
     if not user_input.get(CONF_POWER) and not user_input.get(CONF_PANEL_ENTITIES):
         return {"base": "no_power"}, ""
     try:

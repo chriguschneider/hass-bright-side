@@ -50,6 +50,9 @@ CONF_POWER = "power_entity"
 # minor version 2 of the entry.
 CONF_PANEL_ENTITIES = "panel_entities"
 CONF_PANELS = "panels"
+# Rated power is asked in watts. Below this, 5 for 5 kWp is the likely slip: a
+# single panel today is several hundred watts. A guard, not a model constant.
+MIN_PEAK_POWER = 50
 CONF_EFFICIENCY = "efficiency"
 CONF_HORIZON = "horizon"
 CONF_USED_FOR_LIGHT = "used_for_light"

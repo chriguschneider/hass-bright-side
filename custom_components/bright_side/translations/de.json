@@ -104,7 +104,7 @@
           "data_description": {
             "azimuth": "Blickrichtung: 0 Nord, 90 Ost, 180 Süd, 270 West.",
             "tilt": "0 ist flach, 90 ist eine Wand.",
-            "peak_power": "Summe der Nennleistung aller Panels dieser Fläche.",
+            "peak_power": "Summe der Nennleistung aller Panels dieser Fläche, in Watt: 5000 für 5 kWp.",
             "power_entity": "Nur wenn es keine Messung pro Panel gibt: ein Sensor für die ganze Fläche, zum Beispiel der String. Mit einzelnen Panels springt er ein, wenn alle schweigen.",
             "panel_entities": "Ein Sensor pro Panel, zum Beispiel von Optimierern oder Mikrowechselrichtern. Jedes Panel wird dann einzeln gerechnet. Alle Panels der Fläche wählen: Die Nennleistung wird durch ihre Anzahl geteilt.",
             "efficiency": "Anteil der Nennleistung, der nach Schmutz, Kabeln und Wechselrichter wirklich ankommt. Üblich sind 87 bis 93 %.",
@@ -129,7 +129,7 @@
           "data_description": {
             "azimuth": "Blickrichtung: 0 Nord, 90 Ost, 180 Süd, 270 West.",
             "tilt": "0 ist flach, 90 ist eine Wand.",
-            "peak_power": "Summe der Nennleistung aller Panels dieser Fläche.",
+            "peak_power": "Summe der Nennleistung aller Panels dieser Fläche, in Watt: 5000 für 5 kWp.",
             "power_entity": "Nur wenn es keine Messung pro Panel gibt: ein Sensor für die ganze Fläche, zum Beispiel der String. Mit einzelnen Panels springt er ein, wenn alle schweigen.",
             "panel_entities": "Ein Sensor pro Panel, zum Beispiel von Optimierern oder Mikrowechselrichtern. Jedes Panel wird dann einzeln gerechnet. Alle Panels der Fläche wählen: Die Nennleistung wird durch ihre Anzahl geteilt.",
             "efficiency": "Anteil der Nennleistung, der nach Schmutz, Kabeln und Wechselrichter wirklich ankommt. Üblich sind 87 bis 93 %.",
@@ -146,7 +146,8 @@
         "reconfigure_successful": "Gespeichert."
       },
       "error": {
-        "no_power": "Die Sensoren der Panels wählen oder einen Leistungssensor für die ganze Fläche.",
+        "peak_power_too_small": "Die Nennleistung wird in Watt angegeben, nicht in Kilowatt: 5000 für 5 kWp.",
+        "no_power":"Die Sensoren der Panels wählen oder einen Leistungssensor für die ganze Fläche.",
         "horizon_invalid": "Nicht lesbar: {detail}. Erwartet: Richtung 0 bis 360 in steigender Reihenfolge, dann Höhe 0 bis 90.",
         "panel_in_use": "{detail} gehört schon zu einer anderen Fläche. Ein Panel kann nur in einer sein.",
         "replaced_twice": "Zwei neue Sensoren können nicht dasselbe Panel ersetzen."
@@ -219,7 +220,7 @@
         "name": "Beschatten"
       },
       "weak_panel": {
-        "name": "Schwaches Modul"
+        "name": "Schwaches Panel"
       }
     },
     "number": {
@@ -354,7 +355,7 @@
           "left_out": {
             "name": "Ausgelassen",
             "state": {
-              "curtailed": "Anlage abgeregelt",
+              "curtailed": "Anlage gedrosselt",
               "missing": "Fehlende Daten"
             }
           }
@@ -370,7 +371,7 @@
             "name": "Verglichene Tage"
           },
           "curtailed_days": {
-            "name": "Abgeregelte Tage"
+            "name": "Gedrosselte Tage"
           },
           "missing_days": {
             "name": "Tage mit fehlenden Daten"
