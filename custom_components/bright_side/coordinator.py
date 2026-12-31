@@ -1121,20 +1121,14 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         self.thresholds[season] = value
         await self.async_refresh()
 
-    async def async_accept_shade(self, unit: str, at: datetime | None) -> bool:
-        """Store today's shade of a unit as normal; False without a value.
+    async def async_accept_shade(self, unit: str) -> bool:
+        """Store the present shade of a unit as normal; False without a value.
 
-        ``at`` is a moment of today, None the last measurement.
+        At the sun of the last update: a bin that was entered since then has
+        no value yet.
         """
-        moment = at or dt_util.utcnow()
-        config = self.hass.config
-        sun = (
-            self.data.plant.sun
-            if at is None
-            else sun_position(at, config.latitude, config.longitude)
-        )
-        day = dt_util.as_local(moment).date().isoformat()
-        if not self.plant.accept_shade(unit, sun, day):
+        day = dt_util.now().date().isoformat()
+        if not self.plant.accept_shade(unit, self.data.plant.sun, day):
             return False
         await self._async_shade_changed()
         return True

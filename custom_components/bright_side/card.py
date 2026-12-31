@@ -9,7 +9,6 @@ commands for administrators correct it (ADR-0004).
 
 from __future__ import annotations
 
-from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
@@ -21,7 +20,6 @@ from homeassistant.config_entries import ConfigSubentry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
-from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from .const import (
@@ -232,11 +230,7 @@ def _unit(
 
 @websocket_api.require_admin
 @websocket_api.websocket_command(
-    {
-        vol.Required("type"): f"{DOMAIN}/shading/accept",
-        vol.Optional("at"): cv.datetime,
-        **_ONE_PANEL,
-    }
+    {vol.Required("type"): f"{DOMAIN}/shading/accept", **_ONE_PANEL}
 )
 @websocket_api.async_response
 async def _ws_accept_shade(
@@ -244,21 +238,13 @@ async def _ws_accept_shade(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Call the shade of a panel normal, now or at a moment of today."""
+    """Call the present shade of a panel normal."""
     if (found := _unit(hass, connection, msg)) is None:
         return
     entry, unit = found
-    at: datetime | None = msg.get("at")
-    if at is not None:
-        at, now = dt_util.as_utc(at), dt_util.utcnow()
-        if at > now or dt_util.as_local(at).date() != dt_util.as_local(now).date():
-            connection.send_error(
-                msg["id"], websocket_api.ERR_INVALID_FORMAT, "Not a moment of today"
-            )
-            return
-    if not await entry.runtime_data.coordinator.async_accept_shade(unit, at):
+    if not await entry.runtime_data.coordinator.async_accept_shade(unit):
         connection.send_error(
-            msg["id"], "no_value", "No direct sun was measured there at this time today"
+            msg["id"], "no_value", "No direct sun on this panel to measure shade with"
         )
         return
     connection.send_result(msg["id"])

@@ -117,7 +117,7 @@ Decided by: owner (#78).
 The owner may tell what the map has not learned yet. Decided by: owner (#82).
 
 - **Accepting shade** (`ShadingMap.accept`) stores what a panel measured today
-  at one position of the sun as the two days a bin needs, in place of the days
+  at the present position of the sun as the two days a bin needs, in place of the days
   before. It counts at once and is outvoted by the days that follow, like any
   other value. The format of the store stays the same.
 - Only a measured value can be accepted: direct sun of at least 300 W/m², sun

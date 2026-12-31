@@ -22,7 +22,7 @@ from custom_components.bright_side.card import CARD_URL, FRONTEND
 from custom_components.bright_side.const import VERSION
 
 from .conftest import PANELS, shine
-from .synthetic import LATITUDE, LONGITUDE, NOON, sun
+from .synthetic import LATITUDE, LONGITUDE, NOON
 
 # `sunny_plant` comes before the clients: it sets the clock, and an access
 # token from before that would have expired.
@@ -177,24 +177,27 @@ async def test_shade_is_accepted_and_forgotten(
     assert await _blocked(client, "roof", "1.1") == {}
 
 
-async def test_shade_of_an_earlier_moment_and_of_a_whole_surface(
+async def test_shade_needs_direct_sun(
     hass: HomeAssistant,
     sunny_plant: MockConfigEntry,
     hass_ws_client: WebSocketGenerator,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    # In another bin; much later the token of the client would have expired.
-    later = NOON + timedelta(minutes=25)
-    freezer.move_to(later)
-    shine(hass, later, 700, 90)
-    await sunny_plant.runtime_data.coordinator.async_refresh()
+    """A surface with one sensor learns too, but not from a grey sky."""
     client = await hass_ws_client(hass)
     wall = {"entry_id": sunny_plant.entry_id, "surface": "wall"}
-    assert (await _shade(client, "/accept", at=NOON.isoformat(), **wall))["success"]
-    noon = sun(NOON)
-    assert list(await _blocked(client, "wall", None)) == [
-        f"{int(noon.azimuth // 10)}/{int(noon.elevation // 6)}"
-    ]
+    assert (await _shade(client, "/accept", **wall))["success"]
+    known = await _blocked(client, "wall", None)
+    assert len(known) == 1
+
+    # In the next bin; much later the token of the client would have expired.
+    later = NOON + timedelta(minutes=25)
+    freezer.move_to(later)
+    shine(hass, later, 0, 180)
+    await sunny_plant.runtime_data.coordinator.async_refresh()
+    reply = await _shade(client, "/accept", **wall)
+    assert reply["error"]["code"] == "no_value"
+    assert await _blocked(client, "wall", None) == known
 
 
 @pytest.mark.parametrize(
@@ -205,11 +208,6 @@ async def test_shade_of_an_earlier_moment_and_of_a_whole_surface(
         ({"surface": "south"}, "not_found"),
         ({"surface": "wall", "entry_id": "other"}, "not_found"),
         ({"surface": "wall", "panel": ["1.1"]}, "invalid_format"),
-        ({"surface": "wall", "at": "noon"}, "invalid_format"),
-        ({"surface": "wall", "at": "2026-06-20T12:00:00Z"}, "invalid_format"),
-        ({"surface": "wall", "at": "2026-06-21T13:00:00Z"}, "invalid_format"),
-        # Today, but nobody measured then.
-        ({"surface": "wall", "at": "2026-06-21T07:00:00Z"}, "no_value"),
     ],
 )
 async def test_shade_is_checked(
