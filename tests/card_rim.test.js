@@ -119,5 +119,6 @@ describe('the rim of the tile', () => {
     expect(seen).toBeGreaterThan(1200);
     const kinds = wrong.flatMap((w) => w.found.split(', ')).reduce((sum, k) => ({ ...sum, [k]: (sum[k] ?? 0) + 1 }), {});
     expect([kinds, wrong.slice(0, 3)]).toEqual([{}, []]);
-  });
+    // 1500 drawings take two seconds here and more than five on a busy runner.
+  }, 30_000);
 });
