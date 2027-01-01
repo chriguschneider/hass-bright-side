@@ -352,13 +352,48 @@ def test_shading_map_survives_storage() -> None:
     assert restored.transmission(Sun(181, 41)) == pytest.approx(0.6)
 
 
-def test_weak_panel_is_told_apart_from_a_shaded_one() -> None:
-    weak = ShadingMap()
-    for azimuth in range(100, 200, 10):
+def learned(positions: int, share: float) -> ShadingMap:
+    """A map that knows this many sun positions, ten azimuths per elevation."""
+    shading = ShadingMap()
+    for number in range(positions):
+        row, column = divmod(number, 10)
+        where = Sun(100 + 10 * column, 20 + 10 * row)
         for day in ("a", "b"):
-            weak.learn(Sun(azimuth, 40), day, 0.9)
+            shading.learn(where, day, share)
+    assert shading.known_bins == positions
+    return shading
+
+
+def test_weak_panel_is_told_apart_from_a_shaded_one() -> None:
+    weak = learned(30, 0.9)
     assert weak.gain == pytest.approx(0.9)
     assert weak.transmission(Sun(150, 40)) == pytest.approx(1)
+    assert learned(29, 0.9).gain == 1
+
+
+def test_a_few_shaded_positions_do_not_make_a_panel_weak() -> None:
+    shading = learned(29, 0.3)
+    assert shading.gain == 1
+    assert shading.transmission(Sun(150, 40)) == pytest.approx(0.3)
+
+
+def test_shaded_mornings_do_not_lower_the_rest_of_the_day() -> None:
+    plant = Plant((ROOF, NORTH, WALL))
+    for number in range(3):
+        start = MORNING + timedelta(days=number, hours=-3)
+        for step in range(9):
+            where = sun(start + timedelta(minutes=15 * step))
+            values = panel_readings(where, 700, 90, {"p0": 0.3})
+            plant.evaluate(where, values, f"day-{number}")
+    assert 5 <= plant.shading["p0"].known_bins < 30
+
+    # Noon: the map of p0 has never seen the sun there.
+    where = sun(NOON)
+    assert plant.shading["p0"].transmission(where) is None
+    state = plant.evaluate(where, panel_readings(where, 700, 90, {}), "day-3")
+    assert state.panels["p0"].expected_power == pytest.approx(
+        state.panels["p1"].expected_power
+    )
 
 
 # --- a surface without panel readings is one panel -------------------------
