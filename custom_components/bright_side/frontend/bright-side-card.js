@@ -180,7 +180,11 @@ export class BrightSideCard extends Base {
     watchHands();
     this._timer = setInterval(() => this._refresh(), STEP);
     window.addEventListener(PLANT_CHANGED, this._reread);
-    if (this._hass) this._refresh();
+    if (this._hass) {
+      // A card that is moved while it reads does not ask again, but waits anew.
+      this._wait();
+      this._refresh();
+    }
     // The time beside the sun is a clock.
     const tick = () => {
       this._clockTimer = setTimeout(() => {

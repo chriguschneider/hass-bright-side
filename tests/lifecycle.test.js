@@ -453,6 +453,19 @@ describe('right after a start of Home Assistant', () => {
     vi.restoreAllMocks();
   });
 
+  it('says what is missing also after it was moved while reading', async () => {
+    const { card } = put(() => new Promise(() => {}));
+    await settle();
+    card.disconnectedCallback();
+    card.connectedCallback();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(card._settled).toBe(true);
+    card.isConnected = false;
+    card.disconnectedCallback();
+    await vi.advanceTimersByTimeAsync(2 * MINUTE);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('keeps on asking after errors, at least every minute', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { card, asked } = put(() => Promise.reject(new Error('starting')));
