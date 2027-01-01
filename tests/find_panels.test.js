@@ -230,10 +230,10 @@ describe('the lit panel', () => {
 
   it('is set apart by more than a colour: the others step back and it has a rim', () => {
     const picture = new Picture(layout, textFor('en'), { ids: true });
-    picture.spot(weak.key);
+    picture.lightUp(weak.key);
     expect(picture.root.classList.contains('spotting')).toBe(true);
     expect([...picture.cells].filter(([, c]) => c.element.classList.contains('spot')).map(([key]) => key)).toEqual([weak.key]);
-    picture.spot(null);
+    picture.lightUp(null);
     expect(picture.root.classList.contains('spotting')).toBe(false);
     expect(PICTURE_STYLE).toMatch(/spotting .cell:not\(\.spot\) \{ opacity/);
     expect(PICTURE_STYLE).toMatch(/\.cell\.spot \.panel \{ stroke: .*stroke-width: 3/);
@@ -244,7 +244,7 @@ describe('the lit panel', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: still }));
     const card = new BrightSideCard();
     const element = { scrollIntoView: vi.fn() };
-    Object.assign(card, { _drawn: 'plant', _parts: { picture: { spot: vi.fn(), cells: new Map([[weak.key, { element }]]) } } });
+    Object.assign(card, { _drawn: 'plant', _parts: { picture: { lightUp: vi.fn(), cells: new Map([[weak.key, { element }]]) } } });
     card.highlight(weak.key);
     expect(element.scrollIntoView).not.toHaveBeenCalled();
     card.highlight(weak.key, { reveal: true });

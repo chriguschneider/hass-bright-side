@@ -356,7 +356,7 @@ export class Picture {
   }
 
   /** Light up one panel and let the others step back; without one, none does. */
-  spot(key) {
+  lightUp(key) {
     this.root.classList.toggle('spotting', this.cells.has(key));
     for (const [own, { element }] of this.cells) element.classList.toggle('spot', own === key);
   }

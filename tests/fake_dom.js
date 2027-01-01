@@ -6,7 +6,7 @@ export class FakeElement extends EventTarget {
   children = [];
   dataset = {};
   attributes = {};
-  style = {};
+  style = { setProperty() {} };
   textContent = '';
   className = '';
   hidden = false;

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrightSideCardEditor } from '../custom_components/bright_side/frontend/bright-side-card-editor.js';
 import { layoutOf, STEP } from '../custom_components/bright_side/frontend/layout.js';
 import { GABLE } from './card_plants.js';
+import { fakeDom, FakeElement } from './fake_dom.js';
 
 const base = { type: 'custom:bright-side-card' };
 const chimney = (surface) => ({ type: 'chimney', surface, row: 1, column: 1, width: 1, height: 1 });
@@ -240,5 +241,32 @@ describe('tapping', () => {
     editor._tap({ kind: 'facade', id: 'south' });
     vi.runAllTimers();
     expect(editor._panel.scrollIntoView).toHaveBeenCalled();
+  });
+});
+
+describe('a house that lacks a facade', () => {
+  beforeEach(() => fakeDom(vi));
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** Every element in `element`, itself too. */
+  const all = (element) => [element, ...(element.children ?? []).flatMap((child) => (child instanceof FakeElement ? all(child) : []))];
+
+  it.each([['on the page', true], ['in the editor of the card', false]])('is drawn %s, with room to add one', (_, arrangeOnly) => {
+    const editor = new BrightSideCardEditor();
+    const root = new FakeElement('root');
+    Object.assign(editor, {
+      arrangeOnly,
+      _plant: { ...GABLE, arrangement: {} },
+      _hass: { user: { is_admin: true }, config: { latitude: 50 } },
+      attachShadow: () => (editor.shadowRoot = root),
+      // Nothing is laid out here, so there is no width to fit into.
+      _fit: () => {},
+    });
+    editor.setConfig(base);
+    const items = all(root).filter((e) => e.dataset.focus).map((e) => JSON.parse(e.dataset.focus));
+    const of = (kind) => items.filter((item) => item.kind === kind);
+    expect(of('panel')).toHaveLength(GABLE.surfaces.reduce((sum, s) => sum + s.panels.length, 0));
+    expect(of('facade')).toHaveLength(GABLE.facades.length);
+    expect(of('spot')).toHaveLength(4 - GABLE.facades.length);
   });
 });
