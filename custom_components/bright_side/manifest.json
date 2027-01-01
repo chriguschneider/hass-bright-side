@@ -3,7 +3,7 @@
   "name": "Bright Side",
   "codeowners": ["@chriguschneider"],
   "config_flow": true,
-  "dependencies": ["frontend", "http", "websocket_api"],
+  "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
   "documentation": "https://github.com/chriguschneider/hass-bright-side",
   "integration_type": "hub",
   "iot_class": "calculated",

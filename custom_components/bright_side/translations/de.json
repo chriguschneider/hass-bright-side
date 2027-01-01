@@ -48,7 +48,8 @@
           "station_entity": "Wetterstation",
           "station_cadence": "Wie oft die Station meldet",
           "update_interval": "Aktualisierung alle",
-          "forecast_source": "Wettervorhersage"
+          "forecast_source": "Wettervorhersage",
+          "show_in_sidebar": "In der Seitenleiste zeigen"
         },
         "data_description": {
           "temperature_entity": "Warme Panels liefern weniger. Ohne Sensor wird mit 20 °C gerechnet.",
@@ -60,7 +61,8 @@
           "station_entity": "Optional. Ein Sensor mit der Globalstrahlung einer Station in der Nähe, in W/m². Bright Side vergleicht sein eigenes Licht damit pro Tag; ein Tag, der deutlich abweicht, deutet auf einen falschen Wirkungsgrad oder Horizont. Nur zum Vergleich, fliesst nie ins Licht ein.",
           "station_cadence": "Die meisten Stationen melden mehrmals pro Stunde. Einmal pro Stunde nur für einen Sensor wählen, dessen Wert das Mittel der vergangenen Stunde ist.",
           "update_interval": "Neue Messwerte der Panels werden sofort verwendet; dieser Takt hält dazwischen den Sonnenstand aktuell.",
-          "forecast_source": "Standardmässig aus. Mit Open-Meteo wird der Standort von Home Assistant, auf etwa einen Kilometer gerundet, einmal pro Stunde an open-meteo.com gesendet. Wetterdaten von Open-Meteo.com (CC BY 4.0), nur für nicht-kommerzielle Nutzung kostenlos. MeteoSchweiz wird aus seiner Integration in Home Assistant gelesen, es wird nichts gesendet."
+          "forecast_source": "Standardmässig aus. Mit Open-Meteo wird der Standort von Home Assistant, auf etwa einen Kilometer gerundet, einmal pro Stunde an open-meteo.com gesendet. Wetterdaten von Open-Meteo.com (CC BY 4.0), nur für nicht-kommerzielle Nutzung kostenlos. MeteoSchweiz wird aus seiner Integration in Home Assistant gelesen, es wird nichts gesendet.",
+          "show_in_sidebar": "Standardmässig aus. Eine Seite mit allen Panels, der Prognose, dem gelernten Schatten und der Anordnung des Hauses. Öffnen können sie alle, die angemeldet sind, ändern nur Administratoren."
         }
       },
       "meteoswiss": {
@@ -147,7 +149,7 @@
       },
       "error": {
         "peak_power_too_small": "Die Nennleistung wird in Watt angegeben, nicht in Kilowatt: 5000 für 5 kWp.",
-        "no_power":"Die Sensoren der Panels wählen oder einen Leistungssensor für die ganze Fläche.",
+        "no_power": "Die Sensoren der Panels wählen oder einen Leistungssensor für die ganze Fläche.",
         "horizon_invalid": "Nicht lesbar: {detail}. Erwartet: Richtung 0 bis 360 in steigender Reihenfolge, dann Höhe 0 bis 90.",
         "panel_in_use": "{detail} gehört schon zu einer anderen Fläche. Ein Panel kann nur in einer sein.",
         "replaced_twice": "Zwei neue Sensoren können nicht dasselbe Panel ersetzen."

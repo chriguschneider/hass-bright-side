@@ -165,10 +165,12 @@ custom_components/bright_side/
 ├── entity.py            # base entity, one device per surface and facade
 ├── sensor.py / binary_sensor.py / number.py
 ├── card.py              # serves the card, tells it what the plant is, corrects shading (ADR-0011)
+├── page.py              # the optional page in the sidebar and its commands (ADR-0012)
+├── arrangement.py       # the arrangement of the house, checked and stored once (ADR-0012)
 ├── energy.py            # forecast for the Energy dashboard (ADR-0008)
 ├── diagnostics.py       # redacted diagnostics download
 ├── const.py             # DOMAIN, VERSION, constants
-├── frontend/            # the card: plain ES modules, no build step
+├── frontend/            # the card and the page: plain ES modules, no build step
 │   ├── bright-side-card.js         # the card
 │   ├── bright-side-card-editor.js  # its visual editor
 │   ├── popup.js         # its pop-ups
@@ -180,7 +182,12 @@ custom_components/bright_side/
 │   ├── picture.js       # draws the layout
 │   ├── colors.js        # the colours, light and dark
 │   ├── day.js           # today from the recorder, position of the sun
-│   └── text.js          # English and German
+│   ├── format.js        # numbers and times of the person who looks
+│   ├── text.js          # English and German
+│   ├── bright-side-page.js         # the page: tabs, addresses, the card on it
+│   ├── page-today.js / page-panels.js / page-forecast.js / page-shade.js / page-arrange.js  # one tab each
+│   ├── page-review.js / page-periods.js / page-course.js / page-sky.js  # what the tabs show, pure
+│   └── page-parts.js / page-form.js / page-style.js / page-text.js      # boxes and chart, form, looks, texts
 ├── brand/               # icon.png, icon@2x.png
 ├── strings.json / translations/
 └── manifest.json

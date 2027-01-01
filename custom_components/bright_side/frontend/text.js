@@ -79,6 +79,8 @@ const EN = {
   upright: 'Draw panels upright',
   reset: 'Back to automatic',
   resetAll: 'Everything back to automatic',
+  hintHouse: 'This card shows the house as it is arranged on the Bright Side page. What you change here is for this card only.',
+  resetToHouse: 'Back to the arrangement of the house',
   remove: 'Remove',
   width: 'Width in panels',
   height: 'Height in panels',
@@ -161,6 +163,8 @@ const DE = {
   upright: 'Panels hochkant zeichnen',
   reset: 'Zurück auf automatisch',
   resetAll: 'Alles zurück auf automatisch',
+  hintHouse: 'Diese Karte zeigt das Haus so, wie es auf der Seite Bright Side angeordnet ist. Was du hier änderst, gilt nur für diese Karte.',
+  resetToHouse: 'Zurück zur Anordnung des Hauses',
   remove: 'Entfernen',
   width: 'Breite in Panels',
   height: 'Höhe in Panels',
@@ -170,9 +174,12 @@ const DE = {
 
 export const LANGUAGES = { en: EN, de: DE };
 
-/** A function that returns the text for a key, with its values filled in. */
-export function textFor(language) {
-  const words = LANGUAGES[String(language ?? 'en').split('-')[0]] ?? EN;
-  return (key, values = {}) =>
-    (words[key] ?? EN[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
+/**
+ * A function that returns the text for a key, with its values filled in.
+ * `more` are words that come before those of the card, by language.
+ */
+export function textFor(language, more = {}) {
+  const code = String(language ?? 'en').split('-')[0];
+  const all = { ...EN, ...more.en, ...LANGUAGES[code], ...more[code] };
+  return (key, values = {}) => (all[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
 }

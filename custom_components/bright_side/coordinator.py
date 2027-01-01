@@ -50,6 +50,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import PowerConverter, TemperatureConverter
 
+from .arrangement import Arrangement
 from .const import (
     CONF_AZIMUTH,
     CONF_BATTERY_SOC,
@@ -471,6 +472,7 @@ class IntegrationData:
     """Everything a loaded entry needs, stored on ``entry.runtime_data``."""
 
     coordinator: IntegrationCoordinator
+    arrangement: Arrangement
 
 
 type IntegrationConfigEntry = ConfigEntry[IntegrationData]
@@ -911,6 +913,11 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         ):
             return None
         return number[0]
+
+    @property
+    def station_reports(self) -> bool:
+        """Whether the weather station has a value that can be compared."""
+        return self._station_value() is not None
 
     def _file_measured(self) -> bool:
         """File the station's value under its measurement time."""

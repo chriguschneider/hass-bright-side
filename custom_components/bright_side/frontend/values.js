@@ -6,7 +6,7 @@ import { cellKey } from './picture.js';
 // surface, and only while there is enough light for the comparison to mean
 // something.
 const WEAK_SHARE = 0.65;
-const WEAK_FROM = 50;
+export const WEAK_FROM = 50;
 // Less shade than this explains nothing.
 const SHADE_FROM = 0.1;
 

@@ -280,11 +280,23 @@ class Scorecard:
             return None
         return max(s / n for s, n in hours.values())
 
+    def _window(self, today: str) -> dict[str, Day]:
+        start = (date.fromisoformat(today) - timedelta(days=WINDOW)).isoformat()
+        return {k: d for k, d in self._days.items() if start <= k < today}
+
+    def recent(
+        self, today: str
+    ) -> list[tuple[str, str | None, tuple[float, float] | None]]:
+        """The days behind ``score``: date, why it is left out, plant energies.
+
+        The energies are (forecast, measured) in Wh.
+        """
+        return [(k, d.left_out, self._pair(d)) for k, d in self._window(today).items()]
+
     def score(self, today: str) -> Score:
         """The outcome of the WINDOW days before ``today``."""
         end = date.fromisoformat(today)
-        start = (end - timedelta(days=WINDOW)).isoformat()
-        window = [d for k, d in self._days.items() if start <= k < today]
+        window = list(self._window(today).values())
         scored = [d for d in window if d.left_out is None]
         yesterday = self._days.get((end - timedelta(days=1)).isoformat())
 

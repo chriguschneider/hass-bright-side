@@ -27,11 +27,12 @@ recognisable without opening the editor (`layout.js`):
   eaves and column 1 on the left. Missing numbers stay empty. Everything else
   is counted through and broken into even rows.
 
-**Only what differs is stored, in the card configuration**, not in the
-integration: a dashboard can be edited, copied and undone, and dashboards in
+**Only what differs is stored, in the card configuration**: a dashboard can be edited, copied and undone, and dashboards in
 YAML mode can use it too. Surfaces are found by name or ID, panels by their
 label, which stays when a sensor is renamed or replaced (ADR-0004). Places are
-rows and columns of the numbering, not coordinates of the drawing.
+rows and columns of the numbering, not coordinates of the drawing. A card
+without an arrangement of its own follows the one the integration stores for
+the whole house (ADR-0012).
 
 **`bright_side/layout`** is a websocket command that returns surfaces, panels,
 facades and their entity IDs. Everybody who can open a dashboard may call it,
@@ -106,7 +107,7 @@ but stays a gap in the chart. The estimate of the morning is the one the
 recorder holds for sunrise, or is left out.
 
 **Values come from states, the past from the recorder** through Home
-Assistant's own commands. The integration stores nothing for the card.
+Assistant's own commands. The integration stores none of it for the card.
 
 **The files are served from a folder named after their content**
 (`card.py`). The modules import each other by relative path; a version in the

@@ -77,9 +77,9 @@ export function fromStatistics(rows, start, steps) {
   return values;
 }
 
-/** Ask the integration what it expects of the rest of today, and what the plant is. */
-export const loadForecast = (hass) => hass.callWS({ type: 'bright_side/forecast' });
-export const loadPlant = (hass) => hass.callWS({ type: 'bright_side/layout' });
+/** Ask the integration something about a plant, the first one without `plantId`. */
+export const ask = (hass, what, plantId) =>
+  hass.callWS({ type: `bright_side/${what}`, ...(plantId ? { entry_id: plantId } : {}) });
 
 // Steps read again when a day is continued: statistics are written late, and
 // after a restart of Home Assistant later still.

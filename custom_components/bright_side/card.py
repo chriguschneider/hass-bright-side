@@ -75,6 +75,14 @@ async def async_register(hass: HomeAssistant) -> None:
         websocket_api.async_register_command(hass, command)
 
 
+def _command(name: str) -> dict[vol.Marker, Any]:
+    """A question about a plant; the first one when none is named."""
+    return {
+        vol.Required("type"): f"{DOMAIN}/{name}",
+        vol.Optional("entry_id"): cv.string,
+    }
+
+
 @callback
 def _ids(hass: HomeAssistant, entry_id: str) -> dict[str, str]:
     """Entity IDs of the enabled entities by their unique ID."""
@@ -124,7 +132,7 @@ def _facade(subentry: ConfigSubentry, ids: dict[str, str]) -> dict[str, Any]:
 
 
 @callback
-def _entry(
+def loaded_entry(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
@@ -140,14 +148,14 @@ def _entry(
 
 
 @callback
-@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/layout"})
+@websocket_api.websocket_command(_command("layout"))
 def _ws_layout(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Describe the plant to the card; no location, no readings."""
-    if (entry := _entry(hass, connection, msg)) is None:
+    """Describe the plant and its arrangement; no location, no readings."""
+    if (entry := loaded_entry(hass, connection, msg)) is None:
         return
     ids = _ids(hass, entry.entry_id)
     planes = list(entry.subentries.values())
@@ -155,6 +163,7 @@ def _ws_layout(
         msg["id"],
         {
             "entry_id": entry.entry_id,
+            "arrangement": entry.runtime_data.arrangement.current,
             "forecast": {
                 day: ids.get(f"{entry.entry_id}_forecast_energy_{day}")
                 for day in ("today", "remaining_today", "tomorrow")
@@ -183,7 +192,7 @@ def _units(entry: IntegrationConfigEntry) -> dict[tuple[str, str | None], str]:
 
 
 @callback
-@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/forecast"})
+@websocket_api.websocket_command(_command("forecast"))
 def _ws_forecast(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
@@ -193,7 +202,7 @@ def _ws_forecast(
 
     Only quarter hours the forecast covers; no times without a forecast.
     """
-    if (entry := _entry(hass, connection, msg)) is None:
+    if (entry := loaded_entry(hass, connection, msg)) is None:
         return
     quarters = entry.runtime_data.coordinator.rest_of_today()
     connection.send_result(
@@ -224,14 +233,14 @@ def _ws_forecast(
 
 
 @callback
-@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/shading"})
+@websocket_api.websocket_command(_command("shading"))
 def _ws_shading(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Tell which shade is known, per panel and position of the sun."""
-    if (entry := _entry(hass, connection, msg)) is None:
+    if (entry := loaded_entry(hass, connection, msg)) is None:
         return
     known = entry.runtime_data.coordinator.plant.shading
     connection.send_result(
@@ -269,7 +278,7 @@ def _unit(
     msg: dict[str, Any],
 ) -> tuple[IntegrationConfigEntry, str] | None:
     """The plant and panel a command names; None after answering an error."""
-    if (entry := _entry(hass, connection, msg)) is None:
+    if (entry := loaded_entry(hass, connection, msg)) is None:
         return None
     unit = _units(entry).get((msg["surface"], msg["panel"]))
     if unit is None or unit not in entry.runtime_data.coordinator.plant.shading:

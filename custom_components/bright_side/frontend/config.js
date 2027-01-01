@@ -57,6 +57,22 @@ export function validateConfig(config) {
   return config;
 }
 
+const ARRANGEMENT = ['rotate', 'surfaces', 'obstacles'];
+
+/** Whether a card says itself how the house is drawn. */
+export const isArranged = (config) => ARRANGEMENT.some((key) => config[key] !== undefined);
+
+/**
+ * The configuration a card is drawn with: its own arrangement, or the one
+ * stored for the house. Never a mixture: a card that was arranged before the
+ * house was has to look the same after it.
+ */
+export const arrangedConfig = (config, stored) => (isArranged(config) ? config : { ...config, ...stored });
+
+/** Take the whole arrangement out: what is left follows the house. */
+export const withoutArrangement = (config) =>
+  Object.fromEntries(Object.entries(config).filter(([key]) => !ARRANGEMENT.includes(key)));
+
 const same = (a, b) => a[0] === b[0] && a[1] === b[1];
 const isEmpty = (o) => !Object.keys(o).length;
 

@@ -5,10 +5,11 @@
 
 import { COLORS } from './colors.js';
 import {
-  settingsOf, validateConfig, withNewObstacle, withObstacle, withOptions, withoutLayout,
-  withoutObstacle, withoutSurface, withPanel, withSettings, withSurface,
+  arrangedConfig, isArranged, settingsOf, validateConfig, withNewObstacle, withObstacle, withOptions, withoutLayout,
+  withoutArrangement, withoutObstacle, withoutSurface, withPanel, withSettings, withSurface,
 } from './config.js';
-import { loadPlant } from './day.js';
+import { ask } from './day.js';
+import { languageOf } from './format.js';
 import { layoutOf, STEP } from './layout.js';
 import { cellKey, html, Picture, PICTURE_STYLE, svg } from './picture.js';
 import { textFor } from './text.js';
@@ -53,6 +54,14 @@ const STYLE = `
 const Base = globalThis.HTMLElement ?? class {};
 
 export class BrightSideCardEditor extends Base {
+  // The plant to arrange, the first one when nobody says.
+  plantId = null;
+  // On the page this edits the arrangement of the house itself, and nothing
+  // but that.
+  arrangeOnly = false;
+  // The form of Home Assistant, which the page cannot count on.
+  createForm = () => document.createElement('ha-form');
+
   setConfig(config) {
     const next = validateConfig(config);
     // The dialog hands every change back; drawing it again would end a drag
@@ -73,7 +82,7 @@ export class BrightSideCardEditor extends Base {
 
   async _load() {
     try {
-      this._plant = await loadPlant(this._hass);
+      this._plant = await ask(this._hass, 'layout', this.plantId);
     } catch {
       this._failed = true;
     }
@@ -86,9 +95,34 @@ export class BrightSideCardEditor extends Base {
     this.dispatchEvent(new CustomEvent('config-changed', { bubbles: true, composed: true, detail: { config } }));
   }
 
+  /** The arrangement of the house, if this is a card that may follow it. */
+  get _house() {
+    const stored = this.arrangeOnly ? null : this._plant?.arrangement;
+    return stored && isArranged(stored) ? stored : null;
+  }
+
+  /** What is drawn: of a card without an arrangement, that of the house. */
+  get _shown() {
+    return arrangedConfig(this._config, this._house);
+  }
+
+  /**
+   * Save a changed arrangement. It is complete, as it was drawn. One that is
+   * back to automatic still has to be one, or the house would show again.
+   */
+  _arrange(config) {
+    this._save(this._house && !isArranged(config) ? { ...config, surfaces: {} } : config);
+  }
+
+  _changeGeneral({ rotate, ...value }) {
+    const turn = Number(rotate ?? 0);
+    if (turn === (this._shown.rotate ?? 0)) this._save(withOptions(this._config, value));
+    else this._arrange(withOptions(this._shown, { ...value, rotate: turn }));
+  }
+
   _render() {
     if (!this._hass || !this._config) return;
-    const words = (this._words = textFor(this._hass.locale?.language ?? this._hass.language));
+    const words = (this._words = textFor(languageOf(this._hass)));
     const root = this.shadowRoot ?? this.attachShadow({ mode: 'open' });
     const focus = root.activeElement?.dataset?.focus;
     if (!this._body) {
@@ -99,13 +133,15 @@ export class BrightSideCardEditor extends Base {
       });
       this._general = this._form(
         [
-          { name: 'title', selector: { text: {} } },
-          { name: 'facades', selector: { boolean: {} } },
-          { name: 'numbers', selector: { boolean: {} } },
-          { name: 'look', selector: select({ 'home-assistant': 'lookHomeAssistant', bubble: 'lookBubble' }) },
+          ...(this.arrangeOnly ? [] : [
+            { name: 'title', selector: { text: {} } },
+            { name: 'facades', selector: { boolean: {} } },
+            { name: 'numbers', selector: { boolean: {} } },
+            { name: 'look', selector: select({ 'home-assistant': 'lookHomeAssistant', bubble: 'lookBubble' }) },
+          ]),
           { name: 'rotate', selector: select({ 0: 'rotate0', 90: 'rotate90', 180: 'rotate180', 270: 'rotate270' }) },
         ],
-        (value) => this._save(withOptions(this._config, { ...value, rotate: Number(value.rotate ?? 0) })),
+        (value) => this._changeGeneral(value),
       );
       this._body = html('div');
       this._hintLine = html('p');
@@ -114,7 +150,7 @@ export class BrightSideCardEditor extends Base {
       this._tools = html('div');
       root.replaceChildren(html('style', { textContent: STYLE }), this._general, this._body);
     }
-    const { title, facades, numbers, look, rotate } = this._config;
+    const { title, facades, numbers, look, rotate } = this._shown;
     this._general.data = {
       title, facades: facades !== false, numbers: numbers !== false, look: look ?? 'home-assistant', rotate: String(rotate ?? 0),
     };
@@ -128,7 +164,7 @@ export class BrightSideCardEditor extends Base {
     }
     if (this._panel.parentNode !== this._body) {
       this._body.replaceChildren(
-        html('h3', { textContent: words('arrange') }), this._hintLine, this._area, this._panel, this._tools,
+        this.arrangeOnly ? '' : html('h3', { textContent: words('arrange') }), this._hintLine, this._area, this._panel, this._tools,
       );
     }
     this._area.replaceChildren(this._draw());
@@ -139,11 +175,12 @@ export class BrightSideCardEditor extends Base {
   }
 
   _hint() {
-    return { panel: 'hintPanel', obstacle: 'hintObstacle' }[this._chosen?.kind] ?? 'hint';
+    const following = this._house && !isArranged(this._config);
+    return { panel: 'hintPanel', obstacle: 'hintObstacle' }[this._chosen?.kind] ?? (following ? 'hintHouse' : 'hint');
   }
 
   _form(schema, changed) {
-    const form = document.createElement('ha-form');
+    const form = this.createForm();
     form.hass = this._hass;
     form.schema = schema;
     form.computeLabel = (field) => this._words(field.name);
@@ -159,7 +196,7 @@ export class BrightSideCardEditor extends Base {
   _draw() {
     const words = this._words;
     // Without facades: they cannot be arranged and would only be in the way.
-    const layout = (this._layout = layoutOf(this._plant, { ...this._config, facades: false }, {
+    const layout = (this._layout = layoutOf(this._plant, { ...this._shown, facades: false }, {
       latitude: this._hass.config?.latitude, names: true,
     }));
     const picture = (this._picture = new Picture(layout, words, { margin: STEP.x + 4, labels: true }));
@@ -345,20 +382,20 @@ export class BrightSideCardEditor extends Base {
 
   _shift(block, x, y) {
     const move = [half(block.move[0] + x), half(block.move[1] + y)];
-    this._save(withSurface(this._config, block.surface, { move }, this._plant.surfaces));
+    this._arrange(withSurface(this._shown, block.surface, { move }, this._plant.surfaces));
   }
 
   _place(item, block, place) {
-    this._save(withPanel(this._config, block.surface, item.label, place, this._plant.surfaces));
+    this._arrange(withPanel(this._shown, block.surface, item.label, place, this._plant.surfaces));
   }
 
   /** Put an obstacle at a place of the picture, in panels. */
   _stand(item, block, x, y) {
-    const { width, height } = this._config.obstacles[item.index];
+    const { width, height } = this._shown.obstacles[item.index];
     const { count } = block;
     const [across, down] = block.side % 2 ? [count.rows, count.columns] : [count.columns, count.rows];
     const [row, column] = block.fromGrid(clamp(x, -1, across), clamp(y, -1, down), height, width);
-    this._save(withObstacle(this._config, item.index, { row, column }));
+    this._arrange(withObstacle(this._shown, item.index, { row, column }));
   }
 
   // --- Tapping and keys --------------------------------------------------
@@ -398,7 +435,7 @@ export class BrightSideCardEditor extends Base {
       const { x, y } = block.toGrid(...block.places.get(item.label));
       return void this._place(item, block, block.fromGrid(x + arrow[0], y + arrow[1]));
     }
-    const o = this._config.obstacles[item.index];
+    const o = this._shown.obstacles[item.index];
     const { x, y } = block.toGrid(o.row, o.column, o.height, o.width);
     this._stand(item, block, x + arrow[0] / 2, y + arrow[1] / 2);
   }
@@ -431,17 +468,17 @@ export class BrightSideCardEditor extends Base {
   }
 
   _surfacePanel(surface) {
-    const before = settingsOf(this._config, surface);
+    const before = settingsOf(this._shown, surface);
     const flags = ['mirror', 'from_ridge', 'column_first', 'upright'];
     const form = (this._chosenForm = this._form(
       [
         { name: 'columns', selector: { number: { min: 1, max: 40, step: 1, mode: 'box' } } },
         ...flags.map((name) => ({ name, selector: { boolean: {} } })),
       ],
-      (value) => this._save(withSettings(this._config, surface, value, before, this._plant.surfaces)),
+      (value) => this._arrange(withSettings(this._shown, surface, value, before, this._plant.surfaces)),
     ));
     this._fill = () => {
-      const now = settingsOf(this._config, surface);
+      const now = settingsOf(this._shown, surface);
       form.data = { columns: now.columns, ...Object.fromEntries(flags.map((name) => [name, Boolean(now[name])])) };
     };
     return [
@@ -449,7 +486,7 @@ export class BrightSideCardEditor extends Base {
       ...(surface.panels.length ? [form] : []),
       html('div', { className: 'buttons' }, this._button('reset', () => {
         this._open = null;
-        this._save(withoutSurface(this._config, surface));
+        this._arrange(withoutSurface(this._shown, surface));
       })),
     ];
   }
@@ -466,11 +503,11 @@ export class BrightSideCardEditor extends Base {
       ],
       ({ type, width, height }) => {
         // While a number is being typed the field may be empty.
-        if (type && width > 0 && height > 0) this._save(withObstacle(this._config, index, { type, width, height }));
+        if (type && width > 0 && height > 0) this._arrange(withObstacle(this._shown, index, { type, width, height }));
       },
     ));
     this._fill = () => {
-      const { type, width, height } = this._config.obstacles[index];
+      const { type, width, height } = this._shown.obstacles[index];
       title.textContent = `${surface.name}, ${this._words(type)}`;
       form.data = { type, width, height };
     };
@@ -479,7 +516,7 @@ export class BrightSideCardEditor extends Base {
       form,
       html('div', { className: 'buttons' }, this._button('remove', () => {
         this._chosen = null;
-        this._save(withoutObstacle(this._config, index));
+        this._arrange(withoutObstacle(this._shown, index));
       })),
     ];
   }
@@ -492,15 +529,16 @@ export class BrightSideCardEditor extends Base {
       html('div', { className: 'buttons' },
         html('span', { textContent: this._words('add', { surface: block.surface.name }) }),
         ...KINDS.map((type) => this._button(type, () => {
-          this._chosen = { kind: 'obstacle', index: this._config.obstacles?.length ?? 0 };
-          this._save(withNewObstacle(this._config, block, type, this._plant.surfaces));
+          this._chosen = { kind: 'obstacle', index: this._shown.obstacles?.length ?? 0 };
+          this._arrange(withNewObstacle(this._shown, block, type, this._plant.surfaces));
         })),
       ),
     ];
-    if (this._config.surfaces || this._config.obstacles) {
-      rows.push(html('div', { className: 'buttons' }, this._button('resetAll', () => {
+    const whole = this._house || this.arrangeOnly;
+    if (whole ? isArranged(this._config) : this._config.surfaces || this._config.obstacles) {
+      rows.push(html('div', { className: 'buttons' }, this._button(this._house ? 'resetToHouse' : 'resetAll', () => {
         this._chosen = null;
-        this._save(withoutLayout(this._config));
+        this._save(whole ? withoutArrangement(this._config) : withoutLayout(this._config));
       })));
     }
     return rows;

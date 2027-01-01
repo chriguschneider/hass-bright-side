@@ -20,6 +20,8 @@ CONF_FORECAST_SOURCE = "forecast_source"
 CONF_WEATHER_ENTITY = "weather_entity"
 CONF_STATION = "station_entity"
 CONF_STATION_CADENCE = "station_cadence"
+# The page of its own (ADR-0012).
+CONF_SIDEBAR = "show_in_sidebar"
 
 # How often the weather station reports (ADR-0010).
 STATION_SEVERAL = "several"
