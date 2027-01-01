@@ -80,3 +80,9 @@ all missing raises instead of replacing the last one with nothing; both sources
 trim the run at the end with one shared helper. A weather entity that is
 missing, `unavailable` or `unknown` is not ready, and one predicate decides it
 for the fetch and for the listener of ADR-0007. Decided by: owner (#59).
+
+## Amendment 2027-01-01 (past forecasts)
+
+A second host of Open-Meteo, `previous-runs-api.open-meteo.com`, may be asked for
+past forecasts, each time only after an administrator agreed. Parameters and
+rules: ADR-0014. The regular forecast does not change. Decided by: ADR-0014.

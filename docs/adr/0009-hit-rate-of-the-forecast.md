@@ -72,3 +72,9 @@ restart. The threshold comparison of the hit rate is now `>=` like the others.
 The forecast is now corrected by the measurement for the next six hours. The
 prediction for tomorrow is taken from the uncorrected steps, so the hit rate
 keeps judging the weather source. Decided by: ADR-0008 amendment (#13).
+
+## Amendment 2027-01-01 (history)
+
+The forecast of the evening before is also kept by the hour for the plant, in the
+store of ADR-0014. The hit rate goes on using the sums stored here. Forecasts that
+were recalculated later never enter it. Decided by: ADR-0014.

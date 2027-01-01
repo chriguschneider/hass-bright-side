@@ -78,3 +78,22 @@ Measured 2026-12-30 with `curl` against `api.open-meteo.com/v1/forecast`.
   data ([licence](https://open-meteo.com/en/licence)).
 - **Privacy:** server logs may contain coordinates and are deleted after 90 days
   (terms).
+
+## Open-Meteo, past forecasts (ADR-0014)
+
+Measured 2027-01-01 against `previous-runs-api.open-meteo.com/v1/forecast`.
+
+- **Shape:** `hourly.time` is a list of unix seconds with `timeformat=unixtime`;
+  `shortwave_radiation_previous_day1` and `diffuse_radiation_previous_day1` are
+  lists of the same length in W/m² (`hourly_units`). Hours only were measured.
+- **Timestamp:** names the **end** of the hour, as in the regular forecast.
+  `terrestrial_radiation` of ten days in June against the same value from the sun
+  position: 1.0 % off if the hour ends at the timestamp, 21 % if it starts there.
+- **How far back:** `best_match` from 2024-01-19 12:00 UTC on,
+  `meteoswiss_icon_ch2` from 2025-07-04 00:00 UTC on. Hours before that are
+  `null`, not an error. After it there was no gap until mid-June 2024 and
+  mid-September 2025, the ends of the two spans that were read.
+- **Outside of the area of the model:** `meteoswiss_icon_ch2` answers with
+  `{"error": true, "reason": "No data is available for this location"}`.
+- **Cost:** a month with two variables costs 1.0 call (`X-RateLimit-Cost`), 98
+  days 1.4, a year 5.2.

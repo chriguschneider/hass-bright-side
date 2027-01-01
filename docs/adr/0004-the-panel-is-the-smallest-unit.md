@@ -127,3 +127,21 @@ The owner may tell what the map has not learned yet. Decided by: owner (#82).
 - Both are WebSocket commands for administrators (`bright_side/shading/accept`,
   `/forget`), stored at once. `bright_side/shading` tells everybody which share
   is blocked per bin. Learned shading still never feeds back into the light.
+
+## Amendment 2027-01-01 (the past, and few known positions)
+
+- **The gain stays 1 below 30 known sun positions.** It is a quantile over the
+  known positions and is applied to all of them, also to the ones nobody knows.
+  If the first ones are all shaded, as on winter mornings, it fell to its lower
+  limit and pulled every expectation down. Until then a panel that is a few
+  percent weaker counts as slightly shaded.
+- **Shade may be learned from the hourly statistics** when an administrator
+  fetches the past (ADR-0014). An hour is split into twelve steps and its value
+  goes to every bin the sun stood in for at least three of them. Hours that
+  cannot be trusted are left out: sun below 6°, battery full, panels that do not
+  match the PV input, less direct light than 300 W/m² or half of a clear sky.
+- The bins, the nine days and the median stay. What was learned live is newer
+  and stays at the end. "Learn again" does not bring the past back.
+- Learned shading still never feeds back into the light.
+
+Measured on one plant over not quite a year (`docs/validation.md`).
