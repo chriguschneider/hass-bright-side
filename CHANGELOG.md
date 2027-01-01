@@ -15,6 +15,7 @@ release notes.
 
 ### Fixed
 
+- The page in the sidebar no longer stops working in a window that was open during an update. It goes on and says that the window has to be reloaded.
 - A number and its unit (W, kWh, %, min) no longer break apart at the end of a line on the card, in its pop-ups and on the page.
 - Shortly before sunset the card no longer says "about 0.0 kWh to come"; the statement is left out once less than 0.05 kWh is expected.
 

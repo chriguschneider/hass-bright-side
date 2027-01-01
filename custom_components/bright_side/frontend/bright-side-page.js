@@ -9,6 +9,7 @@ import { CARD_TAG } from './bright-side-card.js';
 import { PLANT_CHANGED, reasonOf } from './changes.js';
 import { ask, within } from './day.js';
 import { clockIn, languageOf, numberIn } from './format.js';
+import { freshenNow, LOADED } from './fresh.js';
 import { icon, logo, mark } from './icons.js';
 import { isPlain, neighbour, withdraw } from './look.js';
 import { ForecastTab } from './page-forecast.js';
@@ -23,6 +24,11 @@ import { TodayTab } from './page-today.js';
 import { html } from './picture.js';
 
 export const PAGE_TAG = 'bright-side-page';
+
+// Methods of the card that 0.1.0-beta.2 did not have. A window that was open
+// during an update can still hold the element of that version, as an element is
+// defined only once: every call to one of these has to do without it.
+export const NEWER = ['setQuips'];
 
 const REFRESH = 5 * 60_000;
 // After an answer that did not come, as right after a start of Home Assistant.
@@ -304,11 +310,16 @@ export class BrightSidePage extends Base {
 
   update() {
     if (!this.card || !this.tab) return;
-    const { insight, trouble, stale } = this.card;
+    const { insight, trouble } = this.card;
+    const old = NEWER.some((name) => typeof this.card[name] !== 'function');
+    const stale = this.card.stale ?? (old ? 'staleUpdated' : null);
     // In every tab, as the card is seen in one only.
     keep(this.notice, stale, () => !stale ? [] : [html('section', { className: 'status notice' }, mark('notice'),
       html('p', { textContent: this.words(stale) }),
-      html('div', { className: 'buttons' }, button({ text: this.words('reload'), className: 'main', run: () => this.card.freshenNow() })))]);
+      // An old card may not know yet what to load; the page does.
+      html('div', { className: 'buttons' }, button({
+        text: this.words('reload'), className: 'main', run: () => (old ? freshenNow(LOADED) : this.card.freshenNow()),
+      })))]);
     this.classList.toggle('dark', Boolean(insight ? insight.dark : this._hass.themes?.darkMode));
     const today = this.tab === 'today' && Boolean(insight);
     this.main.classList.toggle('with-card', today);
@@ -317,7 +328,7 @@ export class BrightSidePage extends Base {
     // Before the day is there the present alone would be judged.
     this.count = insight?.settled ? this.review.looks.length : 0;
     this.quips = Boolean(insight) && mayQuip(this.info, this.review, insight.values, { settled: insight.settled, offline: this.lost });
-    this.card.setQuips(this.quips);
+    this.card.setQuips?.(this.quips);
     this.showTabs();
     if (!insight) return void this.showTrouble(trouble);
     if (!this.tabs.has(this.tab)) this.tabs.set(this.tab, new TABS[this.tab](this));
