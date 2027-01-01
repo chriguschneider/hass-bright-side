@@ -777,13 +777,13 @@ export class BrightSideCard extends Base {
   _renderHead(values) {
     const { _parts: parts, _words: words } = this;
     const { share, sure, left, right } = headline(values);
-    const energy = `${this._number(values.delivered, 1)} kWh`;
+    const energy = `${this._number(values.delivered, 1)}\u00a0kWh`;
     parts.head.classList.toggle('guess', Boolean(values.ahead));
     if (values.ahead) {
       const [before, after] = words('about', { value: '\0' }).split('\0');
       parts.energy.replaceChildren(html('small', { textContent: before }), energy, after);
     } else parts.energy.textContent = energy;
-    parts.power.textContent = values.up ? `${this._number(sumOf(values.watts.values()))} W` : '';
+    parts.power.textContent = values.up ? `${this._number(sumOf(values.watts.values()))}\u00a0W` : '';
     // A time without a recorded forecast keeps the place of the bar free:
     // a tile that changes its height moves the sun away under the finger.
     parts.bar.hidden = share === null && !this._forecast.remaining_today;
@@ -801,7 +801,7 @@ export class BrightSideCard extends Base {
     if (!part) return [];
     const [before, after] = this._words(part.key, { value: '\0' }).split('\0');
     const [unit, ...rest] = after.trimStart().split(' ');
-    return [before, html('b', { textContent: `${this._number(part.value, 1)} ${unit}` }), rest.length ? ` ${rest.join(' ')}` : ''];
+    return [before, html('b', { textContent: `${this._number(part.value, 1)}\u00a0${unit}` }), rest.length ? ` ${rest.join(' ')}` : ''];
   }
 
   _renderHouse(values) {
@@ -815,7 +815,7 @@ export class BrightSideCard extends Base {
     parts.picture.root.classList.toggle('guess', Boolean(ahead));
     parts.picture.setCells(new Map(cells.map((c) => {
       const value = shown.get(c.key) ?? null;
-      const exact = `${this._number(value, over ? 1 : 0)} ${over ? 'kWh' : 'W'}`;
+      const exact = `${this._number(value, over ? 1 : 0)}\u00a0${over ? 'kWh' : 'W'}`;
       const amount = value === null ? words('unknown') : ahead ? words('about', { value: exact }) : exact;
       // At night nothing is missing; a panel that has not delivered yet cannot be weak.
       const state = value === null ? (up || over ? 'unknown' : undefined)
@@ -996,14 +996,14 @@ export class BrightSideCard extends Base {
 
   _todayModel({ delivered, remaining, tomorrow, over }) {
     const { _words: words, _forecast: forecast, _hass: hass } = this;
-    const kwh = (value) => `${this._number(value, 1)} kWh`;
+    const kwh = (value) => `${this._number(value, 1)}\u00a0kWh`;
     const morning = forecast.today ? atSunrise(this._day, forecast.today, this._sun?.rise) : null;
     return {
       title: words('today'),
       chart: this._chart(this._cells.map((c) => c.power), 'W', forecast.today && (hass.states[forecast.today]?.attributes?.watts ?? {})),
       rows: [
         [words('rowDelivered'), kwh(delivered)],
-        ...(over || remaining === null ? [] : [[words('rowToCome'), words('about', { value: kwh(remaining) })]]),
+        ...(over || remaining === null || remaining < 0.05 ? [] : [[words('rowToCome'), words('about', { value: kwh(remaining) })]]),
         ...(morning === null ? [] : [[words('rowMorning'), kwh(morning)]]),
         ...(tomorrow === null ? [] : [[words('rowTomorrow'), words('about', { value: kwh(tomorrow) })]]),
       ],
@@ -1016,17 +1016,17 @@ export class BrightSideCard extends Base {
     return {
       title: facade.name,
       chart: this._chart([facade.irradiance], 'W/m²', this._ahead((outlook) => outlook.direct.get(facade.id))),
-      rows: [[words('rowSun'), `${this._number(direct.get(facade.id))} W/m²`]],
+      rows: [[words('rowSun'), `${this._number(direct.get(facade.id))}\u00a0W/m²`]],
       buttons: this._history(facade.irradiance),
     };
   }
 
   _cellModel(cell, { over, watts, kwh, time }) {
     const words = this._words;
-    const amount = over ? (v) => `${this._number(v, 2)} kWh` : (v) => `${this._number(v)} W`;
+    const amount = over ? (v) => `${this._number(v, 2)}\u00a0kWh` : (v) => `${this._number(v)}\u00a0W`;
     const best = bestOf(this._cells, over ? kwh : watts).get(cell.surface.id);
     const faults = this._hass.states[cell.surface.weak_panel]?.attributes?.panels ?? [];
-    const rows = [[words('today'), `${this._number(kwh.get(cell.key), 2)} kWh`]];
+    const rows = [[words('today'), `${this._number(kwh.get(cell.key), 2)}\u00a0kWh`]];
     if (!over) rows.unshift([words('now'), amount(watts.get(cell.key))]);
     if (cell.surface.panels.length > 1) {
       rows.push([words('rowBest'), `${amount(best.value)} (${best.cell.label})`]);
@@ -1141,7 +1141,7 @@ export class BrightSideCard extends Base {
       write: (value) => this._number(value),
       names: { measured: words('measured'), expected: words('expected'), unknown: words('noData') },
       label: best && best.measured !== null
-        ? words('chart', { value: `${this._number(best.measured)} ${unit}`, time: best.name }) : words('noChart'),
+        ? words('chart', { value: `${this._number(best.measured)}\u00a0${unit}`, time: best.name }) : words('noChart'),
     };
   }
 }

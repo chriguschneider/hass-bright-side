@@ -205,7 +205,7 @@ export class Chart {
     const best = slots.reduce((a, slot, i) => (size(slot) > size(slots[a] ?? {}) ? i : a), 0);
     const value = slots.length ? size(slots[best]) : 0;
     if (!value) return null;
-    const label = html('span', { className: 'most', textContent: `${write(value)} ${unit}`, attributes: { 'aria-hidden': 'true' } });
+    const label = html('span', { className: 'most', textContent: `${write(value)}\u00a0${unit}`, attributes: { 'aria-hidden': 'true' } });
     const place = (best + 0.5) / slots.length;
     label.style.left = `${place * 100}%`;
     label.style.bottom = `${(value / top) * 100}%`;
@@ -222,7 +222,7 @@ export class Chart {
     this.at = at;
     const { slots, unit, write, names } = this.model;
     const slot = at === null ? null : slots[at];
-    const say = (name) => (isKnown(slot[name]) ? `${write(slot[name])} ${unit}` : null);
+    const say = (name) => (isKnown(slot[name]) ? `${write(slot[name])}\u00a0${unit}` : null);
     this.mark.hidden = !slot;
     if (slot) {
       this.mark.style.left = `${(at / slots.length) * 100}%`;
