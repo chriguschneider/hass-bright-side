@@ -6,6 +6,9 @@ import { box, button, keep, rows, SETTINGS } from './page-parts.js';
 import { reviewOf, verdictOf } from './page-review.js';
 import { html, svg } from './picture.js';
 
+// Minutes after which a forecast that is read every hour is late.
+const LATE = 180;
+
 const SOURCES = { open_meteo: 'Open-Meteo', meteoswiss: 'MeteoSwiss' };
 
 /** The icon of Bright Side, as in docs/images/icon.svg. */
@@ -123,10 +126,12 @@ export class TodayTab {
       // At dawn nobody has a value yet, and nothing is wrong.
       : [this.review.mute ? 'no' : 'rest', words('noneReport')];
     const source = SOURCES[info?.forecast?.source];
+    const age = info?.forecast?.age ?? null;
     const forecast =
       !info?.forecast ? ['off', words('notChosen')]
-      : info.forecast.age === null ? ['no', words('noForecastNow', { source })]
-      : ['yes', words('minutesOld', { source, value: info.forecast.age })];
+      : age === null ? ['no', words('noForecastNow', { source })]
+      : age < LATE ? ['yes', words('minutesOld', { source, value: age })]
+      : ['no', words('hoursOld', { source, value: Math.round(age / 60) })];
     const station =
       !info?.station ? ['off', words('notChosen')]
       : info.station.reports ? ['yes', words('stationReports')]
