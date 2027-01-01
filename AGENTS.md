@@ -130,8 +130,12 @@ sun and sky under different angles, which separates direct from diffuse light.
 From that follow the sun on every facade, the shading of every single panel
 and, later, a forecast that is corrected by what the plant measures.
 
-It deliberately does **not** control anything (covers, battery, heating) and
-does not calculate prices: automations read its values. Sibling repo:
+It is growing into the energy centre of the house, in stages (ADR-0013): first
+the sun with its history, then weather and setup, then consumption, grid,
+battery and money, and last a suggestion for the battery. Until an ADR for
+controlling the battery is accepted, Bright Side **controls nothing**. Blinds,
+heating, wallboxes and appliances stay out for good: automations read its
+values. Sibling repo:
 [hass-meteoswiss-weather](https://github.com/chriguschneider/hass-meteoswiss-weather)
 delivers weather data, Bright Side consumes it.
 
@@ -223,9 +227,10 @@ Bright Side differs, ADR-0011 and ADR-0012 say so and why. The values are in
 - **Nothing about a real house**: no coordinates, addresses, entity lists,
   horizon files or recorded readings, anywhere, including issues and commit
   messages (ADR-0002). Tests use `tests/synthetic.py`.
-- **Read only**: no calls to services of other integrations, no actuators
-  (ADR-0002). The one exception is `weather.get_forecasts` for the source in
-  ADR-0007.
+- **Read only**: no calls to actions of other integrations, no actuators
+  (ADR-0002, ADR-0013). The one exception is `weather.get_forecasts` for the
+  source in ADR-0007. Controlling the battery needs an ADR of its own first,
+  and there is never more than one controller.
 - **`engine/` imports the standard library and itself, nothing else**; the
   manifest has no `requirements` (ADR-0002).
 - **No GPL code** copied or translated (Helios, Swiss Solar Forecast)
@@ -236,9 +241,14 @@ Bright Side differs, ADR-0011 and ADR-0012 say so and why. The values are in
   panels; a surface without panel readings is calculated as one panel
   (ADR-0004).
 - **Learned shading never feeds back into the light** (ADR-0004).
-- **No network access without an opt-in**: the only host is the one in
-  ADR-0006, only after the user chose that source. A further source needs its
+- **No network access without an opt-in**: the only hosts are the one in
+  ADR-0006, after the user chose that source, and the one in ADR-0014, after an
+  administrator agreed to that single run. A further source or host needs its
   own ADR first (ADR-0005).
+- **Consumption, charge, prices and money are private** like the location: not
+  in diagnostics, logs, tests or issues (ADR-0013).
+- **Recalculated forecasts are marked and never count** for the hit rate or the
+  cautious value (ADR-0014).
 - **The card works without being arranged**, and its configuration holds only
   what differs from the automatic layout. `bright_side/layout` returns no
   location and no readings (ADR-0011).

@@ -53,3 +53,5 @@ becomes `Superseded by ADR-NNNN`.
 - [0010 — Compare the light with a weather station](0010-compare-with-a-weather-station.md)
 - [0011 — The card draws the house from what the integration knows](0011-the-card-shows-the-house.md)
 - [0012 — An optional page in the sidebar, built on the card](0012-a-page-in-the-sidebar.md)
+- [0013 — Bright Side becomes the energy centre of the house, in stages](0013-energy-centre-in-stages.md)
+- [0014 — Bright Side keeps a history, and can fetch the past](0014-a-history-of-its-own.md)
