@@ -64,7 +64,7 @@ The card on a dashboard has none. Decided by: owner.
 
 ## Amendment 2027-01-01 (energy centre)
 
-Point 1 said "no prices" and "no batteries". Showing and calculating with
+Point 1 ruled out batteries and prices. Showing and calculating with
 consumption, grid, battery and prices is allowed now, and so is a suggestion for
 the battery. Moving something is still not; for the battery that takes an ADR of
 its own. Points 2 to 4 stay as they are. Decided by: ADR-0013.
