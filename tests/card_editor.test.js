@@ -18,6 +18,7 @@ function editorWith(config = {}, { arrangement = {}, arrangeOnly = false } = {})
     arrangeOnly,
     _plant: { ...GABLE, arrangement },
     _hass: { user: { is_admin: true } },
+    classList: { toggle: vi.fn() },
     _panel: { scrollIntoView: vi.fn(), querySelector: () => ({ focus: vi.fn() }) },
     _render: () => (editor._layout = layoutOf(editor._plant, editor._shown, { latitude: 50, names: true, spots: true, around: STEP.x })),
     dispatchEvent: (event) => told.push(event),
@@ -38,6 +39,14 @@ function press(editor, item, key) {
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
+
+it('is dark and light with Home Assistant, also while it is open', () => {
+  const { editor } = editorWith();
+  for (const darkMode of [true, false, true]) {
+    editor.hass = { ...editor._hass, themes: { darkMode } };
+    expect(editor.classList.toggle).toHaveBeenLastCalledWith('dark', darkMode);
+  }
+});
 
 describe('letting go', () => {
   it('drops inside of the picture; outside it was a change of mind, but not for a surface', () => {

@@ -156,6 +156,8 @@ export const PAGE_STYLE = `
   .panel-row { display: grid; grid-template-columns: minmax(2.5em, max-content) minmax(40px, 1fr) 3.4em 3.2em 20px; align-items: center; gap: 8px; width: 100%;
     min-height: 44px; padding: 0 4px 0 8px; border: 0; border-radius: 8px; background: none; font: inherit; color: inherit; text-align: start;
     cursor: pointer; }
+  /* A mark beside a name does not move the bar: lengths are compared. */
+  .box:has(.label .mark) .panel-row { grid-template-columns: minmax(3.5em, max-content) minmax(40px, 1fr) 3.4em 3.2em 20px; }
   .panel-row > .symbol { color: var(--secondary-text-color); }
   .label { display: flex; align-items: center; gap: 8px; max-width: 11em; }
   .label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

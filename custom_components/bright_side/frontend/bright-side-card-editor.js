@@ -121,6 +121,7 @@ export class BrightSideCardEditor extends Base {
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
+    this.classList.toggle('dark', Boolean(hass.themes?.darkMode));
     if (first) {
       follow(hass);
       this._load();
@@ -203,7 +204,6 @@ export class BrightSideCardEditor extends Base {
     const words = (this._words = textFor(languageOf(this._hass)));
     const root = this.shadowRoot ?? this.attachShadow({ mode: 'open' });
     const focus = root.activeElement?.dataset?.focus;
-    this.classList.toggle('dark', Boolean(this._hass.themes?.darkMode));
     if (!this._body) this._build(root);
     const { title, facades, numbers, look, rotate } = this._shown;
     const values = {

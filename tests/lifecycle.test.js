@@ -139,7 +139,7 @@ describe('the editor', () => {
   it('follows the plant while it is open, but not out of a hand', async () => {
     let plant = PLANT;
     const hass = house(() => plant);
-    const editor = Object.assign(new BrightSideCardEditor(), { _render: vi.fn() });
+    const editor = Object.assign(new BrightSideCardEditor(), { _render: vi.fn(), classList: { toggle: vi.fn() } });
     editor.hass = hass;
     editor.connectedCallback();
     await settle();
