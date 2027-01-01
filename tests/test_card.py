@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from http import HTTPStatus
 from pathlib import Path
 from shutil import copytree
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
@@ -303,6 +303,82 @@ async def test_shade_is_accepted_and_forgotten(
 
     assert (await _shade(client, "/forget", **panel))["success"]
     assert await _blocked(client, "roof", "1.1") == {}
+
+
+def _spy_on_years(monkeypatch: pytest.MonkeyPatch) -> Mock:
+    spy = Mock(wraps=card_module.shade_years)
+    monkeypatch.setattr(card_module, "shade_years", spy)
+    return spy
+
+
+async def _panels(client) -> list[dict]:
+    return (await _shade(client))["result"]["panels"]
+
+
+async def test_shade_of_a_year(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    hass_read_only_access_token: str,
+) -> None:
+    """Per panel, also for who may only look; the rest of the answer stays."""
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    panels = await _panels(client)
+    assert [set(p) for p in panels] == [{"surface", "panel", "blocked", "year"}] * 6
+    assert [p["blocked"] for p in panels] == [{}] * 6
+    assert {p["year"]["learned"] for p in panels} == {0}
+    # Only the roof has a horizon.
+    *roof, back, wall = (p["year"]["blocked"] for p in panels)
+    # So low that it takes next to nothing.
+    assert len(set(roof)) == 1 and roof[0] < 0.05
+    assert back == wall == 0
+
+
+async def test_shade_of_a_year_is_kept_until_something_changes(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    freezer: FrozenDateTimeFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spy = _spy_on_years(monkeypatch)
+    shine(hass, NOON, 700, 90, {PANELS[0]: 0.25})
+    await sunny_plant.runtime_data.coordinator.async_refresh()
+    client = await hass_ws_client(hass)
+    panel = {"entry_id": sunny_plant.entry_id, "surface": "roof", "panel": "1.1"}
+    first = await _panels(client)
+    assert await _panels(client) == first
+    assert spy.call_count == 1
+
+    assert (await _shade(client, "/accept", **panel))["success"]
+    accepted = (await _panels(client))[0]["year"]
+    assert spy.call_count == 2
+    assert accepted["learned"] > 0
+
+    assert (await _shade(client, "/forget", **panel))["success"]
+    assert await _panels(client) == first
+    assert spy.call_count == 3
+
+    hass.config.latitude = LATITUDE - 5
+    await _panels(client)
+    assert spy.call_count == 4
+
+    freezer.move_to(dt_util.start_of_local_day() + timedelta(days=1, minutes=1))
+    await _panels(client)
+    assert spy.call_count == 5
+
+
+async def test_a_failed_year_is_calculated_again(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spy = _spy_on_years(monkeypatch)
+    spy.side_effect = [ValueError, {u: None for u in (*PANELS, "back", "wall")}]
+    client = await hass_ws_client(hass)
+    assert not (await _shade(client))["success"]
+    assert [p["year"] for p in await _panels(client)] == [None] * 6
 
 
 async def test_shade_needs_direct_sun(

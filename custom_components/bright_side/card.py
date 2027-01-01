@@ -4,13 +4,16 @@ The card (``frontend/``) reads states like any other. What it cannot read from
 them is which panels belong together, which way they face and what their
 entities are called; the ``bright_side/layout`` command answers that
 (ADR-0011). ``bright_side/forecast`` tells what every panel should deliver
-during the rest of today. ``bright_side/shading`` tells which shade is known,
-and two commands for administrators correct it (ADR-0004).
+during the rest of today. ``bright_side/shading`` tells which shade is known and
+what it takes from the direct sun of a year, and two commands for
+administrators correct it (ADR-0004).
 ``bright_side/changes`` tells open cards when to ask again.
 """
 
 from __future__ import annotations
 
+import asyncio
+from datetime import date
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
@@ -26,6 +29,7 @@ from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
     async_dispatcher_send,
 )
+from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from .const import (
@@ -39,6 +43,8 @@ from .const import (
 )
 from .coordinator import IntegrationConfigEntry
 from .engine.forecast import CURVE_STEP
+from .engine.plant import Surface
+from .engine.shade_year import ShadeYear, shade_years
 from .engine.shading import BIN_AZIMUTH, BIN_ELEVATION
 from .panels import PANEL_ENTITY, PANEL_ID, PANEL_LABEL, panels_of
 
@@ -47,6 +53,13 @@ FRONTEND = Path(__file__).parent / "frontend"
 
 CARD_URL: HassKey[str] = HassKey(f"{DOMAIN}_card_url")
 _CHANGED = f"{DOMAIN}_plant_changed"
+
+# What the shade of a year was calculated from, and the calculation.
+type _YearInput = tuple[
+    tuple[Surface, ...], dict[str, dict[str, float]], float, float, date
+]
+type _Years = asyncio.Future[dict[str, ShadeYear | None]]
+_YEARS: HassKey[dict[str, tuple[_YearInput, _Years]]] = HassKey(f"{DOMAIN}_years")
 
 
 def _fingerprint() -> str:
@@ -284,17 +297,59 @@ def _ws_forecast(
     )
 
 
-@callback
+def _years(
+    hass: HomeAssistant, entry_id: str, wanted: _YearInput
+) -> asyncio.Future[dict[str, ShadeYear | None]]:
+    """The shade of a year, calculated anew only when what it rests on changed.
+
+    The calculation is kept while it runs too, so that windows which ask at
+    the same time share it. It gets copies: the measurement writes the maps on
+    the loop meanwhile.
+    """
+    kept = hass.data.setdefault(_YEARS, {})
+    if (last := kept.get(entry_id)) is not None and last[0] == wanted:
+        # A failed calculation is not an answer to keep.
+        if not last[1].done() or last[1].exception() is None:
+            return last[1]
+    surfaces, maps, latitude, longitude, day = wanted
+    job = hass.async_add_executor_job(
+        shade_years, surfaces, maps, latitude, longitude, day.year
+    )
+    kept[entry_id] = (wanted, job)
+    return job
+
+
+def _rounded(year: ShadeYear | None) -> dict[str, float] | None:
+    if year is None:
+        return None
+    return {"blocked": round(year.blocked, 2), "learned": round(year.learned, 2)}
+
+
 @websocket_api.websocket_command(_command("shading"))
-def _ws_shading(
+@websocket_api.async_response
+async def _ws_shading(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Tell which shade is known, per panel and position of the sun."""
+    """Tell which shade is known, per panel and position of the sun.
+
+    ``year`` is what it takes from the direct sun of a cloudless year.
+    """
     if (entry := loaded_entry(hass, connection, msg)) is None:
         return
-    known = entry.runtime_data.coordinator.plant.shading
+    plant = entry.runtime_data.coordinator.plant
+    units = _units(entry)
+    maps = {u: plant.shading[u].blocked() for u in units.values() if u in plant.shading}
+    wanted = (
+        plant.surfaces,
+        maps,
+        hass.config.latitude,
+        hass.config.longitude,
+        dt_util.now().date(),
+    )
+    # Shielded: one window that closes must not cancel it for the others.
+    years = await asyncio.shield(_years(hass, entry.entry_id, wanted))
     connection.send_result(
         msg["id"],
         {
@@ -305,12 +360,12 @@ def _ws_shading(
                     "surface": surface,
                     "panel": label,
                     "blocked": {
-                        key: round(share, 3)
-                        for key, share in known[unit].blocked().items()
+                        key: round(share, 3) for key, share in maps[unit].items()
                     },
+                    "year": _rounded(years[unit]),
                 }
-                for (surface, label), unit in _units(entry).items()
-                if unit in known
+                for (surface, label), unit in units.items()
+                if unit in maps
             ],
         },
     )
