@@ -13,6 +13,10 @@ release notes.
 
 - The page in the sidebar and its pop-ups now wink at you: a short film reference stands beside a few states, always next to the plain words, and *Today* says when the sun has set. Not your thing? An administrator switches it off under *Setup → I have no sense of humour*. The card on a dashboard stays plain.
 
+### Changed
+
+- *Today* on the page: the panels named under *Needs you* are now easy to find on the house. Every panel shows its number and every surface its name, the house has more room on a wide screen, the orange corner stays after sunset, and pointing at, focusing or tapping a row lights up its panel and the other way round. The card on a dashboard stays as it was.
+
 ### Fixed
 
 - The page in the sidebar no longer stops working in a window that was open during an update. It goes on and says that the window has to be reloaded.

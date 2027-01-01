@@ -343,7 +343,9 @@ only administrators can change something.
   verdict. In the first weeks panels in a shade that is not learned yet show up
   here on sunny days; if that shade is normal, say so. Beside it are the card
   with your house, the course of the day and which data is there. The number on
-  the tab is that of the entries under *Needs you*.
+  the tab is that of the entries under *Needs you*. The house there carries the
+  number of every panel, and after sunset the orange corner stays on those that
+  were weak. Point at an entry, or tap it on a phone, and its panel lights up.
 - **Panels** compares the energy of every panel with the best one of its
   surface: today, yesterday, over 7 or 30 days. Tap one for its details.
 - **Forecast** shows what today has brought and should still bring, tomorrow, and

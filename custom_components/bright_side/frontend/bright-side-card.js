@@ -20,7 +20,7 @@ import { besideSun, boxesOf, edgePoint, endRuns, endsOf, hits, pointAt, timeNear
 import { clockIn, languageOf, numberIn } from './format.js';
 import { freshen, freshenNow, watchHands } from './fresh.js';
 import { layoutOf } from './layout.js';
-import { button, failure, isPlain, LOOK, shapes } from './look.js';
+import { button, failure, gently, isPlain, LOOK, shapes } from './look.js';
 import { barsAhead, energyBetween, expectedAt, outlookOf } from './outlook.js';
 import { html, Picture, PICTURE_STYLE, svg, text } from './picture.js';
 import { openDialog } from './popup.js';
@@ -41,6 +41,8 @@ const WAKE = 60 * MINUTE;
 const AGAIN = [5, 10, 20, 30, 60];
 // From this strength a facade is said to be in the sun.
 const LIT = 0.05;
+// The scale of the picture on the page, which has more room for it.
+const ON_PAGE = 1.8;
 
 // The rim of the tile, in pixels from its edge: the line of the day with the
 // times at its ends, the letters of the compass, and where the content begins.
@@ -151,6 +153,9 @@ export class BrightSideCard extends Base {
   onPage = false;
   // Said by the page: whether its pop-ups show short references (ADR-0002).
   _quips = false;
+  // Of the page: the panels its list names as weak, and the one it points at.
+  _weak = new Set();
+  _spot = null;
 
   static getStubConfig() {
     return {};
@@ -419,10 +424,15 @@ export class BrightSideCard extends Base {
     }
 
     const { latitude } = this._hass.config ?? {};
-    const layout = layoutOf(this._plant, arrangedConfig(this._config, this._plant.arrangement), { latitude });
+    const layout = layoutOf(this._plant, arrangedConfig(this._config, this._plant.arrangement), { latitude, numbered: this.onPage });
     const picture = new Picture(layout, words, {
       numbers: this._config.numbers !== false, radius: look === 'bubble' ? 8 : 4,
+      ids: this.onPage, ...(this.onPage ? { largest: ON_PAGE } : {}),
     });
+    if (this.onPage) {
+      this._pointing(picture.root);
+      picture.spot(this._spot);
+    }
     const open = (event) => {
       const target = event.target.closest?.('[data-cell], [data-facade]');
       if (!target) return false;
@@ -746,6 +756,41 @@ export class BrightSideCard extends Base {
     if (model) this._dialog.update(model);
   }
 
+  /** Of the page: the panels its list names as weak today. */
+  setWeak(keys) {
+    const weak = new Set(keys);
+    if (weak.size === this._weak.size && [...weak].every((key) => this._weak.has(key))) return;
+    this._weak = weak;
+    if (this._drawn === 'plant') this._renderHouse(this._values(this._at));
+  }
+
+  /** Of the page: light up one panel, none with null; `reveal` scrolls to it. */
+  highlight(key, { reveal = false } = {}) {
+    this._spot = key;
+    if (this._drawn !== 'plant') return;
+    const { picture } = this._parts;
+    picture.spot(key);
+    if (reveal) picture.cells.get(key)?.element.scrollIntoView({ block: 'nearest', behavior: gently() });
+  }
+
+  /** Tell the page which panel a mouse or the keyboard is on. */
+  _pointing(root) {
+    const tell = (by, target) => this.dispatchEvent(new CustomEvent('bright-side-spot', {
+      detail: { by, key: target?.closest?.('[data-cell]')?.dataset.cell ?? null },
+    }));
+    root.addEventListener('pointerover', (event) => {
+      if (event.pointerType === 'mouse') tell('hover', event.target);
+    });
+    root.addEventListener('pointerleave', (event) => {
+      if (event.pointerType === 'mouse') tell('hover', null);
+    });
+    // Not after a click or a tap: the panel would stay lit behind its pop-up.
+    root.addEventListener('focusin', (event) => {
+      if (event.target.matches?.(':focus-visible') ?? true) tell('focus', event.target);
+    });
+    root.addEventListener('focusout', () => tell('focus', null));
+  }
+
   /** Draw the plant with an arrangement that has just been stored. */
   arrange(arrangement) {
     this._take({ ...this._plant, arrangement });
@@ -828,16 +873,20 @@ export class BrightSideCard extends Base {
       const exact = `${this._number(value, over ? 1 : 0)}\u00a0${over ? 'kWh' : 'W'}`;
       const amount = value === null ? words('unknown') : ahead ? words('about', { value: exact }) : exact;
       // At night nothing is missing; a panel that has not delivered yet cannot be weak.
+      // After sunset the corner stays on what the list of the page names.
+      const listed = this.onPage && value !== null && this._weak.has(c.key);
       const state = value === null ? (up || over ? 'unknown' : undefined)
+        : over && listed ? 'weak'
         : ahead && states.get(c.key) === 'weak' ? undefined
         : states.get(c.key);
-      const said = { known: 'knownShade', weak: 'weakShade' }[state];
+      const said = over && listed ? undefined : { known: 'knownShade', weak: 'weakShade' }[state];
+      const was = listed && (over || state !== 'weak');
       return [c.key, {
         // Before sunrise there is nothing to tell, and zeros are no news.
         text: up || over ? this._number(value, over ? 1 : 0) : '',
         share: (value ?? 0) / c.rated / most,
         state,
-        label: [`${this._name(c)}: ${amount}`, said && words(said)].filter(Boolean).join(', '),
+        label: [`${this._name(c)}: ${amount}`, said && words(said), was && words('weakToday')].filter(Boolean).join(', '),
       }];
     })));
     const { latitude, longitude } = this._hass.config ?? {};

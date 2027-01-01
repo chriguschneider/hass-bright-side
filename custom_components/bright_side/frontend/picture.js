@@ -14,6 +14,10 @@ const LARGEST = 1.3;
 const TEXT = 14;
 const READABLE = 11;
 const SMALLEST = 8.5;
+// The number of a panel and the name of a surface on the page: size in units,
+// pixels at the least, and the largest size there is room for.
+const ID = { size: 10.5, readable: 9, largest: 13, smallest: 6 };
+const TITLE = { size: 11, readable: 10, largest: 14 };
 // Names along the facades: their usual and largest size, and the width of a
 // letter of size 1.
 const NAME = 12;
@@ -96,6 +100,10 @@ export const PICTURE_STYLE = `
     pointer-events: none; user-select: none; -webkit-user-select: none; }
   svg.house .value { fill: var(--bs-on-panel); font-size: var(--value-size, ${TEXT}px); font-weight: 600; }
   svg.house .name { font-size: 11px; }
+  svg.house .title { font-size: var(--title-size, ${TITLE.size}px); }
+  svg.house .id { fill: var(--bs-on-panel); font-size: var(--id-size, ${ID.size}px); }
+  svg.house .unknown .id { fill: var(--primary-text-color); }
+  svg.house.unnumbered .id { display: none; }
   svg.house .frame { fill: var(--bs-block); stroke: var(--bs-line); }
   svg.house .cell, svg.house .facade { cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; }
   svg.house .panel { fill: var(--bs-panel); transition: fill 0.15s; }
@@ -132,6 +140,12 @@ export const PICTURE_STYLE = `
     stroke-linejoin: round; }
   svg.house .obstacle .dark { fill: var(--bs-panel); stroke: none; }
   svg.house.plain .value, svg.house.far .value { display: none; }
+  /* Found from a list: the others step back, and it has a rim of its own. */
+  svg.house .cell { transition: opacity 0.15s; }
+  svg.house.spotting .cell:not(.spot) { opacity: 0.35; }
+  svg.house .cell.spot .panel { stroke: var(--bs-yield); stroke-width: 3; }
+  /* Scrolled to, it stays clear of the header and of the tabs at the bottom. */
+  svg.house .cell { scroll-margin: 80px 0; }
 `;
 
 /** Where the value of a whole surface stands: not under a chimney. */
@@ -148,12 +162,18 @@ function freeLine(cell, obstacles) {
  *
  * `labels` draws what the editor needs: the names of surfaces and facades, the
  * places for new facades, and the labels of the panels in place of their values.
+ * `ids` is for the page: names of surfaces, and the label above every value.
+ * `largest` is the scale the picture may be drawn at.
  */
 export class Picture {
-  constructor(layout, words, { margin = 0, labels = false, numbers = true, radius = 8 } = {}) {
+  constructor(layout, words, { margin = 0, labels = false, numbers = true, radius = 8, ids = false, largest = LARGEST } = {}) {
     this.layout = layout;
     this.labels = labels;
     this.radius = radius;
+    this.ids = ids;
+    this.largest = largest;
+    this.numbered = [];
+    this.titles = [];
     const { box } = layout;
     this.width = box.w + 2 * margin;
     this.cells = new Map();
@@ -166,7 +186,7 @@ export class Picture {
       viewBox: [box.x - margin, box.y - margin, this.width, box.h + 2 * margin].join(' '),
       role: 'group',
       'aria-label': words('picture'),
-      style: `max-width: ${Math.round(this.width * LARGEST)}px`,
+      style: `max-width: ${Math.round(this.width * largest)}px`,
     });
     this.root.append(
       svg('defs', {}, svg(
@@ -243,6 +263,11 @@ export class Picture {
     const group = svg('g', { class: 'block', transform: `translate(${block.x} ${block.y})` });
     group.append(svg('rect', { class: 'frame', width: block.w, height: block.h, rx: this.radius + 2 }));
     if (this.labels) group.append(text(block.surface.name, { class: 'name', x: block.w / 2, y: 12.5 }));
+    if (this.ids) {
+      const title = text(block.surface.name, { class: 'title', x: block.w / 2, y: 12.5 });
+      this.titles.push({ element: title, name: block.surface.name, room: block.w - 4 });
+      group.append(title);
+    }
     const obstacles = block.obstacles.map((o) => {
       const shape = obstacleShape({ ...o, towards: block.ridge }, words(o.type));
       shape.dataset.obstacle = o.index;
@@ -265,8 +290,9 @@ export class Picture {
     const shape = { x, y, width: w, height: h, rx: this.radius };
     const middle = x + w / 2;
     const line = label ? y + h / 2 - 2 : freeLine(cell, block.obstacles);
+    const numbered = this.ids && Boolean(label);
     const value = text(this.labels && label ? shortLabel(label, w) : '', {
-      class: 'value', x: middle, y: (this.labels ? y + h / 2 : line) + 5,
+      class: 'value', x: middle, y: numbered ? y + h - 11 : (this.labels ? y + h / 2 : line) + 5,
     });
     const bar = { x: x + 5, y: y + h - 7, width: w - 10, height: 3.5, rx: 1.75 };
     const fill = svg('rect', { ...bar, class: 'fill', width: 0 });
@@ -281,6 +307,12 @@ export class Picture {
       svg('path', { class: 'shaded', d: SHADE, transform: `translate(${x + w - 12} ${y + 1.5}) scale(0.45)` }),
       value,
     );
+    if (numbered) {
+      // Below the corner, so that a long one does not run into it.
+      const id = text(shortLabel(label, w), { class: 'id', x: middle, y: y + 19 });
+      this.numbered.push({ element: id, label, room: w - 4 });
+      element.append(id);
+    }
     if (label) {
       element.prepend(svg('title'));
       element.firstChild.textContent = label;
@@ -305,6 +337,30 @@ export class Picture {
     }
   }
 
+  /** Numbers and names of the page, as large as the drawing asks for. */
+  writeIds(scale) {
+    const sizeOf = ({ size, readable, largest }) => Math.min(Math.max(size, readable / scale), largest);
+    const [id, title] = [sizeOf(ID), sizeOf(TITLE)];
+    this.root.style.setProperty('--id-size', `${id.toFixed(1)}px`);
+    this.root.style.setProperty('--title-size', `${title.toFixed(1)}px`);
+    this.root.classList.toggle('unnumbered', id * scale < ID.smallest);
+    for (const { element, label, room } of this.numbered) element.textContent = shortLabel(label, (room * 6.6) / (id * LETTER));
+    for (const { element, name, room } of this.titles) {
+      const letters = Math.max(2, Math.floor(room / (title * LETTER)));
+      element.textContent = name.length > letters ? `${name.slice(0, letters - 1)}…` : name;
+      // Counted letters are a guess: a name of wide ones is measured.
+      for (let keep = element.textContent.length - 2; keep > 0 && element.getComputedTextLength?.() > room; keep--) {
+        element.textContent = `${name.slice(0, keep)}…`;
+      }
+    }
+  }
+
+  /** Light up one panel and let the others step back; without one, none does. */
+  spot(key) {
+    this.root.classList.toggle('spotting', this.cells.has(key));
+    for (const [own, { element }] of this.cells) element.classList.toggle('spot', own === key);
+  }
+
   /** `strength` of the sun on a facade, 0 to 1, null when nobody knows. */
   setBar(id, strength, label) {
     const bar = this.bars.get(id);
@@ -316,7 +372,8 @@ export class Picture {
   /** Keep the numbers readable when the picture is drawn small, or drop them. */
   fit(width) {
     if (!width) return;
-    const scale = Math.min(LARGEST, width / this.width);
+    const scale = Math.min(this.largest, width / this.width);
+    if (this.ids) this.writeIds(scale);
     if (this.labels) return void this.write(Math.min(Math.max(NAME, READABLE / scale), LARGEST_NAME));
     const narrow = Math.min(...[...this.cells.values()].map((c) => c.room), 32);
     const size = Math.min(Math.max(TEXT, READABLE / scale), narrow / 1.75);
