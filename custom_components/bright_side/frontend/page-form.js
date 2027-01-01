@@ -2,29 +2,37 @@
 //
 // Home Assistant loads its own form with the dashboards; on a page that is
 // opened directly nobody has loaded it. This one knows what the editor of the
-// card asks for: text, numbers, yes or no, and a choice.
+// card asks for: text, numbers, yes or no, and a choice. The name is above the
+// field and what is wrong below it.
 
+import { mark } from './icons.js';
 import { html } from './picture.js';
 
 export const FORM_TAG = 'bright-side-form';
 
 const STYLE = `
-  label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-height: 44px; margin: 8px 0; }
-  label span { color: var(--secondary-text-color); }
-  select, input { font: inherit; color: inherit; box-sizing: border-box; max-width: 100%; border: 1px solid var(--divider-color); border-radius: 22px;
-    background: var(--card-background-color); }
-  select, input:not([type='checkbox']) { min-height: 44px; padding: 0 16px; }
-  input[type='number'] { width: 7em; }
-  input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--bs-panel); }
-  :is(select, input):focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: 2px; }
+  .field { display: grid; gap: 4px; max-width: 480px; margin: 12px 0; }
+  .field > span:first-child { font-weight: 600; }
+  .field.check { display: flex; align-items: center; gap: 12px; min-height: 44px; margin: 0; }
+  .field.check > span:first-child { order: 1; font-weight: 400; }
+  select, input { font: inherit; color: inherit; box-sizing: border-box; width: 100%; min-height: 44px; padding: 0 12px;
+    border: 1px solid var(--bs-field); border-radius: 8px; background: var(--card-background-color); }
+  input[type='number'] { max-width: 160px; }
+  input[type='checkbox'] { flex: none; width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--bs-act); }
+  .wrong :is(select, input) { border: 2px solid var(--bs-problem); padding: 0 11px; }
+  .wrong-text { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 `;
 
 const Base = globalThis.HTMLElement ?? class {};
+// Several forms can be in one document.
+let count = 0;
 
 export class BrightSideForm extends Base {
   _data = {};
   _fields = new Map();
   computeLabel = (field) => field.name;
+  // As of `ha-form`: what to say about a mistake the server has found.
+  computeError = (error) => error;
 
   set hass(_) {}
 
@@ -40,7 +48,7 @@ export class BrightSideForm extends Base {
 
   set data(data) {
     this._data = data;
-    for (const [name, input] of this._fields) {
+    for (const [name, { input }] of this._fields) {
       const value = data[name];
       if (input.type === 'checkbox') input.checked = Boolean(value);
       // A number that is being typed stays as it is typed.
@@ -48,9 +56,28 @@ export class BrightSideForm extends Base {
     }
   }
 
-  /** Whether every field holds what it may hold; says so at the first that does not. */
+  /** What is wrong, by field: { name: text }. What was typed stays. */
+  set error(errors) {
+    for (const [name, field] of this._fields) this._say(field, errors?.[name] && this.computeError(errors[name]));
+  }
+
+  /** Whether every field holds what it may hold; says below each what is wrong, and goes to the first. */
   reportValidity() {
-    return [...this._fields.values()].every((input) => input.reportValidity());
+    const wrong = [...this._fields.values()].filter((field) => !this._check(field));
+    wrong[0]?.input.focus();
+    return !wrong.length;
+  }
+
+  _check(field) {
+    const right = field.input.checkValidity();
+    this._say(field, right ? null : field.input.validationMessage);
+    return right;
+  }
+
+  _say({ root, input, said }, text) {
+    root.classList.toggle('wrong', Boolean(text));
+    input.setAttribute('aria-invalid', String(Boolean(text)));
+    said.replaceChildren(...(text ? [mark('problem'), html('span', { textContent: text })] : []));
   }
 
   _read(input) {
@@ -63,19 +90,28 @@ export class BrightSideForm extends Base {
     this._fields.clear();
     this.replaceChildren(html('style', { textContent: `${FORM_TAG} { display: block; ${STYLE} }` }), ...this._schema.map((field) => {
       const { boolean, number, select } = field.selector;
+      const id = `wrong-${++count}`;
       const input = select
         ? html('select', {}, ...select.options.map(({ value, label }) => html('option', { value, textContent: label })))
         : html('input', { type: boolean ? 'checkbox' : number ? 'number' : 'text' });
       if (number) Object.assign(input, { min: number.min, max: number.max, step: number.step, inputMode: 'decimal' });
-      this._fields.set(field.name, input);
+      input.required = Boolean(field.required);
+      input.setAttribute('aria-describedby', id);
+      const said = html('span', { id, className: 'wrong-text', attributes: { role: 'status' } });
+      const root = html('label', { className: boolean ? 'field check' : 'field' }, html('span', { textContent: this.computeLabel(field) }), input, said);
+      const entry = { root, input, said };
+      this._fields.set(field.name, entry);
       input.addEventListener(select || boolean ? 'change' : 'input', () => {
-        if (!input.checkValidity()) return;
+        // Somebody is at it: what was wrong is said again when it is done.
+        this._say(entry, null);
+        if (!field.required && !input.checkValidity()) return;
         const value = { ...this._data, [field.name]: this._read(input) };
         if (value[field.name] === undefined) delete value[field.name];
         this._data = value;
         this.dispatchEvent(new CustomEvent('value-changed', { detail: { value } }));
       });
-      return html('label', { className: boolean ? 'check' : '' }, html('span', { textContent: this.computeLabel(field) }), input);
+      input.addEventListener('blur', () => this._check(entry));
+      return root;
     }));
     this.data = this._data;
   }

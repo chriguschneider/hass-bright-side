@@ -18,6 +18,7 @@ function editorWith(config = {}, { arrangement = {}, arrangeOnly = false } = {})
     arrangeOnly,
     _plant: { ...GABLE, arrangement },
     _hass: { user: { is_admin: true } },
+    classList: { toggle: vi.fn() },
     _panel: { scrollIntoView: vi.fn(), querySelector: () => ({ focus: vi.fn() }) },
     _render: () => (editor._layout = layoutOf(editor._plant, editor._shown, { latitude: 50, names: true, spots: true, around: STEP.x })),
     dispatchEvent: (event) => told.push(event),
@@ -38,6 +39,14 @@ function press(editor, item, key) {
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
+
+it('is dark and light with Home Assistant, also while it is open', () => {
+  const { editor } = editorWith();
+  for (const darkMode of [true, false, true]) {
+    editor.hass = { ...editor._hass, themes: { darkMode } };
+    expect(editor.classList.toggle).toHaveBeenLastCalledWith('dark', darkMode);
+  }
+});
 
 describe('letting go', () => {
   it('drops inside of the picture; outside it was a change of mind, but not for a surface', () => {
@@ -99,6 +108,24 @@ describe('what is saved', () => {
     expect(layoutOf(renamed, saved()).blocks.map((b) => b.move)).toEqual(layoutOf(GABLE, saved()).blocks.map((b) => b.move));
     editor._changeGeneral({ title: 'Roof' });
     expect(saved().title).toBe('Roof');
+  });
+
+  it('comes from the form of one area, and leaves the others as they are', () => {
+    const { editor, saved } = editorWith({ rotate: 90, title: 'Roof', numbers: false });
+    editor._changeGeneral({ look: 'bubble', title: 'House' });
+    expect(saved()).toEqual({ ...base, rotate: 90, title: 'House', numbers: false, look: 'bubble' });
+    editor._changeGeneral({ rotate: '0' });
+    expect(saved()).toEqual({ ...base, title: 'House', numbers: false, look: 'bubble' });
+  });
+
+  it('can be undone once something was taken away, until the next change', () => {
+    const config = { obstacles: [chimney('south_roof')] };
+    const { editor } = editorWith(config);
+    const before = editor._config;
+    editor._arrange({ ...base }, 'Chimney removed.');
+    expect(editor._undone).toEqual({ text: 'Chimney removed.', config: before });
+    editor._changeGeneral({ title: 'Roof' });
+    expect(editor._undone).toBeNull();
   });
 });
 

@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from http import HTTPStatus
+from types import MappingProxyType
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 from homeassistant.components import frontend
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntryState, ConfigSubentry
 from homeassistant.const import EVENT_PANELS_UPDATED
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
@@ -401,6 +402,41 @@ async def test_nonsense_is_not_stored(
     assert await _stored(client) == {}
 
 
+async def test_a_draft_may_still_have_what_is_gone(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """Somebody removed a surface while another window was arranging it."""
+    surface = next(s for s in SUBENTRIES if s["subentry_id"] == "back")
+    shed = ConfigSubentry(
+        data=MappingProxyType(dict(surface["data"])),
+        subentry_type=surface["subentry_type"],
+        title="Shed",
+        unique_id=None,
+    )
+    hass.config_entries.async_add_subentry(sunny_plant, shed)
+    await hass.async_block_till_done()
+    hass.config_entries.async_remove_subentry(sunny_plant, shed.subentry_id)
+    await hass.async_block_till_done()
+
+    client = await hass_ws_client(hass)
+    reply = await _store(
+        client,
+        sunny_plant,
+        {
+            "surfaces": {shed.subentry_id: {"columns": 2}, "roof": {"mirror": True}},
+            "obstacles": [{**CHIMNEY, "surface": shed.subentry_id}, CHIMNEY],
+        },
+    )
+    expected = {
+        "surfaces": {"roof": {"mirror": True}},
+        "obstacles": [{**CHIMNEY, "surface": "back"}],
+    }
+    assert reply["result"] == expected
+    assert await _stored(client) == expected
+
+
 async def test_an_unknown_surface_is_refused(
     hass: HomeAssistant,
     sunny_plant: MockConfigEntry,
@@ -634,3 +670,39 @@ async def test_only_administrators_change_facades(
     )
     assert (await client.receive_json())["error"]["code"] == "unauthorized"
     assert "south" in sunny_plant.subentries
+
+
+# --- The switch on the page, with the requests of flow.js ---------------------
+
+OPTIONS = "/api/config/config_entries/options/flow"
+
+
+async def test_the_page_takes_itself_out_of_the_sidebar(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_client: ClientSessionGenerator,
+    hass_read_only_access_token: str,
+) -> None:
+    """It sends back what the form was opened with, so nothing else changes."""
+    await _switch(hass, sunny_plant, True)
+    before = dict(sunny_plant.options)
+    start = {"handler": sunny_plant.entry_id}
+    reader = await hass_client(hass_read_only_access_token)
+    assert (await reader.post(OPTIONS, json=start)).status == HTTPStatus.UNAUTHORIZED
+
+    http = await hass_client()
+    form = await (await http.post(OPTIONS, json=start)).json()
+    given = {}
+    for field in form["data_schema"]:
+        suggested = (field.get("description") or {}).get("suggested_value")
+        value = suggested if suggested is not None else field.get("default")
+        if value is not None:
+            given[field["name"]] = value
+    assert given[CONF_SIDEBAR] is True
+    response = await http.post(
+        f"{OPTIONS}/{form['flow_id']}", json={**given, CONF_SIDEBAR: False}
+    )
+    assert (await response.json())["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert sunny_plant.options == {**before, CONF_SIDEBAR: False}
+    assert _panel(hass) is None

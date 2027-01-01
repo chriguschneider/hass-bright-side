@@ -77,6 +77,16 @@ export const arrangedConfig = (config, stored) => (isArranged(config) ? config :
 export const withoutArrangement = (config) =>
   Object.fromEntries(Object.entries(config).filter(([key]) => !ARRANGEMENT.includes(key)));
 
+// What the editor of a card sets; anything else in it belongs to somebody else.
+const OWN = ['title', 'look', 'numbers', 'facades', ...ARRANGEMENT];
+
+/** Whether anything of a card was set. */
+export const isSet = (config) => OWN.some((key) => config[key] !== undefined);
+
+/** A card as it was added; what Home Assistant keeps in it stays. */
+export const withoutSettings = (config) =>
+  Object.fromEntries(Object.entries(config).filter(([key]) => !OWN.includes(key)));
+
 const same = (a, b) => a[0] === b[0] && a[1] === b[1];
 const isEmpty = (o) => !Object.keys(o).length;
 
@@ -104,6 +114,28 @@ export function byId(config, surfaces) {
       return meant.length === 1 ? { ...o, surface: meant[0].id } : o;
     });
   }
+  return next;
+}
+
+/**
+ * An arrangement without what the plant no longer has, in the order in which the
+ * integration returns it (`current` in arrangement.py).
+ */
+export function withoutGone(config, { surfaces, facades = [] }) {
+  const named = (key, all) => all.filter(({ id, name }) => id === key || name === key);
+  const next = { ...config };
+  if (config.surfaces) {
+    next.surfaces = Object.fromEntries(Object.entries(config.surfaces).flatMap(([key, { panels = {}, ...changes }]) => {
+      const meant = named(key, surfaces);
+      const places = Object.entries(panels).filter(([label]) => meant.some((s) => s.panels.some((p) => p.label === label)));
+      if (places.length) changes.panels = Object.fromEntries(places);
+      return meant.length && !isEmpty(changes) ? [[key, changes]] : [];
+    }));
+    if (isEmpty(next.surfaces)) delete next.surfaces;
+  }
+  if (config.obstacles) next.obstacles = config.obstacles.filter((o) => named(o.surface, surfaces).length);
+  if (config.hidden_facades) next.hidden_facades = config.hidden_facades.filter((key) => named(key, facades).length);
+  for (const key of ['obstacles', 'hidden_facades']) if (!next[key]?.length) delete next[key];
   return next;
 }
 

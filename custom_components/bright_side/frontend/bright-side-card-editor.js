@@ -4,18 +4,20 @@
 // a phone, and not everybody can drag. Only facades stay where their direction
 // puts them; they can be tapped, and added where there is none.
 
-import { follow, PLANT_CHANGED, tellChanged } from './changes.js';
-import { COLORS } from './colors.js';
+import { follow, PLANT_CHANGED, reasonOf, tellChanged } from './changes.js';
+import { COLORS, DARK_COLORS } from './colors.js';
 import {
-  arrangedConfig, byId, isArranged, settingsOf, validateConfig, withFacade, withNewObstacle, withObstacle, withOptions,
-  withoutArrangement, withoutLayout, withoutObstacle, withoutSurface, withPanel, withSettings, withSurface,
+  arrangedConfig, byId, isArranged, isSet, settingsOf, validateConfig, withFacade, withNewObstacle, withObstacle, withOptions,
+  withoutArrangement, withoutLayout, withoutObstacle, withoutSettings, withoutSurface, withPanel, withSettings, withSurface,
 } from './config.js';
 import { ask } from './day.js';
 import { nameFor, nameKey, plantWhen, removeFacade, saveFacade } from './facades.js';
 import { languageOf } from './format.js';
 import { holdWhile } from './fresh.js';
+import { icon } from './icons.js';
 import { isHidden, layoutOf, STEP } from './layout.js';
-import { button, cellKey, html, Picture, PICTURE_STYLE, svg } from './picture.js';
+import { button, failure, gently, isPlain, LOOK, outcome, shapes, withdraw } from './look.js';
+import { cellKey, html, Picture, PICTURE_STYLE, svg } from './picture.js';
 import { textFor } from './text.js';
 
 export const EDITOR_TAG = 'bright-side-card-editor';
@@ -28,36 +30,44 @@ const KINDS = ['dormer', 'chimney', 'window'];
 const FIXED = ['facade', 'spot'];
 const half = (value) => Math.round(value * 2) / 2;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
-// What went wrong has to be seen, also on a phone where it is below the button.
-const tell = (note, message) => {
-  note.textContent = message;
-  note.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+// The areas of the editor of a card in the order all cards of this family
+// have: [name, icon, fields of its form].
+const AREAS = [['What', 'house', ['rotate']], ['Look', 'look', ['look', 'title']], ['Content', 'content', ['numbers', 'facades']]];
+const HELP = 'https://github.com/chriguschneider/hass-bright-side#the-card';
+// What came of it has to be seen, also on a phone where it is below the button.
+const tell = (note, said) => {
+  note.replaceChildren(...outcome(said));
+  note.scrollIntoView({ block: 'nearest', behavior: gently() });
 };
 
 const STYLE = `
-  :host { display: block; }
-  h3 { margin: 16px 0 4px; font-size: 1em; font-weight: 500; }
-  p { margin: 4px 0 8px; color: var(--secondary-text-color); }
-  .area { border: 1px solid var(--divider-color); border-radius: 8px; padding: 4px; }
-  .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
-  button { font: inherit; color: var(--primary-text-color); background: none; border: 1px solid var(--primary-color);
-    border-radius: 22px; min-height: 44px; padding: 0 16px; cursor: pointer; }
-  button:focus-visible { outline: 2px solid var(--primary-color); }
-  button:disabled { opacity: 0.5; cursor: default; }
-  button.sure { border-color: var(--error-color, #db4437); }
+  :host { display: block; color: var(--primary-text-color); font-size: 15px; line-height: 1.4; --bs-line: color-mix(in srgb, var(--bs-panel) 45%, transparent);${COLORS} }
+  :host(.dark) {${DARK_COLORS} }
+  ${LOOK}
+  [hidden] { display: none !important; }
+  h3 { margin: 16px 0 8px; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+  p { margin: 0 0 8px; color: var(--secondary-text-color); }
+  strong { font-weight: 600; }
+  .area { border: 1px solid var(--divider-color); border-radius: 8px; padding: 8px; }
+  .buttons { margin: 12px 0; }
+  .undo { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin: 8px 0; }
   h3:focus { outline: none; }
   /* The tabs of the page lie over its lower edge. */
   button, p, .settings { scroll-margin-bottom: calc(8px + var(--bs-below, 0px)); }
-  /* On the page: its steps of text, and buttons like the others there. */
-  :host(.page) h3 { margin: 16px 0 8px; font-size: 15px; font-weight: 600; }
-  :host(.page) p { margin: 0 0 8px; }
-  :host(.page) .area { border-radius: 16px; padding: 8px; }
-  :host(.page) button { border: 0; background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); }
-  :host(.page) button:active { background: color-mix(in srgb, var(--primary-text-color) 15%, transparent); }
-  :host(.page) button.main { background: var(--bs-panel); color: var(--bs-on-panel); font-weight: 600; }
-  :host(.page) button.sure { box-shadow: inset 0 0 0 2px var(--error-color, #db4437); }
-  :host(.page) button:focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: 2px; }
-  :host { --bs-line: color-mix(in srgb, var(--bs-panel) 45%, transparent);${COLORS} }
+
+  /* One area below the other; what is closed says what is set. */
+  .part { border-bottom: 1px solid var(--divider-color); }
+  .part > button { display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: 60px; margin: 0; padding: 8px 0; border: 0;
+    border-radius: 8px; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+  .part > button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .part :is(strong, small) { display: block; }
+  .part small { font-size: 13px; color: var(--secondary-text-color); }
+  .part .round { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--bs-soft); }
+  .part > button > .symbol { color: var(--secondary-text-color); transition: rotate 0.15s; }
+  .part > button[aria-expanded='true'] > .symbol { rotate: 180deg; }
+  @media (hover: hover) { .part > button:hover { background: var(--bs-soft); } }
+  .inside { padding: 4px 0 16px; }
+  .foot { justify-content: space-between; }
   ${PICTURE_STYLE}
   svg.house .value.long { font-size: 10px; }
   svg.house .fill, svg.house .track { display: none; }
@@ -94,6 +104,7 @@ export class BrightSideCardEditor extends Base {
   arrangeOnly = false;
   // The form of Home Assistant, which the page cannot count on.
   createForm = () => document.createElement('ha-form');
+  _forms = {};
 
   setConfig(config) {
     const next = validateConfig(config);
@@ -103,17 +114,19 @@ export class BrightSideCardEditor extends Base {
     this._config = next;
     this._drag = null;
     this._open = null;
+    this._undone = null;
     this._render();
   }
 
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
+    this.classList.toggle('dark', Boolean(hass.themes?.darkMode));
     if (first) {
       follow(hass);
       this._load();
     }
-    else for (const form of [this._general, this._chosenForm]) if (form) form.hass = hass;
+    else for (const form of [...Object.values(this._forms), this._chosenForm]) if (form) form.hass = hass;
   }
 
   connectedCallback() {
@@ -125,14 +138,16 @@ export class BrightSideCardEditor extends Base {
 
   disconnectedCallback() {
     this._letGo?.();
+    withdraw();
     window.removeEventListener(PLANT_CHANGED, this._reread);
   }
 
   async _load() {
     try {
       this._plant = await ask(this._hass, 'layout', this.plantId);
-    } catch {
-      this._failed = true;
+      this._failed = null;
+    } catch (error) {
+      this._failed = reasonOf(error, this._words) === this._words?.('offline') ? 'offline' : 'missing';
     }
     this._render();
   }
@@ -148,7 +163,9 @@ export class BrightSideCardEditor extends Base {
     this._render();
   };
 
-  _save(config) {
+  /** `undone` is what to say when this took something away; it can be brought back. */
+  _save(config, undone = null) {
+    this._undone = undone && { text: undone, config: this._config };
     this._config = config;
     this._render();
     this.dispatchEvent(new CustomEvent('config-changed', { bubbles: true, composed: true, detail: { config } }));
@@ -172,11 +189,12 @@ export class BrightSideCardEditor extends Base {
    * Save a changed arrangement. It is complete, as it was drawn. One that is
    * back to automatic still has to be one, or the house would show again.
    */
-  _arrange(config) {
-    this._save(this._house && !isArranged(config) ? { ...config, surfaces: {} } : config);
+  _arrange(config, undone) {
+    this._save(this._house && !isArranged(config) ? { ...config, surfaces: {} } : config, undone);
   }
 
-  _changeGeneral({ rotate, ...value }) {
+  /** What the form of an area says: only the fields of that area. */
+  _changeGeneral({ rotate = this._shown.rotate, ...value }) {
     const turn = Number(rotate ?? 0);
     if (turn === (this._shown.rotate ?? 0)) this._save(withOptions(this._config, value));
     else this._arrange(withOptions(this._shown, { ...value, rotate: turn }));
@@ -187,39 +205,20 @@ export class BrightSideCardEditor extends Base {
     const words = (this._words = textFor(languageOf(this._hass)));
     const root = this.shadowRoot ?? this.attachShadow({ mode: 'open' });
     const focus = root.activeElement?.dataset?.focus;
-    if (!this._body) {
-      // The general form stays: rebuilding it would take the cursor away
-      // while somebody types the title.
-      const select = (options) => ({
-        select: { mode: 'dropdown', options: Object.entries(options).map(([value, key]) => ({ value, label: words(key) })) },
-      });
-      this._general = this._form(
-        [
-          ...(this.arrangeOnly ? [] : [
-            { name: 'title', selector: { text: {} } },
-            { name: 'facades', selector: { boolean: {} } },
-            { name: 'numbers', selector: { boolean: {} } },
-            { name: 'look', selector: select({ 'home-assistant': 'lookHomeAssistant', bubble: 'lookBubble' }) },
-          ]),
-          { name: 'rotate', selector: select({ 0: 'rotate0', 90: 'rotate90', 180: 'rotate180', 270: 'rotate270' }) },
-        ],
-        (value) => this._changeGeneral(value),
-      );
-      this._body = html('div');
-      this._hintLine = html('p');
-      this._area = html('div', { className: 'area' });
-      // Its width is known only once it is on the screen.
-      if (globalThis.ResizeObserver) new ResizeObserver(() => this._fit()).observe(this._area);
-      this._panel = html('div', { className: 'settings' });
-      this._tools = html('div');
-      root.replaceChildren(html('style', { textContent: STYLE }), this._general, this._body);
-    }
+    if (!this._body) this._build(root);
     const { title, facades, numbers, look, rotate } = this._shown;
-    this._general.data = {
+    const values = {
       title, facades: facades !== false, numbers: numbers !== false, look: look ?? 'home-assistant', rotate: String(rotate ?? 0),
     };
+    for (const [name, , fields] of AREAS) {
+      if (this._forms[name]) this._forms[name].data = Object.fromEntries(fields.map((field) => [field, values[field]]));
+      if (this._parts?.[name]) this._parts[name].said.textContent = this._saysOf(name, values);
+    }
+    if (this._reset) this._reset.hidden = !isSet(this._config);
     if (!this._plant) {
-      this._body.replaceChildren(html('p', { textContent: words(this._failed ? 'missing' : 'loading') }));
+      this._body.replaceChildren(this._failed
+        ? failure(words, { what: words('notShown'), why: words(this._failed), retry: () => this._load() })
+        : shapes(words, ['100%', '180px']));
       return;
     }
     if (!this._plant.surfaces.length) {
@@ -228,7 +227,7 @@ export class BrightSideCardEditor extends Base {
     }
     if (this._panel.parentNode !== this._body) {
       this._body.replaceChildren(
-        this.arrangeOnly ? '' : html('h3', { textContent: words('arrange') }), this._hintLine, this._area, this._panel, this._tools,
+        this._hintLine, this._area, this._panel, this._tools,
       );
     }
     this._area.replaceChildren(this._draw());
@@ -237,6 +236,69 @@ export class BrightSideCardEditor extends Base {
     this._renderPanel();
     this._tools.replaceChildren(...this._buttons());
     if (focus) root.querySelector(`[data-focus='${CSS.escape(focus)}']`)?.focus({ preventScroll: true });
+  }
+
+  /** The parts that stay: rebuilding a form would take the cursor away while somebody types the title. */
+  _build(root) {
+    const words = this._words;
+    const select = (options) => ({
+      select: { mode: 'dropdown', options: Object.entries(options).map(([value, key]) => ({ value, label: words(key) })) },
+    });
+    const selectors = {
+      rotate: select({ 0: 'rotate0', 90: 'rotate90', 180: 'rotate180', 270: 'rotate270' }),
+      look: select({ 'home-assistant': 'lookHomeAssistant', bubble: 'lookBubble' }),
+      title: { text: {} }, numbers: { boolean: {} }, facades: { boolean: {} },
+    };
+    for (const [name, , fields] of this.arrangeOnly ? AREAS.slice(0, 1) : AREAS) {
+      this._forms[name] = this._form(fields.map((field) => ({ name: field, selector: selectors[field] })), (value) => this._changeGeneral(value));
+    }
+    this._body = html('div');
+    this._hintLine = html('p');
+    this._area = html('div', { className: 'area' });
+    // Its width is known only once it is on the screen.
+    if (globalThis.ResizeObserver) new ResizeObserver(() => this._fit()).observe(this._area);
+    this._panel = html('div', { className: 'settings' });
+    this._tools = html('div');
+    const style = html('style', { textContent: STYLE });
+    if (this.arrangeOnly) return void root.replaceChildren(style, this._forms.What, this._body);
+    this._parts = Object.fromEntries(AREAS.map(([name, symbol]) =>
+      [name, this._part(name, symbol, name === 'What' ? [this._body, this._forms.What] : [this._forms[name]])]));
+    this._reset = button({
+      text: words('resetCard'), className: 'plain',
+      sure: { question: words('resetAsk'), text: words('resetThen'), no: words('resetNo'), yes: words('resetYes') },
+      run: () => {
+        this._chosen = null;
+        this._save(withoutSettings(this._config));
+      },
+    });
+    root.replaceChildren(style, ...Object.values(this._parts).map((part) => part.root), html('div', { className: 'buttons foot' },
+      html('a', { className: 'button plain', href: HELP, target: '_blank', rel: 'noreferrer' }, icon('help'), html('span', { textContent: words('help') })), this._reset));
+  }
+
+  /** An area that opens and closes; the first one is open from the start. */
+  _part(name, symbol, children) {
+    const said = html('small');
+    const inside = html('div', { className: 'inside', id: `inside-${name}` }, ...children);
+    const head = html('button', { type: 'button', attributes: { 'aria-controls': inside.id } },
+      html('i', { className: 'round' }, icon(symbol)),
+      html('span', {}, html('strong', { textContent: this._words(`area${name}`) }), said), icon('down'));
+    const open = (on) => {
+      head.setAttribute('aria-expanded', String(on));
+      inside.hidden = !on;
+    };
+    head.addEventListener('click', () => open(inside.hidden));
+    open(name === 'What');
+    return { root: html('section', { className: 'part' }, head, inside), said };
+  }
+
+  /** What is set in an area, in one line. */
+  _saysOf(name, { title, look, numbers, facades }) {
+    const words = this._words;
+    if (name === 'What') return words(isArranged(this._config) ? 'sayOwn' : this._house ? 'sayHouse' : 'sayAutomatic');
+    if (name === 'Look') {
+      return [words(look === 'bubble' ? 'lookBubble' : 'lookHomeAssistant'), title ? words('sayTitle', { value: title }) : words('sayNoTitle')].join(', ');
+    }
+    return [numbers && 'sayNumbers', facades && 'sayFacades'].filter(Boolean).map((key) => words(key)).join(', ') || words('sayNothing');
   }
 
   /** The keys of what there is to say about the picture. */
@@ -513,7 +575,7 @@ export class BrightSideCardEditor extends Base {
     this._render();
     if (!FIXED.includes(this._chosen?.kind)) return;
     // The form of Home Assistant gets its height only when it is drawn.
-    setTimeout(() => this._panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 100);
+    setTimeout(() => this._panel.scrollIntoView({ block: 'nearest', behavior: gently() }), 100);
     // The settings are a long way from the bar for somebody who tabs there.
     if (keys) this._panel.querySelector('h3').focus({ preventScroll: true });
   }
@@ -525,7 +587,7 @@ export class BrightSideCardEditor extends Base {
       event.preventDefault();
       return void this._tap(item, true);
     }
-    const arrow = ARROWS[event.key];
+    const arrow = isPlain(event) && ARROWS[event.key];
     // Only what was chosen moves; otherwise the keys keep scrolling the page.
     if (!arrow || FIXED.includes(item.kind) || JSON.stringify(item) !== JSON.stringify(this._chosen)) return;
     event.preventDefault();
@@ -543,7 +605,7 @@ export class BrightSideCardEditor extends Base {
   // --- Settings of what is chosen ----------------------------------------
 
   _button(name, onclick) {
-    return html('button', { type: 'button', textContent: this._words(name), onclick });
+    return button({ text: this._words(name), run: onclick });
   }
 
   /**
@@ -588,7 +650,7 @@ export class BrightSideCardEditor extends Base {
       ...(surface.panels.length ? [form] : []),
       html('div', { className: 'buttons' }, this._button('reset', () => {
         this._open = null;
-        this._arrange(withoutSurface(this._shown, surface));
+        this._arrange(withoutSurface(this._shown, surface), this._words('surfaceReset', { what: surface.name }));
       })),
     ];
   }
@@ -617,8 +679,9 @@ export class BrightSideCardEditor extends Base {
       title,
       form,
       html('div', { className: 'buttons' }, this._button('remove', () => {
+        const what = this._words(this._shown.obstacles[index].type);
         this._chosen = null;
-        this._arrange(withoutObstacle(this._shown, index));
+        this._arrange(withoutObstacle(this._shown, index), this._words('undone', { what }));
       })),
     ];
   }
@@ -640,7 +703,7 @@ export class BrightSideCardEditor extends Base {
     this._fill = fillShown;
     if (!this._mayAdd) return [title, shown];
 
-    const note = html('p', { attributes: { role: 'status' }, textContent: this._said ?? '' });
+    const note = html('p', { className: 'answer', attributes: { role: 'status' } }, ...outcome(this._said && { ok: true, text: this._said }));
     this._said = null;
     let values = facade
       ? { name: facade.name, azimuth: facade.azimuth, tilt: facade.tilt }
@@ -662,15 +725,16 @@ export class BrightSideCardEditor extends Base {
       form.data = values;
     };
     const known = new Set(facades.map((f) => f.id));
-    const save = () => {
+    const save = (from) => {
       const wanted = { name: values.name?.trim(), azimuth: values.azimuth, tilt: values.tilt };
-      if (form.reportValidity?.() === false) return;
+      if (form.reportValidity?.() === false) return undefined;
       if (!wanted.name || !Number.isFinite(wanted.azimuth) || !Number.isFinite(wanted.tilt)) {
-        tell(note, words('facadeIncomplete'));
-        return;
+        tell(note, { ok: false, text: words('facadeIncomplete') });
+        return undefined;
       }
       const isIt = (f) => (facade ? f.id === facade.id : !known.has(f.id)) && Object.entries(wanted).every(([key, v]) => f[key] === v);
-      this._change(note, {
+      return this._change(note, {
+        from, form,
         send: () => saveFacade(this._hass, this._plant.entry_id, wanted, facade?.id, words),
         done: (plant) => {
           const found = plant.facades.find(isIt);
@@ -679,7 +743,8 @@ export class BrightSideCardEditor extends Base {
         said: facade ? 'facadeChanged' : 'facadeAdded',
       });
     };
-    const remove = () => this._change(note, {
+    const remove = (from) => this._change(note, {
+      from, form,
       send: () => removeFacade(this._hass, this._plant.entry_id, facade.id, words),
       done: (plant) => (plant.facades.some((f) => f.id === facade.id) ? undefined : null),
     });
@@ -689,8 +754,13 @@ export class BrightSideCardEditor extends Base {
       form,
       html('p', { textContent: words('facadeEverywhere') }),
       html('div', { className: 'buttons' },
-        button({ text: words(facade ? 'changeFacade' : 'addFacade'), className: 'main', run: save }),
-        facade ? button({ text: words('removeFacade'), sure: words('removeFacadeSure'), run: remove }) : null),
+        button({ text: words(facade ? 'changeFacade' : 'addFacade'), className: 'main', busy: words('facadeSaving'), run: save }),
+        facade ? button({
+          text: words('removeFacade'), busy: words('facadeRemoving'), run: remove,
+          sure: {
+            question: words('removeFacadeAsk', { facade: facade.name }), text: words('removeFacadeThen'), no: words('removeFacadeNo'), yes: words('removeFacadeYes'),
+          },
+        }) : null),
       note,
     ];
   }
@@ -698,8 +768,9 @@ export class BrightSideCardEditor extends Base {
   /**
    * Change the plant itself: `send` the change and wait for the plant that has
    * it. `done` returns what is chosen then, undefined while it is not there.
+   * `from` is the button that was pressed, `form` the one to say a mistake in.
    */
-  async _change(note, { send, done, said }) {
+  async _change(note, { from, form, send, done, said }) {
     if (this._working) return;
     const words = this._words;
     const chosen = JSON.stringify(this._chosen);
@@ -707,10 +778,11 @@ export class BrightSideCardEditor extends Base {
     const buttons = this._panel.querySelectorAll('button');
     const work = (on) => {
       this._working = on;
-      for (const b of buttons) b.disabled = on;
+      for (const b of buttons) b.disabled = on && b !== from;
     };
     work(true);
-    note.textContent = words('facadeWorking');
+    note.replaceChildren();
+    form.error = {};
     try {
       await send();
       const plant = await plantWhen(this._hass, this._plant.entry_id, (p) => done(p) !== undefined);
@@ -718,7 +790,7 @@ export class BrightSideCardEditor extends Base {
       // Cards read it again in either case, now or when it is there.
       tellChanged();
       if (!plant) {
-        tell(note, words('facadeSlow'));
+        tell(note, { ok: true, text: words('facadeSlow') });
         return;
       }
       this._plant = plant;
@@ -738,7 +810,8 @@ export class BrightSideCardEditor extends Base {
       }
     } catch (error) {
       work(false);
-      tell(note, words('facadeFailed', { value: error.message }));
+      form.error = error.fields ?? {};
+      tell(note, { ok: false, text: words('facadeFailed', { value: error.message }) });
     }
   }
 
@@ -755,14 +828,27 @@ export class BrightSideCardEditor extends Base {
         })),
       ),
     ];
+    if (this._undone) rows.unshift(this._undoLine(this._undone));
     const whole = this._house || this.arrangeOnly;
     if (isArranged(whole ? this._config : { ...this._config, rotate: undefined })) {
       rows.push(html('div', { className: 'buttons' }, this._button(this._house ? 'resetToHouse' : 'resetAll', () => {
         this._chosen = null;
-        this._save(whole ? withoutArrangement(this._config) : withoutLayout(this._config));
+        this._save(whole ? withoutArrangement(this._config) : withoutLayout(this._config),
+          this._words(this._house ? 'arrangementToHouse' : 'arrangementReset'));
       })));
     }
     return rows;
+  }
+
+  /** What was just taken away, and the way to have it back. */
+  _undoLine({ text, config }) {
+    return html('div', { className: 'undo', attributes: { role: 'status' } }, html('span', { textContent: text }), button({
+      text: this._words('undo'), className: 'plain', focus: 'undo',
+      run: () => {
+        this._chosen = null;
+        this._save(config);
+      },
+    }));
   }
 }
 

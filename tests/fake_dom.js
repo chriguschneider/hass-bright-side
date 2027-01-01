@@ -14,6 +14,7 @@ export class FakeElement extends EventTarget {
   constructor(name) {
     super();
     this.localName = name;
+    this.isConnected = true;
     const names = new Set();
     this.classList = {
       add: (c) => names.add(c),
@@ -24,26 +25,64 @@ export class FakeElement extends EventTarget {
   }
 
   append(...children) {
-    this.children.push(...children);
+    this.children.push(...this.#mine(children));
+  }
+
+  prepend(...children) {
+    this.children.unshift(...this.#mine(children));
   }
 
   replaceChildren(...children) {
-    this.children = children;
+    this.children = this.#mine(children);
+  }
+
+  #mine(children) {
+    for (const child of children) if (child instanceof FakeElement) child.parentNode = this;
+    return children;
+  }
+
+  remove() {
+    if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((c) => c !== this);
+    this.parentNode = null;
+  }
+
+  closest() {
+    return null;
+  }
+
+  /** Of a dialog: it is what was asked last. */
+  showModal() {
+    FakeElement.asked = this;
+  }
+
+  close() {
+    this.dispatchEvent(new Event('close'));
+  }
+
+  /** Press the button with this text; its text is in a span of its own. */
+  press(text) {
+    this.find(text)[0].parentNode.click();
   }
 
   setAttribute(name, value) {
     this.attributes[name] = String(value);
   }
 
+  getAttribute(name) {
+    return this.attributes[name] ?? null;
+  }
+
   getRootNode() {
-    return { activeElement: null };
+    return Object.assign(new FakeElement('root'), { activeElement: FakeElement.focused ?? null });
   }
 
   querySelector() {
     return null;
   }
 
-  focus() {}
+  focus() {
+    FakeElement.focused = this;
+  }
 
   scrollIntoView() {}
 
@@ -73,6 +112,7 @@ export class FakeElement extends EventTarget {
 /** Put it where the modules look for it; `vi.unstubAllGlobals()` takes it away. */
 export function fakeDom(vi) {
   const window = new EventTarget();
+  FakeElement.asked = FakeElement.focused = null;
   vi.stubGlobal('window', window);
   vi.stubGlobal('Node', FakeElement);
   vi.stubGlobal('document', {

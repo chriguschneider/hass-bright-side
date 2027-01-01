@@ -6,14 +6,16 @@
 // are drawn from what it knows, so the page asks for nothing twice.
 
 import { CARD_TAG } from './bright-side-card.js';
-import { PLANT_CHANGED } from './changes.js';
+import { PLANT_CHANGED, reasonOf } from './changes.js';
 import { ask } from './day.js';
 import { clockIn, languageOf, numberIn } from './format.js';
+import { icon, logo, mark } from './icons.js';
+import { isPlain, neighbour, withdraw } from './look.js';
 import { ForecastTab } from './page-forecast.js';
-import { icon, logo, mark } from './page-icons.js';
 import { PanelsTab } from './page-panels.js';
-import { button, empty, keep, SETTINGS } from './page-parts.js';
-import { SetupTab } from './page-setup.js';
+import { button, empty, failure, keep, SETTINGS, shapes } from './page-parts.js';
+import { reviewOf } from './page-review.js';
+import { AREAS, SetupTab } from './page-setup.js';
 import { PAGE_STYLE } from './page-style.js';
 import { ShadeTab } from './page-shade.js';
 import { pageTextFor } from './page-text.js';
@@ -23,18 +25,27 @@ import { html } from './picture.js';
 export const PAGE_TAG = 'bright-side-page';
 
 const REFRESH = 5 * 60_000;
-// Pixels below which there is one column, and below which the tabs do not fit
-// beside the name in every language.
+// Pixels below which there is one column and the tabs are at the bottom, and
+// below which their symbols do not fit beside the name in every language.
 const ONE_COLUMN = 760;
-const TABS_FIT = 860;
+const SYMBOLS_FIT = 940;
 const TABS = { today: TodayTab, panels: PanelsTab, forecast: ForecastTab, shade: ShadeTab, setup: SetupTab };
 const NAMES = { today: 'tabToday', panels: 'tabPanels', forecast: 'tabForecast', shade: 'tabShade', setup: 'tabSetup' };
 
-/** What an address below the page means: { tab, plantId }. */
+/** What an address below the page means: { tab, area, plantId }; an area is a part of the setup. */
 export function placeOf(path, admin) {
-  const [tab, plantId] = String(path ?? '').split('/').filter(Boolean);
+  const [tab, ...rest] = String(path ?? '').split('/').filter(Boolean).map(decoded);
   const known = Object.hasOwn(TABS, tab ?? '') && (tab !== 'setup' || admin);
-  return { tab: known ? tab : 'today', plantId: plantId ? decodeURIComponent(plantId) : null };
+  const area = known && tab === 'setup' && Object.hasOwn(AREAS, rest[0] ?? '') ? rest.shift() : null;
+  return { tab: known ? tab : 'today', area, plantId: rest[0] ?? null };
+}
+
+function decoded(part) {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
 }
 
 const Base = globalThis.HTMLElement ?? class {};
@@ -43,11 +54,18 @@ export class BrightSidePage extends Base {
   tabs = new Map();
   // One column, as on a phone.
   small = false;
+  // What is open in the setup, and since when Home Assistant is out of reach.
+  area = null;
+  lost = null;
+  // How many entries "Needs you" has.
+  count = 0;
+  // How often everything was read anew: what failed is asked for again then.
+  round = 0;
   number = (value, digits) => numberIn(this.hass, value, digits);
   clock = (time) => clockIn(this.hass, time);
   /** A link inside Home Assistant that does not load everything anew. */
-  go = (path, textContent, focus) => {
-    const link = html('a', { href: path, textContent });
+  go = (path, textContent, focus, className = '') => {
+    const link = html('a', { href: path, textContent, className });
     if (focus) link.dataset.focus = focus;
     link.addEventListener('click', (event) => {
       if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -62,6 +80,8 @@ export class BrightSidePage extends Base {
   set hass(hass) {
     const before = this._hass;
     this._hass = hass;
+    if (hass.connected !== false) this.lost = null;
+    else this.lost ??= Date.now();
     if (before && languageOf(before) !== languageOf(hass)) this.build();
     if (this.card) this.card.hass = hass;
     if (!before) this.start();
@@ -90,10 +110,6 @@ export class BrightSidePage extends Base {
     return Boolean(this._hass.user?.is_admin);
   }
 
-  get offline() {
-    return this._hass.connected === false;
-  }
-
   get insight() {
     return this.card.insight;
   }
@@ -115,26 +131,28 @@ export class BrightSidePage extends Base {
     clearInterval(this.timer);
     window.removeEventListener(PLANT_CHANGED, this.refresh);
     this.size.disconnect();
+    withdraw();
   }
 
   // --- Building ---------------------------------------------------------------
 
   start() {
     if (!this._hass || !this._route) return;
-    const { tab, plantId } = placeOf(this._route.path, this.admin);
+    const { tab, area, plantId } = placeOf(this._route.path, this.admin);
+    if (tab !== this.tab || area !== this.area || plantId !== this.plantId) withdraw();
+    if (tab !== this.tab) this.tabs.get(this.tab)?.leave?.();
     if (!this.card || plantId !== this.plantId) {
       this.plantId = plantId;
       this.build();
       this.refresh();
     }
-    if (tab !== this.tab) {
-      const moved = Boolean(this.tab);
-      this.tab = tab;
-      this.showTabs();
-      this.update();
-      // A new tab begins at its top, however far down the last one was.
-      if (moved) this.scrollIntoView({ block: 'start' });
-    }
+    if (tab === this.tab && area === this.area) return;
+    const moved = Boolean(this.tab);
+    Object.assign(this, { tab, area });
+    this.showTabs();
+    this.update();
+    // A new tab begins at its top, however far down the last one was.
+    if (moved) this.scrollIntoView({ block: 'start' });
   }
 
   build() {
@@ -144,26 +162,27 @@ export class BrightSidePage extends Base {
     this.menu = html('button', { type: 'button', className: 'menu', attributes: { 'aria-label': words('menu') } }, icon('menu'));
     this.menu.addEventListener('click', () =>
       this.dispatchEvent(new CustomEvent('hass-toggle-menu', { bubbles: true, composed: true })));
-    this.nav = html('nav', { attributes: { 'aria-label': words('tabs') } });
+    this.nav = html('div', { className: 'tabs', attributes: { role: 'tablist', 'aria-label': words('tabs') } });
+    this.nav.addEventListener('keydown', (event) => this.key(event));
     this.picker = html('select', { hidden: true, attributes: { 'aria-label': words('plant') } });
     this.picker.addEventListener('change', () => this.navigate(this.address(this.tab, this.picker.value)));
-    this.card = Object.assign(document.createElement(CARD_TAG), { plantId: this.plantId, quiet: true });
+    this.card = Object.assign(document.createElement(CARD_TAG), { plantId: this.plantId, onPage: true });
     this.card.setConfig({ look: 'bubble' });
     this.card.addEventListener('bright-side-update', () => this.update());
     this.before = html('div', { className: 'before' });
     this.place = html('div', { className: 'card parked' }, this.card);
     this.content = html('div', { className: 'content' });
     this.wait = html('div', { className: 'wait', attributes: { role: 'status' } });
-    this.notice = html('div', { className: 'notice', attributes: { role: 'status' } });
-    this.main = html('main', {}, this.before, this.place, this.content);
+    this.notice = html('div', { className: 'update', attributes: { role: 'status' } });
+    this.main = html('main', { id: 'panel', attributes: { role: 'tabpanel' } }, this.before, this.place, this.content);
     this.top = html('header', {}, this.menu,
       html('div', { className: 'name' }, logo(), html('h1', { textContent: 'Bright Side' })), this.nav, this.picker);
     root.replaceChildren(html('style', { textContent: PAGE_STYLE }), this.top, this.notice, this.main);
     this.below = false;
     this.card.hass = this._hass;
     this.showMenu();
-    this.fit();
     this.showTabs();
+    this.fit();
   }
 
   /** The menu is always there where the sidebar is not. */
@@ -179,8 +198,9 @@ export class BrightSidePage extends Base {
     if (!this.nav) return;
     const width = this.clientWidth;
     const small = width > 0 && width < ONE_COLUMN;
-    const below = Boolean(this._narrow) || (width > 0 && width < TABS_FIT);
+    const below = Boolean(this._narrow) || small;
     this.classList.toggle('small', small);
+    this.classList.toggle('tight', width > 0 && width < SYMBOLS_FIT && !below);
     if (below !== this.below) {
       this.below = below;
       this.classList.toggle('below', below);
@@ -192,22 +212,44 @@ export class BrightSidePage extends Base {
     this.update();
   }
 
-  address(tab, plantId = this.plantId) {
+  address(tab, plantId = this.plantId, area = null) {
     const root = this._route?.prefix ?? '/bright-side';
-    return `${root}/${tab}${plantId ? `/${encodeURIComponent(plantId)}` : ''}`;
+    return [root, tab, area, plantId && encodeURIComponent(plantId)].filter(Boolean).join('/');
   }
 
+  /** The tabs; on the first one the number of entries under "Needs you". */
   showTabs() {
-    if (!this.nav) return;
-    const links = Object.keys(TABS).filter((tab) => tab !== 'setup' || this.admin).map((tab) => {
-      const link = this.go(this.address(tab), '', tab);
-      link.append(html('i', {}, icon(tab)), html('span', { textContent: this.words(NAMES[tab]) }));
-      if (tab === this.tab) link.setAttribute('aria-current', 'page');
-      return link;
-    });
-    const focus = this.shadowRoot.activeElement?.dataset?.focus;
-    this.nav.replaceChildren(...links);
-    links.find((l) => l.dataset.focus === focus)?.focus({ preventScroll: true });
+    if (!this.nav || !this.tab) return;
+    const { words, count } = this;
+    keep(this.nav, [this.tab, this.plantId, this.admin, count, this._route?.prefix], () =>
+      Object.keys(TABS).filter((tab) => tab !== 'setup' || this.admin).map((tab) => {
+        const name = words(NAMES[tab]);
+        const link = this.go(this.address(tab), '', tab);
+        const chosen = tab === this.tab;
+        link.append(icon(tab), html('span', { textContent: name }));
+        link.setAttribute('role', 'tab');
+        link.setAttribute('aria-selected', String(chosen));
+        link.setAttribute('aria-controls', 'panel');
+        link.tabIndex = chosen ? 0 : -1;
+        if (tab === 'today' && count) {
+          link.append(html('b', { className: 'count', textContent: count, attributes: { 'aria-hidden': 'true' } }));
+          link.setAttribute('aria-label', words('tabCount', { name, count }));
+        }
+        return link;
+      }));
+    this.main.setAttribute('aria-label', words(NAMES[this.tab]));
+  }
+
+  /** Arrow keys, Home and End go through the tabs and open them. */
+  key(event) {
+    if (!isPlain(event)) return;
+    const links = [...this.nav.children];
+    const next = neighbour(event.key, links, event.target.closest('[role=tab]'));
+    if (next) next.focus();
+    else if (event.key === ' ') event.target.click();
+    else return;
+    event.preventDefault();
+    if (next) this.navigate(next.getAttribute('href'));
   }
 
   // --- Values -----------------------------------------------------------------
@@ -220,19 +262,20 @@ export class BrightSidePage extends Base {
     this.asking = true;
     this.again = false;
     const { plantId } = this;
-    try {
-      const [info, score] = await Promise.all([ask(this._hass, 'page', plantId), ask(this._hass, 'score', plantId)]);
-      if (plantId === this.plantId) {
-        Object.assign(this, { info, score });
-        this.showPlants(info.plants);
-      }
-    } catch (error) {
-      // The card says what is wrong; the tabs leave out what nobody told them.
-      console.warn(`${PAGE_TAG}: no answer`, error);
-    } finally {
-      this.asking = false;
+    const answers = await Promise.allSettled([ask(this._hass, 'page', plantId), ask(this._hass, 'score', plantId)]);
+    this.asking = false;
+    if (plantId === this.plantId) {
+      const [info, score] = answers;
+      const lost = answers.find((a) => a.reason)?.reason;
+      // What was there stays; the tabs say what is missing, and why.
+      if (info.value) this.info = info.value;
+      if (score.value) this.score = score.value;
+      this.failed = lost ? reasonOf(lost, this.words) : null;
+      if (lost) console.warn(`${PAGE_TAG}: no answer`, lost);
+      if (info.value) this.showPlants(info.value.plants);
     }
     if (this.again || plantId !== this.plantId) return void this.refresh();
+    this.round++;
     this.update();
   };
 
@@ -247,13 +290,17 @@ export class BrightSidePage extends Base {
     if (!this.card || !this.tab) return;
     const { insight, trouble, stale } = this.card;
     // In every tab, as the card is seen in one only.
-    keep(this.notice, stale, () => !stale ? [] : [html('section', { className: 'status hint' }, mark('hint'),
+    keep(this.notice, stale, () => !stale ? [] : [html('section', { className: 'status notice' }, mark('notice'),
       html('p', { textContent: this.words(stale) }),
       html('div', { className: 'buttons' }, button({ text: this.words('reload'), className: 'main', run: () => this.card.freshenNow() })))]);
     this.classList.toggle('dark', Boolean(insight ? insight.dark : this._hass.themes?.darkMode));
     const today = this.tab === 'today' && Boolean(insight);
     this.main.classList.toggle('with-card', today);
     this.place.classList.toggle('parked', !today);
+    this.review = insight && this.judge(insight);
+    // Before the day is there the present alone would be judged.
+    this.count = insight?.settled ? this.review.looks.length : 0;
+    this.showTabs();
     if (!insight) return void this.showTrouble(trouble);
     if (!this.tabs.has(this.tab)) this.tabs.set(this.tab, new TABS[this.tab](this));
     const tab = this.tabs.get(this.tab);
@@ -261,13 +308,23 @@ export class BrightSidePage extends Base {
     tab.update();
   }
 
+  /** Which panels need a look: for the first tab and the number on it. */
+  judge(insight) {
+    const faults = new Map(insight.plant.surfaces.map((s) => [s.id, this._hass.states[s.weak_panel]?.attributes?.panels ?? []]));
+    return reviewOf(insight, faults, this._hass.config ?? {});
+  }
+
   /** Without a house the page says why, in every tab, and where to change it. */
   showTrouble(trouble) {
     const { words, admin } = this;
-    const text = trouble === 'noSurface' ? words(admin ? 'noSurfaceYet' : 'noSurfaceAsk') : words(trouble ?? 'loading');
-    this.wait.classList.toggle('loading', !trouble || trouble === 'loading');
-    keep(this.wait, [text, admin], () => [empty(text,
-      admin && ['missing', 'noSurface'].includes(trouble) ? this.go(SETTINGS, words('openSettings'), 'settings') : null)]);
+    const settings = (className) => this.go(SETTINGS, words('openSettings'), 'settings', className);
+    keep(this.wait, [trouble, admin], () => {
+      if (!trouble || trouble === 'loading') return [shapes(words, ['100%', '72px'], ['100%', '220px'], ['100%', '140px'])];
+      if (trouble === 'noSurface') return [empty(words(admin ? 'noSurfaceYet' : 'noSurfaceAsk'), admin ? settings('button main') : null)];
+      return [html('section', { className: 'box' },
+        failure(words, { what: words('notShown'), why: words(trouble), retry: () => Promise.all([this.card.retry(), this.refresh()]) }),
+        admin && trouble === 'missing' ? settings('button') : null)];
+    });
     this.show([], this.wait);
   }
 

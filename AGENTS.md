@@ -180,17 +180,22 @@ custom_components/bright_side/
 │   ├── outlook.js       # the rest of today as the forecast expects it, pure
 │   ├── config.js        # checks and changes the configuration, pure
 │   ├── facades.js       # adds, changes and removes a facade through Home Assistant
+│   ├── flow.js          # sends what the dialogs of Home Assistant send
 │   ├── changes.js       # hears about changes made elsewhere, says what went wrong
 │   ├── fresh.js         # loads an open window anew after an update
 │   ├── picture.js       # draws the layout
 │   ├── colors.js        # the colours, light and dark
+│   ├── look.js          # buttons, questions, loading, errors
+│   ├── chart.js         # measured, expected and unknown over the day
+│   ├── icons.js         # the symbols
 │   ├── day.js           # today from the recorder, position of the sun
 │   ├── format.js        # numbers and times of the person who looks
 │   ├── text.js          # English and German
 │   ├── bright-side-page.js         # the page: tabs, addresses, the card on it
 │   ├── page-today.js / page-panels.js / page-forecast.js / page-shade.js / page-setup.js  # one tab each
+│   ├── page-arrange.js  # the area of the setup that arranges the house
 │   ├── page-review.js / page-periods.js / page-course.js / page-sky.js  # what the tabs show, pure
-│   └── page-parts.js / page-form.js / page-icons.js / page-style.js / page-text.js  # boxes and chart, form, icons, looks, texts
+│   └── page-parts.js / page-day.js / page-form.js / page-style.js / page-text.js  # boxes, the chart of a day, form, looks, texts
 ├── brand/               # icon.png, icon@2x.png
 ├── strings.json / translations/
 └── manifest.json
@@ -203,6 +208,15 @@ package.json             # card tests only (vitest), nothing is shipped
 docs/adr/                # decisions
 docs/validation.md       # how good the method is, measured
 ```
+
+### Looks of the card and the page
+
+Card, pop-ups, editor and page follow the
+[design of the Home Assistant extensions](https://github.com/chriguschneider/repo-standard/blob/master/docs/home-assistant-design/README.md),
+shared with the sister integrations: colours, sizes, buttons, questions, states,
+the order of the areas. Read it before changing anything in `frontend/`. Where
+Bright Side differs, ADR-0011 and ADR-0012 say so and why. The values are in
+`colors.js`, `look.js` and `chart.js`; there is no stylesheet to copy.
 
 ### Non-negotiables from the ADRs
 

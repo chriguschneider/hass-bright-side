@@ -2,10 +2,11 @@
 // maps of the shade, its texts, and whose arrangement is drawn.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { placeOf } from '../custom_components/bright_side/frontend/bright-side-page.js';
-import { arrangedConfig, isArranged, withoutArrangement } from '../custom_components/bright_side/frontend/config.js';
-import { courseOf, curveOf, hitsOf } from '../custom_components/bright_side/frontend/page-course.js';
-import { topOf } from '../custom_components/bright_side/frontend/page-parts.js';
+import { placeOf as addressOf } from '../custom_components/bright_side/frontend/bright-side-page.js';
+import { placeOf, slotOf, topOf } from '../custom_components/bright_side/frontend/chart.js';
+import { curveOf } from '../custom_components/bright_side/frontend/day.js';
+import { arrangedConfig, isArranged, withoutArrangement, withoutGone } from '../custom_components/bright_side/frontend/config.js';
+import { courseOf, hitsOf } from '../custom_components/bright_side/frontend/page-course.js';
 import { energiesOf, loadPeriod, spanOf, tableOf } from '../custom_components/bright_side/frontend/page-periods.js';
 import { reviewOf, verdictOf } from '../custom_components/bright_side/frontend/page-review.js';
 import { frameOf, lettersOf, mapOf, reachOf, summaryOf } from '../custom_components/bright_side/frontend/page-sky.js';
@@ -53,7 +54,7 @@ describe('the verdict', () => {
     const result = review(data);
     expect(result.looks).toMatchObject([{ cell: { key: key('south_roof', '1.2') }, now: false, own: 40, best: { value: 200 } }]);
     expect(new Date(result.looks[0].time).getUTCHours()).toBe(10);
-    expect(verdictOf(result, data.values)).toMatchObject({ state: 'hint', title: ['someWell', { good: 10, count: 11 }], text: ['oneLooks', { count: 1 }] });
+    expect(verdictOf(result, data.values)).toMatchObject({ state: 'notice', title: ['someWell', { good: 10, count: 11 }], text: ['oneLooks', { count: 1 }] });
   });
 
   it('does not mind a cloud of a quarter of an hour', () => {
@@ -75,18 +76,18 @@ describe('the verdict', () => {
 
   it('says nothing at night, in the dark and without single panels', () => {
     const night = insight(3, () => 0, { up: false });
-    expect(verdictOf(review(night), night.values)).toEqual({ state: 'none', title: ['noVerdictYet'], text: ['beforeSunrise'] });
+    expect(verdictOf(review(night), night.values)).toEqual({ state: 'unknown', title: ['noVerdictYet'], text: ['beforeSunrise'] });
     const dim = insight(12, () => 20);
-    expect(verdictOf(review(dim), dim.values)).toMatchObject({ state: 'none', title: ['noVerdictYet'], text: ['tooDarkYet'] });
+    expect(verdictOf(review(dim), dim.values)).toMatchObject({ state: 'unknown', title: ['noVerdictYet'], text: ['tooDarkYet'] });
     const dull = insight(23, () => 20, { up: false, over: true });
-    expect(verdictOf(review(dull), dull.values)).toMatchObject({ state: 'none', title: ['noVerdictToday'] });
+    expect(verdictOf(review(dull), dull.values)).toMatchObject({ state: 'unknown', title: ['noVerdictToday'] });
     const strings = insight(12, () => 2000, { of: cellsOf(STRINGS) });
-    expect(verdictOf(review(strings), strings.values)).toMatchObject({ state: 'none', title: ['noSingles'] });
+    expect(verdictOf(review(strings), strings.values)).toMatchObject({ state: 'unknown', title: ['noSingles'] });
   });
 
   it('keeps the verdict of the day after sunset', () => {
     const data = insight(23, weakOnly('1.2', 10, 12), { up: false, over: true, live: false });
-    expect(verdictOf(review(data), data.values)).toMatchObject({ state: 'hint', title: ['someWell', { good: 10, count: 11 }] });
+    expect(verdictOf(review(data), data.values)).toMatchObject({ state: 'notice', title: ['someWell', { good: 10, count: 11 }] });
   });
 
   it('counts only what had light', () => {
@@ -113,7 +114,7 @@ describe('the verdict', () => {
     const night = insight(3, () => 0, { up: false });
     const result = review(night, { south_roof: ['2.1'] });
     expect(result.looks).toMatchObject([{ cell: { label: '2.1' }, fault: true }]);
-    expect(verdictOf(result, night.values)).toEqual({ state: 'hint', title: ['noVerdictYet'], text: ['oneLooks', { count: 1 }] });
+    expect(verdictOf(result, night.values)).toEqual({ state: 'notice', title: ['noVerdictYet'], text: ['oneLooks', { count: 1 }] });
   });
 
   it('misses a surface that is measured as a whole, and only that one', () => {
@@ -121,7 +122,7 @@ describe('the verdict', () => {
     const gone = insight(12, (c) => (c === strings[0] ? null : 2000), { of: strings });
     const result = review(gone);
     expect(result.looks).toMatchObject([{ cell: { key: strings[0].key }, silent: 'today' }]);
-    expect(verdictOf(result, gone.values)).toMatchObject({ state: 'hint', text: ['oneSurfaceLooks', { count: 1 }] });
+    expect(verdictOf(result, gone.values)).toMatchObject({ state: 'notice', text: ['oneSurfaceLooks', { count: 1 }] });
     // At dusk it sleeps, and when nobody reports that is said once.
     expect(review(insight(20, (c) => (c === strings[0] ? null : 5), { of: strings })).looks).toEqual([]);
     expect(review(insight(12, () => null, { of: strings }))).toMatchObject({ mute: true, looks: [] });
@@ -130,8 +131,8 @@ describe('the verdict', () => {
   it('does not judge before the day was read, nor without a connection', () => {
     const data = insight(12, (c, h) => (h < 6 ? 0 : 200));
     const result = review(data);
-    expect(verdictOf(result, data.values, { settled: false })).toMatchObject({ state: 'none', title: ['checking'] });
-    expect(verdictOf(result, data.values, { offline: true })).toMatchObject({ state: 'problem', title: ['offlineTitle'] });
+    expect(verdictOf(result, data.values, { settled: false })).toMatchObject({ state: 'unknown', title: ['checking'] });
+    expect(verdictOf(result, data.values, { offline: '12:00' })).toMatchObject({ state: 'unknown', title: ['offlineTitle', { time: '12:00' }] });
   });
 });
 
@@ -181,11 +182,28 @@ describe('the charts', () => {
     const at = (h) => new Date(START + h * 60 * MINUTE).toISOString();
     const curve = curveOf({ [at(5)]: 0, [at(6.25)]: 100, [at(6.5)]: 200, [at(20)]: 0 });
     const day = { start: START, steps: 79, series: { a: Array.from({ length: 79 }, (_, i) => (i >= 75 ? 60 : 0)) } };
-    const course = courseOf(curve, day, ['a']);
+    const course = courseOf(curve, { day, ids: ['a'], now: START + 6.55 * 60 * MINUTE });
     expect(course).toHaveLength(4);
-    expect(course.map((s) => s.expected)).toEqual([null, 100, 200, null]);
-    expect(course[1].measured).toBe(60);
+    // What is over is measured and compared with the forecast, what is ahead is expected.
+    expect(course.map((s) => s.measured)).toEqual([0, 60, 60, null]);
+    expect(course.map((s) => s.compared)).toEqual([null, 100, null, null]);
+    expect(course.map((s) => s.expected)).toEqual([null, null, null, null]);
+    expect(course.map((s) => s.unknown)).toEqual([false, false, false, true]);
+    const before = courseOf(curve, { day: { ...day, steps: 12 }, ids: ['a'], now: START + 60 * MINUTE });
+    expect(before.map((s) => s.expected)).toEqual([null, 100, 200, null]);
     expect(courseOf(new Map())).toEqual([]);
+  });
+
+  it('miss nothing at the edges of the day, where inverters sleep', () => {
+    const at = (h) => START + h * 60 * MINUTE;
+    // In mid June the sun is 5 degrees high at 4:30 and at 19:35.
+    const curve = curveOf(Object.fromEntries(Array.from({ length: 96 }, (_, i) => [new Date(at(i / 4)).toISOString(), i < 16 || i >= 81 ? 0 : i < 22 ? 10 : 2000])));
+    const day = { start: START, steps: 22 * 12, series: { a: Array.from({ length: 22 * 12 }, (_, i) => (i >= 72 && i < 144 ? 900 : i >= 156 && i < 216 ? 900 : null)) } };
+    const hours = (place) => courseOf(curve, { day, ids: ['a'], now: at(22), place }).filter((s) => s.unknown).map((s) => (s.time - START) / MINUTE / 60);
+    // Left are the hole at noon and the evening while the sun is still high.
+    expect(hours(PLACE)).toEqual([5.5, 5.75, 12, 12.25, 12.5, 12.75, 18, 18.25, 18.5, 18.75, 19, 19.25]);
+    // Without a place only what is expected tells.
+    expect(hours()).toEqual([5.5, 5.75, 12, 12.25, 12.5, 12.75, 18, 18.25, 18.5, 18.75, 19, 19.25, 19.5, 19.75, 20]);
   });
 
   it('say how the forecast leans', () => {
@@ -196,8 +214,23 @@ describe('the charts', () => {
     expect(hitsOf({ window: 30, days: [], error: null, bias: null })).toMatchObject({ counted: 0, leans: null });
   });
 
-  it('end at a round number', () => {
-    expect([0, 0.7, 1.2, 950, 5900, 6000].map(topOf)).toEqual([1, 0.8, 1.5, 1000, 6000, 6000]);
+  it('tell a value that is late from one that is missing', () => {
+    const slot = (now, values, hasForecast = true) => slotOf({ time: START, ...values }, START + now * MINUTE, hasForecast);
+    expect(slot(20, {})).toMatchObject({ measured: null, expected: null, unknown: true });
+    expect(slot(20, { forecast: 90 })).toMatchObject({ expected: 90, compared: 90, unknown: false });
+    expect(slot(40, { forecast: 90 })).toMatchObject({ expected: null, compared: 90, unknown: true });
+    expect(slot(40, { measured: 0 })).toMatchObject({ measured: 0, unknown: false });
+    // Without any forecast what lies ahead is no hole.
+    expect(slot(-60, {}, false).unknown).toBe(false);
+  });
+
+  it('share one scale, and know where now is', () => {
+    expect(topOf([{ measured: 3 }, { expected: 7 }], [{ compared: 5 }])).toBe(7);
+    expect(topOf([])).toBe(0);
+    const slots = [{ time: START }, { time: START + 15 * MINUTE }];
+    expect(placeOf(START + 15 * MINUTE, slots)).toBe(1);
+    expect(placeOf(START - MINUTE, slots)).toBeNull();
+    expect(placeOf(START + 60 * MINUTE, slots)).toBeNull();
   });
 });
 
@@ -238,6 +271,22 @@ describe('the map of the shade', () => {
   });
 });
 
+describe('an arrangement of a plant that has lost something', () => {
+  it('keeps the rest, in the same order', () => {
+    const config = {
+      rotate: 90,
+      surfaces: { south_roof: { mirror: true, panels: { 1.1: [2, 1], 9.9: [3, 1] } }, garage: { panels: { 7: [1, 1] } }, shed: { columns: 2 } },
+      obstacles: [{ type: 'chimney', surface: 'shed' }, { type: 'window', surface: 'garage' }],
+      hidden_facades: ['south', 'gone'],
+    };
+    expect(JSON.stringify(withoutGone(config, GABLE))).toBe(JSON.stringify({
+      rotate: 90, surfaces: { south_roof: { mirror: true, panels: { 1.1: [2, 1] } } }, obstacles: [{ type: 'window', surface: 'garage' }],
+      hidden_facades: ['south'],
+    }));
+    expect(withoutGone({ surfaces: { shed: {} }, obstacles: [], hidden_facades: ['gone'] }, GABLE)).toEqual({});
+  });
+});
+
 describe('whose arrangement is drawn', () => {
   const house = { rotate: 90, surfaces: { south_roof: { mirror: true } } };
 
@@ -267,12 +316,20 @@ describe('whose arrangement is drawn', () => {
 
 describe('the page', () => {
   it('has an address for every tab', () => {
-    expect(placeOf('', true)).toEqual({ tab: 'today', plantId: null });
-    expect(placeOf('/panels', false)).toEqual({ tab: 'panels', plantId: null });
-    expect(placeOf('/shade/abc', false)).toEqual({ tab: 'shade', plantId: 'abc' });
-    expect(placeOf('/constructor', true).tab).toBe('today');
-    expect(placeOf('/setup', true).tab).toBe('setup');
-    expect(placeOf('/setup', false).tab).toBe('today');
+    expect(addressOf('', true)).toEqual({ tab: 'today', area: null, plantId: null });
+    expect(addressOf('/panels', false)).toEqual({ tab: 'panels', area: null, plantId: null });
+    expect(addressOf('/shade/abc', false)).toEqual({ tab: 'shade', area: null, plantId: 'abc' });
+    expect(addressOf('/constructor', true).tab).toBe('today');
+    expect(addressOf('/%', true).tab).toBe('today');
+    expect(addressOf('/setup', true).tab).toBe('setup');
+    expect(addressOf('/setup', false).tab).toBe('today');
+  });
+
+  it('has an address for every area of the setup, also of a second plant', () => {
+    expect(addressOf('/setup/arrange', true)).toEqual({ tab: 'setup', area: 'arrange', plantId: null });
+    expect(addressOf('/setup/weather/abc', true)).toEqual({ tab: 'setup', area: 'weather', plantId: 'abc' });
+    expect(addressOf('/setup/abc', true)).toEqual({ tab: 'setup', area: null, plantId: 'abc' });
+    expect(addressOf('/setup/arrange', false).area).toBeNull();
   });
 
   it('speaks the languages of the card, with the same texts in each', () => {
@@ -291,8 +348,11 @@ describe('the page', () => {
 
   it('keeps to the steps of text and corners of its family', () => {
     const sizes = [...PAGE_STYLE.replace(/\.sky text \{[^}]*\}/, '').matchAll(/font-size: ([\d.]+px)/g)].map(([, size]) => size);
-    expect([...new Set(sizes)].sort()).toEqual(['13px', '15px', '18px']);
-    expect(PAGE_STYLE).toContain('--primary-color: var(--bs-panel)');
+    expect([...new Set(sizes)].sort()).toEqual(['12px', '13px', '15px', '18px']);
+    const weights = [...PAGE_STYLE.matchAll(/font-weight: (\w+)/g)].map(([, weight]) => weight);
+    expect([...new Set(weights)].sort()).toEqual(['400', '600']);
+    expect(PAGE_STYLE).toContain('--primary-color: var(--ha-family-accent, #44739e)');
+    expect(PAGE_STYLE).toContain('prefers-reduced-motion');
   });
 
   it('is not loaded by a dashboard', () => {

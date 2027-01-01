@@ -94,13 +94,13 @@ const FULL_SUN = 240;
  *
  * `cosine` is that of the sun to the normal of the facade, `beam` the direct
  * sun on it in W/m². The light of the sky is not in it, so clouds make a wall
- * grey. An unknown beam (null) is no sun; without the sensor (undefined)
- * only the angle counts.
+ * grey. With an unknown beam (null) nobody knows, unless the sun does not reach
+ * the wall anyway; without the sensor (undefined) only the angle counts.
  */
 export function glow(cosine, beam) {
   const angle = Math.min(1, Math.max(0, (cosine - GRAZING) / (FACING - GRAZING)));
   if (beam === undefined || !angle) return angle;
-  return angle * Math.min(1, Math.max(0, (beam ?? 0) / cosine / FULL_SUN));
+  return beam === null ? null : angle * Math.min(1, Math.max(0, beam / cosine / FULL_SUN));
 }
 
 /**

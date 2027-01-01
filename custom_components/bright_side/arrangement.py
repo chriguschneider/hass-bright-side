@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -28,6 +29,8 @@ STORAGE_VERSION = 1
 # Far beyond any house; keeps nonsense out of the store and off the screen.
 _FAR = 200
 _MANY = 100
+# The ID Home Assistant gives to a subentry, a ULID.
+_ID = re.compile(r"[0-7][0-9A-HJKMNP-TV-Z]{25}")
 
 
 def _whole(low: int, high: int) -> vol.All:
@@ -99,7 +102,7 @@ _LENIENT = _schema(vol.REMOVE_EXTRA)
 
 
 class UnknownSurface(Exception):
-    """An arrangement names a surface the plant does not have."""
+    """An arrangement names a surface the plant never had."""
 
 
 _NOTHING = object()
@@ -213,8 +216,9 @@ class Arrangement:
         """Store a checked arrangement at once and return it as stored.
 
         The editor may name a surface or facade by its name or its ID. Stored is
-        the ID, so the arrangement stays when one is renamed. A hidden facade
-        that is gone is no error: nothing about the picture depends on it.
+        the ID, so the arrangement stays when one is renamed. What is gone is no
+        error and left out, as in ``current``: somebody may have removed it while
+        another window was still arranging. A name nobody has is a mistake.
         """
         known = self._labels()
         by_name: dict[str, list[str]] = {}
@@ -227,6 +231,8 @@ class Arrangement:
                 return key
             if len(found := by_name.get(key, [])) == 1:
                 return found[0]
+            if _ID.fullmatch(key):
+                return key
             raise UnknownSurface(key)
 
         self._stored = {
