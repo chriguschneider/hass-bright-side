@@ -97,6 +97,8 @@ async def async_get_config_entry_diagnostics(
                 "data": data,
             },
             "forecast": _forecast(coordinator),
+            # The energies of the days would give away their length (ADR-0014).
+            "history": {"days": len(entry.runtime_data.history.days)},
         },
         TO_REDACT,
     )
