@@ -347,12 +347,12 @@ only administrators can change something.
   number of every panel, and after sunset the orange corner stays on those that
   were weak. Point at an entry, or tap it on a phone, and its panel lights up.
 - **Solar** has three views. *Yield* compares every panel with the best one of
-  its surface: today, yesterday, over 7 or 30 days. *Forecast* shows today,
-  tomorrow and how good the last 30 days were; the dashed line is the latest
-  forecast for the hours that are over, what was expected in the morning is kept
-  as a number only. *Shade* maps what was learned about every panel: the
-  direction of the sun from left to right, its height upwards. The larger the
-  square, the more sun is blocked; hatched is not learned yet.
+  its surface: today, yesterday, over 7 or 30 days. *Shade* maps what was
+  learned about every panel: the direction of the sun from left to right, its
+  height upwards. The larger the square, the more sun is blocked; hatched is not
+  learned yet. *Forecast* shows today, tomorrow and how good the last 30 days
+  were; the dashed line is the latest forecast for the hours that are over, what
+  was expected in the morning is kept as a number only.
 - **Setup** is there for administrators only. It lists what can be set and says
   how it is. *Arrange the house* puts panels, dormers and chimneys in their place
   and adds facades, for the page and for every card that has no arrangement of its

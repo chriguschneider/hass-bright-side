@@ -11,7 +11,7 @@ release notes.
 
 ### Changed
 
-- **The page has three tabs: *Today*, *Solar* and *Setup*.** The former tabs *Panels*, *Forecast* and *Shade* are now the views *Yield*, *Forecast* and *Shade* of *Solar*, and show the same as before. Bookmarks of the old addresses still work.
+- **The page has three tabs: *Today*, *Solar* and *Setup*.** The former tabs *Panels*, *Shade* and *Forecast* are now the views *Yield*, *Shade* and *Forecast* of *Solar*, and show the same as before. Bookmarks of the old addresses still work.
 
 ## [v0.1.0-beta.3] — 2027-01-02
 

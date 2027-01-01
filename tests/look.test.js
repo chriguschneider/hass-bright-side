@@ -360,7 +360,7 @@ describe('the views of Solar', () => {
   const chosen = (items) => items.map((item) => item.attributes['aria-checked']);
 
   it('each open by their address, and only the open one is drawn', () => {
-    for (const [area, View, at] of [[null, PanelsTab, 0], ['forecast', ForecastTab, 1], ['shade', ShadeTab, 2]]) {
+    for (const [area, View, at] of [[null, PanelsTab, 0], ['shade', ShadeTab, 1], ['forecast', ForecastTab, 2]]) {
       const { tab, items } = solar(area);
       expect(tab.open).toBeInstanceOf(View);
       expect(tab.inside.children).toEqual([tab.open.root]);
@@ -371,15 +371,15 @@ describe('the views of Solar', () => {
 
   it('are chosen by the choice and the arrow keys, each under its address', () => {
     const { page, tab, items } = solar();
-    expect(items.map((item) => item.textContent)).toEqual(['Yield', 'Forecast', 'Shade']);
+    expect(items.map((item) => item.textContent)).toEqual(['Yield', 'Shade', 'Forecast']);
     items[2].click();
-    expect(page.navigate).toHaveBeenLastCalledWith('/bright-side/solar/shade/abc');
+    expect(page.navigate).toHaveBeenLastCalledWith('/bright-side/solar/forecast/abc');
     items[0].click();
     expect(page.navigate).toHaveBeenLastCalledWith('/bright-side/solar/abc');
     press(tab.choice.root, 'ArrowRight', items[0]);
-    expect(page.navigate).toHaveBeenLastCalledWith('/bright-side/solar/forecast/abc');
-    press(tab.choice.root, 'ArrowLeft', items[0]);
     expect(page.navigate).toHaveBeenLastCalledWith('/bright-side/solar/shade/abc');
+    press(tab.choice.root, 'ArrowLeft', items[0]);
+    expect(page.navigate).toHaveBeenLastCalledWith('/bright-side/solar/forecast/abc');
   });
 
   it('keep what they were doing, and hear of leaving and pointing', () => {

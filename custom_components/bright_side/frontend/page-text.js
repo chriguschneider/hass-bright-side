@@ -80,8 +80,8 @@ const EN = {
   // Solar
   view: 'View',
   viewYield: 'Yield',
-  viewForecast: 'Forecast',
   viewShade: 'Shade',
+  viewForecast: 'Forecast',
   // Yield
   period: 'Period',
   yesterday: 'Yesterday',
@@ -254,8 +254,8 @@ const DE = {
   openSettings: 'Einstellungen öffnen',
   view: 'Ansicht',
   viewYield: 'Ertrag',
-  viewForecast: 'Prognose',
   viewShade: 'Schatten',
+  viewForecast: 'Prognose',
   period: 'Zeitraum',
   yesterday: 'Gestern',
   week: '7 Tage',

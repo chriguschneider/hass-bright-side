@@ -1,5 +1,5 @@
-// The tab Solar: what the panels delivered, what is expected of them, and what
-// was learned about their shade. One of these views is open at a time; which one
+// The tab Solar: what the panels delivered, what was learned about their shade,
+// and what is expected of them. One of these views is open at a time; which one
 // is in the address.
 
 import { ForecastTab } from './page-forecast.js';
@@ -11,8 +11,8 @@ import { html } from './picture.js';
 // The first one has the address of the tab itself, the others a second part.
 export const VIEWS = {
   yield: { Tab: PanelsTab, name: 'viewYield' },
-  forecast: { Tab: ForecastTab, name: 'viewForecast' },
   shade: { Tab: ShadeTab, name: 'viewShade' },
+  forecast: { Tab: ForecastTab, name: 'viewForecast' },
 };
 
 export class SolarTab {
