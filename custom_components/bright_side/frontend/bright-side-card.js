@@ -34,6 +34,9 @@ const MINUTE = 60_000;
 const STEP = STEP_MINUTES * MINUTE;
 // After this long without values of today it is said that they are missing.
 export const PATIENT = 15_000;
+// This long after sunrise the panels should have delivered something: inverters
+// wake up later than the sun.
+const WAKE = 60 * MINUTE;
 // In how many seconds what was not there is asked for again; the last one stays.
 const AGAIN = [5, 10, 20, 30, 60];
 // From this strength a facade is said to be in the sun.
@@ -280,7 +283,9 @@ export class BrightSideCard extends Base {
       // Without the recorder the card still shows what is measured now.
       console.warn(`${CARD_TAG}: no values of today`, error);
     }
-    const short = day ? shortOf(day, [...power, ...irradiance]) : { empty: true, holes: true };
+    let short = day ? shortOf(day, [...power, ...irradiance]) : { empty: true, holes: true };
+    // At night there may be nothing to have; only an error is one then.
+    if (day && !this._dawned(day)) short = { empty: false, holes: Boolean(day.failed) };
     // An answer with nothing in it is not believed at once: Home Assistant may
     // still be starting.
     if (!short.empty) {
@@ -292,6 +297,15 @@ export class BrightSideCard extends Base {
     // an error, are worth asking about for longer.
     this._readAgain('day', () => this._loadDay(), short.holes, short.empty);
     this._render();
+  }
+
+  /** Whether the panels could have delivered something today; true without a place. */
+  _dawned({ start, end }) {
+    const { latitude, longitude } = this._hass.config ?? {};
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return true;
+    const now = Date.now();
+    const { from, rise } = sunDay(now, start, end, latitude, longitude);
+    return from !== null && (rise === null || now >= rise + WAKE);
   }
 
   /** Nobody waits for ever: after a while what is missing is said. */

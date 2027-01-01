@@ -392,10 +392,10 @@ describe('right after a start of Home Assistant', () => {
   const power = (card) => card._cells.map((c) => c.power);
 
   /** `recorder` answers the statistics: (ids, from) -> rows, or a promise of them. */
-  const put = (recorder) => {
+  const put = (recorder, config = {}) => {
     const asked = [];
     const hass = {
-      states: {}, config: { time_zone: 'UTC' },
+      states: {}, config: { time_zone: 'UTC', ...config },
       callWS: vi.fn(async ({ type, statistic_ids: ids, start_time: from }) => {
         if (ids) {
           asked.push((Date.parse(from) - DAY) / HOUR);
@@ -451,6 +451,38 @@ describe('right after a start of Home Assistant', () => {
     expect(card._day.series[power(card)[0]][0]).toBe(5);
     take(card);
     vi.restoreAllMocks();
+  });
+
+  const PLACE = { latitude: 51.5, longitude: 0 };
+  const night = () => vi.setSystemTime(at() + 3 * HOUR);
+
+  it('takes an empty answer before sunrise for what it is', async () => {
+    night();
+    const { card, asked } = put(() => ({}), PLACE);
+    await settle();
+    expect(card._settled).toBe(true);
+    await vi.advanceTimersByTimeAsync(4 * MINUTE);
+    expect(asked).toHaveLength(1);
+    take(card);
+  });
+
+  it('asks again after an error also at night', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    night();
+    const { card, asked } = put(() => Promise.reject(new Error('starting')), PLACE);
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(asked.length).toBeGreaterThan(1);
+    take(card);
+    vi.restoreAllMocks();
+  });
+
+  it('asks again about an empty answer at noon', async () => {
+    const { card, asked } = put(() => ({}), PLACE);
+    await settle();
+    expect(card._settled).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(asked.length).toBeGreaterThan(1);
+    take(card);
   });
 
   it('says what is missing also after it was moved while reading', async () => {

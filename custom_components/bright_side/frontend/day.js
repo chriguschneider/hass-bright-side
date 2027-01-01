@@ -202,7 +202,7 @@ const SHORT = 4000;
 
 /** What was read may be old: after a lost connection, or a change of the plant. */
 export function staleDays() {
-  for (const entry of shared.values()) Object.assign(entry, { at: 0, whole: true });
+  for (const entry of shared.values()) Object.assign(entry, { at: 0, whole: true, stale: true });
 }
 
 /** The day once for all cards of a page that show the same plant. */
@@ -215,7 +215,8 @@ export function sharedDay(hass, sensors) {
   entry.promise = within(loadDay(hass, sensors, new Date(), known?.day, { whole: entry.whole })).then(
     (day) => {
       if (shortOf(day, [...sensors.power, ...sensors.irradiance]).holes) entry.good = SHORT;
-      entry.whole = false;
+      // Marked as old while the answer was on its way: read the whole day again.
+      if (!entry.stale) entry.whole = false;
       return (entry.day = day);
     },
     (error) => {

@@ -5,7 +5,7 @@ import { BrightSideCard, CARD_TAG, CARD_VERSION } from '../custom_components/bri
 import { validateConfig } from '../custom_components/bright_side/frontend/config.js';
 import {
   atSunrise, barsOf, drawnAzimuth, energyOf, filled, fromStatistics, incidence, lastStep, loadDay, midnight, numberOf, resample,
-  sharedDay, sunAt, sunDay,
+  sharedDay, staleDays, sunAt, sunDay,
 } from '../custom_components/bright_side/frontend/day.js';
 import { LANGUAGES, textFor } from '../custom_components/bright_side/frontend/text.js';
 import { isDark } from '../custom_components/bright_side/frontend/colors.js';
@@ -368,6 +368,35 @@ describe('the day', () => {
     expect(asked).toEqual([['recorder', 0]]);
     expect(next.history).toEqual([]);
     expect(next.series['sensor.a'][0]).toBe(7);
+  });
+
+  it('reads the whole day also when it was marked as old while an answer was on its way', async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 0, 10, 12) });
+    const begin = Date.UTC(2026, 0, 10);
+    const asked = [];
+    let release;
+    let held = false;
+    const hass = {
+      config: { time_zone: zone },
+      states: {},
+      callWS: async ({ start_time: from }) => {
+        asked.push((Date.parse(from) - begin) / 300_000);
+        if (held) await new Promise((resolve) => (release = resolve));
+        return { 'sensor.stale': [{ start: Date.parse(from), mean: 5 }] };
+      },
+    };
+    const sensors = { power: ['sensor.stale'], irradiance: [] };
+    await sharedDay(hass, sensors);
+    held = true;
+    staleDays();
+    const pending = sharedDay(hass, sensors);
+    staleDays();
+    release();
+    await pending;
+    held = false;
+    await sharedDay(hass, sensors);
+    expect(asked).toEqual([0, 0, 0]);
+    vi.useRealTimers();
   });
 
   it('keeps the statistics when the history is not there', async () => {
