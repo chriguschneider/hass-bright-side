@@ -179,6 +179,7 @@ custom_components/bright_side/
 │   ├── values.js        # shade, best panels, sun on a facade and the headline, pure
 │   ├── outlook.js       # the rest of today as the forecast expects it, pure
 │   ├── config.js        # checks and changes the configuration, pure
+│   ├── facades.js       # adds, changes and removes a facade through Home Assistant
 │   ├── picture.js       # draws the layout
 │   ├── colors.js        # the colours, light and dark
 │   ├── day.js           # today from the recorder, position of the sun

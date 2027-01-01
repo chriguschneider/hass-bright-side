@@ -134,4 +134,5 @@ async def _async_update_listener(
     hass: HomeAssistant, entry: IntegrationConfigEntry
 ) -> None:
     """Reload the entry so changed options take effect."""
-    await hass.config_entries.async_reload(entry.entry_id)
+    with page.kept(hass):
+        await hass.config_entries.async_reload(entry.entry_id)

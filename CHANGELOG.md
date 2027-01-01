@@ -17,6 +17,7 @@ release notes.
 - **The card tells known shade from a weak panel.** Shade that Bright Side has learned is hatched, a panel that is weak without a known reason gets a small mark. In the details of a panel, administrators can call its shade normal at once, or let it be learned again.
 - **A page of its own in the sidebar, if you want it.** It says at a glance whether all panels run well today and which one needs a look. Further tabs show the energy of every panel today, yesterday and over 7 or 30 days, the forecast next to what was measured and how good it was, and the learned shade of every panel as a map of the sky. Everybody who is signed in can open it, only administrators can change something. Switch it on under *Settings → Devices & services → Bright Side → Configure → Show in the sidebar*.
 - **Arrange the house once for all cards.** The tab *Arrange* of the page stores where the panels are. Every card without an arrangement of its own is drawn with it; cards you have arranged stay as they are.
+- **Add facades in the picture of your house.** In *Arrange* and in the visual editor of the card, every side of the house without a facade shows a plus. Tap it, check the name and the direction, done. Tap a facade to rename or turn it, to remove it, or to hide it in the picture.
 
 ### Fixed
 

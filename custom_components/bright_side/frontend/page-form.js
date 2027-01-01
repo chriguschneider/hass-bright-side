@@ -48,6 +48,11 @@ export class BrightSideForm extends Base {
     }
   }
 
+  /** Whether every field holds what it may hold; says so at the first that does not. */
+  reportValidity() {
+    return [...this._fields.values()].every((input) => input.reportValidity());
+  }
+
   _read(input) {
     if (input.type === 'checkbox') return input.checked;
     if (input.value === '') return undefined;

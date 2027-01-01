@@ -54,10 +54,14 @@ export function validateConfig(config) {
     }
     if (o.width <= 0 || o.height <= 0) fail(`a ${o.type} needs a "width" and "height" above 0`);
   }
+  const { hidden_facades: hidden } = config;
+  if (hidden !== undefined && !(Array.isArray(hidden) && hidden.every((name) => typeof name === 'string'))) {
+    fail('"hidden_facades" must be a list of names');
+  }
   return config;
 }
 
-const ARRANGEMENT = ['rotate', 'surfaces', 'obstacles'];
+const ARRANGEMENT = ['rotate', 'surfaces', 'obstacles', 'hidden_facades'];
 
 /** Whether a card says itself how the house is drawn. */
 export const isArranged = (config) => ARRANGEMENT.some((key) => config[key] !== undefined);
@@ -176,6 +180,18 @@ export function withoutLayout(config) {
   const next = { ...config };
   delete next.surfaces;
   delete next.obstacles;
+  delete next.hidden_facades;
+  return next;
+}
+
+/**
+ * Show or hide one facade. Written down is its ID, unlike with a surface: its
+ * name can be changed right beside this.
+ */
+export function withFacade(config, facade, shown) {
+  const others = (config.hidden_facades ?? []).filter((key) => key !== facade.name && key !== facade.id);
+  const next = { ...config, hidden_facades: shown ? others : [...others, facade.id] };
+  if (!next.hidden_facades.length) delete next.hidden_facades;
   return next;
 }
 

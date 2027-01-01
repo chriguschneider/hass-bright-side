@@ -30,7 +30,9 @@ recognisable without opening the editor (`layout.js`):
 **Only what differs is stored, in the card configuration**: a dashboard can be edited, copied and undone, and dashboards in
 YAML mode can use it too. Surfaces are found by name or ID, panels by their
 label, which stays when a sensor is renamed or replaced (ADR-0004). Places are
-rows and columns of the numbering, not coordinates of the drawing. A card
+rows and columns of the numbering, not coordinates of the drawing. A facade has
+no place to store: its direction decides the side it stands on. It can only be
+hidden. A card
 without an arrangement of its own follows the one the integration stores for
 the whole house (ADR-0012).
 

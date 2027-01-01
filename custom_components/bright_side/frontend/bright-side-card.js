@@ -14,6 +14,7 @@ import {
   ask, atSunrise, barsOf, drawnAzimuth, energyOf, filled, incidence, lastStep, numberOf, sharedDay, STEP_MINUTES, sunAt, sunDay,
 } from './day.js';
 import { besideSun, boxesOf, edgePoint, endRuns, endsOf, hits, pointAt, timeNear, trackOf } from './edge.js';
+import { PLANT_CHANGED } from './facades.js';
 import { clockIn, languageOf, numberIn } from './format.js';
 import { layoutOf } from './layout.js';
 import { barsAhead, energyBetween, expectedAt, outlookOf } from './outlook.js';
@@ -147,6 +148,7 @@ export class BrightSideCard extends Base {
 
   connectedCallback() {
     this._timer = setInterval(() => this._refresh(), STEP);
+    window.addEventListener(PLANT_CHANGED, this._reread);
     if (this._hass) this._refresh();
     // The time beside the sun is a clock.
     const tick = () => {
@@ -160,6 +162,7 @@ export class BrightSideCard extends Base {
 
   disconnectedCallback() {
     clearInterval(this._timer);
+    window.removeEventListener(PLANT_CHANGED, this._reread);
     clearTimeout(this._clockTimer);
     cancelAnimationFrame(this._frame);
     this._at = null;
@@ -186,7 +189,17 @@ export class BrightSideCard extends Base {
     } finally {
       this._loading = false;
     }
+    if (this._again) {
+      this._again = false;
+      await this._refresh();
+    }
   }
+
+  /** Somebody changed the plant: an answer that is on its way may be old. */
+  _reread = () => {
+    this._again = Boolean(this._loading);
+    return this._refresh();
+  };
 
   async _load(hass) {
     try {

@@ -1,7 +1,7 @@
 // What the editor writes: only what differs from the automatic layout.
 import { describe, expect, it } from 'vitest';
 import {
-  withNewObstacle, withObstacle, withOptions, withoutLayout, withoutObstacle, withoutSurface,
+  withFacade, withNewObstacle, withObstacle, withOptions, withoutLayout, withoutObstacle, withoutSurface,
   withPanel, withSettings, withSurface,
 } from '../custom_components/bright_side/frontend/config.js';
 import { layoutOf } from '../custom_components/bright_side/frontend/layout.js';
@@ -77,6 +77,22 @@ describe('obstacles', () => {
     expect(one.obstacles).toEqual([{ type: 'dormer', surface: 'South roof', row: 2, column: 2, width: 1, height: 1 }]);
     expect(withObstacle(one, 0, { row: 1.5 }).obstacles[0].row).toBe(1.5);
     expect(withoutObstacle(one, 0)).toEqual(base);
+  });
+});
+
+describe('a facade', () => {
+  const [wall, other] = GABLE.facades.map((f) => ({ ...f, name: `${f.name} wall` }));
+
+  it('is hidden by its ID and shown again, whatever was written', () => {
+    const hidden = withFacade(base, wall, false);
+    expect(hidden).toEqual({ ...base, hidden_facades: [wall.id] });
+    expect(withFacade(hidden, wall, false)).toEqual(hidden);
+    expect(withFacade(hidden, wall, true)).toEqual(base);
+    expect(withFacade({ ...base, hidden_facades: [wall.name, other.id] }, wall, true)).toEqual({ ...base, hidden_facades: [other.id] });
+  });
+
+  it('comes back with everything else', () => {
+    expect(withoutLayout({ ...withFacade(base, wall, false), rotate: 90 })).toEqual({ ...base, rotate: 90 });
   });
 });
 

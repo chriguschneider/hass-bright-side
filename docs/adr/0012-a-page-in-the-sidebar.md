@@ -51,6 +51,25 @@ ADR-0011, where the configuration of a card was the only place:
 - The server checks it with the rules of the card, and stores surfaces by their
   ID. What belongs to a surface or panel that is gone is left out.
 
+**Facades are added in the picture, through the config flow.** Every side of the
+house without one offers a place, and its direction is known from the turn of the
+house (`azimuthOf` in `layout.js`). The editor sends what the dialog of Home
+Assistant sends (`facades.js`): `config/config_entries/subentries/flow` to add
+and change, `config_entries/subentries/delete` to remove. So there is one way to
+write a facade, with one check, for administrators only. The requests were read in
+the source of Home Assistant 2026.2 and 2026.12. Opening that dialog itself from
+here is not possible, it is not public. A command of our own was not added, it
+would have been a second way to write the same thing.
+
+- The editor shows facades, hidden ones as an outline. Hiding belongs to the
+  arrangement (`hidden_facades`) and is saved with it. Name, direction and tilt
+  belong to the integration and hold at once.
+- Every change reloads the entry. The editor asks until the plant answers with the
+  change, then an event of the window lets every card on the screen read it again.
+- **The page stays in the sidebar while its entry reloads** (`kept` in
+  `page.py`). Home Assistant leaves a page that is gone for a moment, and an
+  arrangement that is not saved yet would be lost with it.
+
 **The verdict looks at the whole day** (`page-review.js`). The card marks a
 panel that is weak at this moment, which a cloud can do. The page asks for half
 an hour of it, in quarters of an hour in which the best panel of the surface
@@ -83,6 +102,9 @@ Home Assistant has loaded a dashboard editor.
 - A card in YAML with `surfaces: {}` or `rotate: 0` counts as arranged, which
   is the way to the automatic layout when the house has another one.
 - Surfaces, sensors and sources are still set up under *Devices & services*;
-  the page links there.
+  the page links there. So is a second facade on the same side of the house.
+- When Home Assistant changes its requests for config flows, adding a facade here
+  fails with a message, and the way under *Devices & services* remains.
+  `tests/test_page.py` sends the same requests to the installed version.
 - A panel in a shade that is not learned yet needs a look on sunny days, until
   the shade is learned or an administrator calls it normal.

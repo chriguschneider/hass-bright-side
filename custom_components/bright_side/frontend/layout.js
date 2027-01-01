@@ -17,6 +17,8 @@ const HEADER = 17;
 // before it is on the screen.
 const LETTER = 6.2;
 const BAR = 9;
+// In the editor a bar holds the name of its facade, and a finger has to hit it.
+const NAMED_BAR = 26;
 const SPACE = 4;
 const FLAT_SPACE = 18;
 
@@ -81,6 +83,9 @@ export const turnOf = (surfaces, latitude, rotate = 0) => sunnySide(surfaces, la
 export function sideOf(azimuth, turn) {
   return ((Math.round((azimuth - turn) / 90) % 4) + 4) % 4;
 }
+
+/** The direction a side of the picture faces, in whole degrees from 0 to 359. */
+export const azimuthOf = (side, turn) => ((Math.round(turn + side * 90) % 360) + 360) % 360;
 
 const natural = new Intl.Collator('en', { numeric: true }).compare;
 
@@ -154,6 +159,10 @@ export const obstaclesOf = (config, surface) =>
   (config?.obstacles ?? [])
     .map((o, index) => ({ ...o, index }))
     .filter((o) => o.surface === surface.name || o.surface === surface.id);
+
+/** Whether the owner took a facade out of the picture, by its name or its ID. */
+export const isHidden = (config, facade) =>
+  (config?.hidden_facades ?? []).some((key) => key === facade.name || key === facade.id);
 
 /** Panels on their places, those the owner moved first. */
 export function placesOf(surface, changes = {}) {
@@ -315,10 +324,14 @@ const lies = (sides) => (b) => sides.includes(b.side);
  * right of the house. What the owner moved keeps its distance from its
  * automatic place, so nothing else jumps when one surface is dragged.
  *
- * `names` leaves room for the name above every surface. `house` is the box of
- * roofs and walls: the sun is seen from its middle.
+ * `house` is the box of roofs and walls: the sun is seen from its middle.
+ *
+ * The rest is for the editor. `names` leaves room for the names of surfaces
+ * and facades, and keeps hidden facades in the picture, so that they can be
+ * shown again. `spots` adds a place on every side of the house that has no
+ * facade. `around` is the space left free around every surface.
  */
-export function layoutOf(plant, config = {}, { latitude, names = false } = {}) {
+export function layoutOf(plant, config = {}, { latitude, names = false, spots: wanted = false, around: free = 0 } = {}) {
   const turn = turnOf(plant.surfaces, latitude, config.rotate);
   const kinds = kindsOf(plant.surfaces);
   const blocks = plant.surfaces.map((s, i) => blockOf(s, kinds[i], config, turn, names));
@@ -355,20 +368,28 @@ export function layoutOf(plant, config = {}, { latitude, names = false } = {}) {
 
   const house = box ?? { x: -60, y: -40, w: 120, h: 80 };
   const bars = [];
-  if (config.facades !== false && plant.facades.length) {
+  const spots = [];
+  if (config.facades !== false) {
+    const thick = names ? NAMED_BAR : BAR;
     const out = [0, 0, 0, 0];
+    /** The next free strip on a side, from the house outwards. */
+    const strip = (side) => {
+      const off = SPACE + out[side]++ * (thick + SPACE);
+      const bar = { side, x: house.x, y: house.y, w: house.w, h: house.h };
+      if (side === TOP) (bar.y -= off + thick), (bar.h = thick);
+      if (side === BOTTOM) (bar.y += house.h + off), (bar.h = thick);
+      if (side === LEFT) (bar.x -= off + thick), (bar.w = thick);
+      if (side === RIGHT) (bar.x += house.w + off), (bar.w = thick);
+      return bar;
+    };
     for (const facade of plant.facades) {
-      const side = sideOf(facade.azimuth, turn);
-      const off = SPACE + out[side]++ * (BAR + SPACE);
-      const bar = { facade, side, x: house.x, y: house.y, w: house.w, h: house.h };
-      if (side === TOP) (bar.y -= off + BAR), (bar.h = BAR);
-      if (side === BOTTOM) (bar.y += house.h + off), (bar.h = BAR);
-      if (side === LEFT) (bar.x -= off + BAR), (bar.w = BAR);
-      if (side === RIGHT) (bar.x += house.w + off), (bar.w = BAR);
-      bars.push(bar);
+      const hidden = isHidden(config, facade);
+      if (!hidden || names) bars.push({ facade, hidden, ...strip(sideOf(facade.azimuth, turn)) });
     }
-    box = house;
-    for (const bar of bars) box = include(box, bar);
+    for (const side of wanted ? [TOP, RIGHT, BOTTOM, LEFT] : []) {
+      if (!out[side]) spots.push({ azimuth: azimuthOf(side, turn), ...strip(side) });
+    }
+    for (const bar of [...bars, ...spots]) box = include(box ?? house, bar);
   }
 
   // Flat surfaces in a column to the right, in the middle of the height.
@@ -384,9 +405,9 @@ export function layoutOf(plant, config = {}, { latitude, names = false } = {}) {
   for (const b of blocks) {
     b.x += b.move[0] * STEP.x;
     b.y += b.move[1] * STEP.y;
-    box = include(box, b);
+    box = include(box, { x: b.x - free, y: b.y - free, w: b.w + 2 * free, h: b.h + 2 * free });
   }
-  return { turn, blocks, bars, house, box: box ?? { x: 0, y: 0, w: 100, h: 60 } };
+  return { turn, blocks, bars, spots, house, box: box ?? { x: 0, y: 0, w: 100, h: 60 } };
 }
 
 /** The largest empty rectangle of a surface, where an obstacle may stand. */

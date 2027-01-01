@@ -55,6 +55,8 @@ describe('configuration', () => {
     [{ surfaces: { Roof: { panels: { 1.1: [1] } } } }, /1\.1/],
     [{ surfaces: { Roof: { panels: { 1.1: [1, 1.5] } } } }, /1\.1/],
     [{ obstacles: {} }, /list/],
+    [{ hidden_facades: 'South' }, /hidden_facades/],
+    [{ hidden_facades: [1] }, /hidden_facades/],
     [{ obstacles: [{ type: 'tree' }] }, /dormer, chimney, window/],
     [{ obstacles: [{ type: 'dormer', row: 1 }] }, /surface/],
     [{ obstacles: [{ type: 'dormer', surface: 'Roof', row: 1, column: 1, width: 0, height: 1 }] }, /above 0/],

@@ -243,6 +243,13 @@ administrator can tap the panel and choose *This is normal shade* while the sun
 is on it. After a tree was cut or a panel replaced, *Learn again* forgets what
 was learned about that panel.
 
+**Facades** are added in the visual editor too: a side of the house without one
+shows a plus, with the name and the direction filled in. Tap a facade to change
+it, to remove it, or to hide it in this picture. Where it stands follows from its
+direction, so it cannot be dragged. Adding, changing and removing holds for all of
+Home Assistant at once and is for administrators. A second facade on the same side
+is added on the integration page.
+
 **If a panel is not where it belongs**, open the visual editor. Drag it to its
 place, or tap it and then the place. Drag the name of a surface to move the
 whole surface, or tap it for its settings. Dormers, chimneys and roof windows
@@ -257,7 +264,7 @@ is at the eaves, and a missing number stays an empty place. Panels numbered 1,
 <summary>The same in YAML</summary>
 
 Only what differs from the automatic layout is written down, all of it optional.
-Without `rotate`, `surfaces` and `obstacles` the card follows the arrangement
+Without `rotate`, `surfaces`, `obstacles` and `hidden_facades` the card follows the arrangement
 stored on the [page](#page-in-the-sidebar); `surfaces: {}` alone asks for the
 automatic layout instead.
 
@@ -265,7 +272,7 @@ automatic layout instead.
 type: custom:bright-side-card
 title: Solar roof
 look: home-assistant   # or bubble: round and filled, pop-ups from the bottom
-facades: true          # false hides the facades
+facades: true          # false hides all facades
 numbers: true          # false hides the numbers on the panels
 rotate: 0              # turn the house clockwise: 90, 180 or 270
 surfaces:
@@ -285,6 +292,8 @@ obstacles:
     column: 2
     width: 2           # in panels, halves are possible
     height: 1
+hidden_facades:        # single facades to leave out, by name
+  - North windows
 ```
 
 </details>
@@ -326,8 +335,8 @@ only administrators can change something.
 - **Shade** is what Bright Side has learned about every panel: from left to right
   the direction of the sun, upwards its height. The larger the square, the more
   sun is blocked.
-- **Arrange** puts panels, dormers and chimneys in their place, for the page and
-  for every card that has no arrangement of its own.
+- **Arrange** puts panels, dormers and chimneys in their place and adds facades,
+  for the page and for every card that has no arrangement of its own.
 
 ### Closing a blind
 

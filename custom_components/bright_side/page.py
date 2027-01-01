@@ -9,6 +9,8 @@ Everybody may read; changing something is for administrators.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import voluptuous as vol
@@ -33,6 +35,9 @@ PAGE_ICON = "mdi:solar-power-variant"
 
 # The entries that want the page; it is there while there is one.
 _WANTED: HassKey[set[str]] = HassKey(f"{DOMAIN}_page_wanted")
+# Whether the page is in the sidebar, and how many entries are about to return.
+_SHOWN: HassKey[bool] = HassKey(f"{DOMAIN}_page_shown")
+_RELOADS: HassKey[int] = HassKey(f"{DOMAIN}_page_reloads")
 
 
 @callback
@@ -47,7 +52,7 @@ async def async_show(hass: HomeAssistant, entry: IntegrationConfigEntry) -> None
     if not entry.options.get(CONF_SIDEBAR, False):
         return
     wanted = hass.data.setdefault(_WANTED, set())
-    if not wanted:
+    if not hass.data.get(_SHOWN):
         try:
             # The module is next to the card, so both share the modules below
             # them; it is fetched only when somebody opens the page.
@@ -66,15 +71,43 @@ async def async_show(hass: HomeAssistant, entry: IntegrationConfigEntry) -> None
                 "Not shown in the sidebar: the address /%s is taken", PAGE_PATH
             )
             return
+        hass.data[_SHOWN] = True
     wanted.add(entry.entry_id)
 
     @callback
     def hide() -> None:
         wanted.discard(entry.entry_id)
-        if not wanted:
-            frontend.async_remove_panel(hass, PAGE_PATH)
+        _tidy(hass)
 
     entry.async_on_unload(hide)
+
+
+@callback
+def _tidy(hass: HomeAssistant) -> None:
+    """Take the page away when nobody wants it and nobody is about to."""
+    if (
+        hass.data.get(_SHOWN)
+        and not hass.data.get(_WANTED)
+        and not hass.data.get(_RELOADS)
+    ):
+        hass.data[_SHOWN] = False
+        frontend.async_remove_panel(hass, PAGE_PATH)
+
+
+@contextmanager
+def kept(hass: HomeAssistant) -> Iterator[None]:
+    """Keep the page while an entry reloads.
+
+    Adding a facade on the page reloads the entry. Without this the page would
+    be gone for a moment, and Home Assistant would leave it, together with an
+    arrangement that is not saved yet.
+    """
+    hass.data[_RELOADS] = hass.data.get(_RELOADS, 0) + 1
+    try:
+        yield
+    finally:
+        hass.data[_RELOADS] -= 1
+        _tidy(hass)
 
 
 @callback

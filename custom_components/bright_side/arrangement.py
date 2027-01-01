@@ -1,8 +1,8 @@
 """The arrangement of the house, stored once for the whole integration.
 
 What the owner changed about the automatic layout (ADR-0011): moved panels,
-settings of a surface, obstacles and the turn of the house. The sidebar page
-edits it, and every card without an arrangement of its own is drawn with it
+settings of a surface, obstacles, hidden facades and the turn of the house. The
+sidebar page edits it, and every card without an arrangement of its own is drawn with it
 (ADR-0012). It has a store of its own, so the learned data and this never
 overwrite each other.
 """
@@ -18,7 +18,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.storage import Store
 
-from .const import DOMAIN, SUBENTRY_SURFACE
+from .const import DOMAIN, SUBENTRY_FACADE, SUBENTRY_SURFACE
 from .panels import PANEL_LABEL, panels_of
 
 _LOGGER = logging.getLogger(__name__)
@@ -84,6 +84,7 @@ SCHEMA = vol.Schema(
             ],
             vol.Length(max=_MANY),
         ),
+        vol.Optional("hidden_facades"): vol.All([cv.string], vol.Length(max=_MANY)),
     }
 )
 
@@ -119,6 +120,15 @@ class Arrangement:
             if s.subentry_type == SUBENTRY_SURFACE
         }
 
+    def _facades(self, keys: list[str]) -> list[str]:
+        """The IDs of the facades with one of these IDs or names."""
+        return [
+            s.subentry_id
+            for s in self._entry.subentries.values()
+            if s.subentry_type == SUBENTRY_FACADE
+            and (s.subentry_id in keys or s.title in keys)
+        ]
+
     @property
     def current(self) -> dict[str, Any]:
         """The arrangement without what is no longer there."""
@@ -146,13 +156,16 @@ class Arrangement:
             result["surfaces"] = surfaces
         if obstacles:
             result["obstacles"] = obstacles
+        if hidden := self._facades(self._stored.get("hidden_facades", [])):
+            result["hidden_facades"] = hidden
         return result
 
     async def async_set(self, arrangement: dict[str, Any]) -> dict[str, Any]:
         """Store a checked arrangement at once and return it as stored.
 
-        The editor may name a surface by its name or its ID. Stored is the ID,
-        so the arrangement stays when a surface is renamed.
+        The editor may name a surface or facade by its name or its ID. Stored is
+        the ID, so the arrangement stays when one is renamed. A hidden facade
+        that is gone is no error: nothing about the picture depends on it.
         """
         known = self._labels()
         by_name: dict[str, list[str]] = {}

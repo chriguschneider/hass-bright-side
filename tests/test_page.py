@@ -4,12 +4,18 @@ from __future__ import annotations
 
 from http import HTTPStatus
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from homeassistant.components import frontend
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import EVENT_PANELS_UPDATED
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_capture_events,
+)
 from pytest_homeassistant_custom_component.typing import (
     ClientSessionGenerator,
     WebSocketGenerator,
@@ -116,6 +122,38 @@ async def test_a_taken_address_does_not_stop_the_plant(
     # What belongs to somebody else stays.
     await _switch(hass, sunny_plant, False)
     assert _panel(hass).sidebar_title == "Mine"
+
+
+async def test_the_page_stays_while_the_entry_reloads(
+    hass: HomeAssistant, sunny_plant: MockConfigEntry
+) -> None:
+    """Home Assistant leaves a page that is gone, even for a moment."""
+    await _switch(hass, sunny_plant, True)
+    changes = async_capture_events(hass, EVENT_PANELS_UPDATED)
+    for subentry in list(sunny_plant.subentries.values())[:2]:
+        # Two in a row: the second reload waits for the first.
+        hass.config_entries.async_update_subentry(
+            sunny_plant, subentry, title=f"{subentry.title} 2"
+        )
+    await hass.async_block_till_done()
+    assert sunny_plant.state is ConfigEntryState.LOADED
+    assert _panel(hass) is not None
+    assert changes == []
+
+
+async def test_the_page_goes_when_the_entry_does_not_come_back(
+    hass: HomeAssistant, sunny_plant: MockConfigEntry
+) -> None:
+    await _switch(hass, sunny_plant, True)
+    with patch(
+        "custom_components.bright_side.create_devices", side_effect=RuntimeError
+    ):
+        hass.config_entries.async_update_subentry(
+            sunny_plant, sunny_plant.subentries["south"], title="Other"
+        )
+        await hass.async_block_till_done()
+    assert sunny_plant.state is ConfigEntryState.SETUP_ERROR
+    assert _panel(hass) is None
 
 
 async def test_two_plants_share_the_page(
@@ -288,6 +326,8 @@ async def test_the_arrangement_forgets_what_is_gone(
         {"obstacles": [{**CHIMNEY, "type": "tree"}]},
         {"obstacles": [{**CHIMNEY, "width": 0}]},
         {"obstacles": [CHIMNEY] * 101},
+        {"hidden_facades": "south"},
+        {"hidden_facades": [["south"]]},
         [],
     ],
 )
@@ -353,3 +393,110 @@ async def test_a_damaged_arrangement_means_automatic(
     await hass.async_block_till_done()
     assert await _stored(await hass_ws_client(hass)) == {}
     assert "using the automatic one" in caplog.text
+
+
+async def test_hidden_facades_are_kept_by_id_as_long_as_they_exist(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    client = await hass_ws_client(hass)
+    reply = await _store(
+        client,
+        sunny_plant,
+        {"hidden_facades": ["North windows", "south", "roof", "long gone"]},
+    )
+    assert reply["result"] == {"hidden_facades": ["south", "north"]}
+
+    hass.config_entries.async_update_subentry(
+        sunny_plant, sunny_plant.subentries["north"], title="Front door"
+    )
+    hass.config_entries.async_remove_subentry(sunny_plant, "south")
+    await hass.async_block_till_done()
+    assert await _stored(client) == {"hidden_facades": ["north"]}
+
+
+# --- Facades, with the requests of facades.js --------------------------------
+
+FLOW = "/api/config/config_entries/subentries/flow"
+
+
+async def test_a_facade_is_added_changed_and_removed_from_the_page(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_client: ClientSessionGenerator,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    http, client = await hass_client(), await hass_ws_client(hass)
+
+    async def send(path: str, data: dict) -> tuple[int, dict]:
+        response = await http.post(path, json=data)
+        answer = await response.json()
+        await hass.async_block_till_done()
+        return response.status, answer
+
+    async def facades() -> dict[str, dict]:
+        layout = (await _ask(client, "layout"))["result"]
+        return {f["name"]: f for f in layout["facades"]}
+
+    handler = [sunny_plant.entry_id, "facade"]
+    _, form = await send(FLOW, {"handler": handler})
+    assert form["type"] == "form"
+    status, answer = await send(
+        f"{FLOW}/{form['flow_id']}", {"name": "East", "azimuth": 400, "tilt": 90}
+    )
+    assert (status, list(answer["errors"])) == (HTTPStatus.BAD_REQUEST, ["azimuth"])
+    _, answer = await send(
+        f"{FLOW}/{form['flow_id']}", {"name": "East", "azimuth": 90, "tilt": 90}
+    )
+    assert answer["type"] == "create_entry"
+    east = (await facades())["East"]
+    assert (east["azimuth"], east["tilt"]) == (90, 90)
+    assert hass.states.get(east["irradiance"]) is not None
+
+    _, form = await send(FLOW, {"handler": handler, "subentry_id": east["id"]})
+    suggested = {f["name"]: f["description"] for f in form["data_schema"]}
+    assert suggested["azimuth"] == {"suggested_value": 90}
+    _, answer = await send(
+        f"{FLOW}/{form['flow_id']}", {"name": "Door", "azimuth": 95, "tilt": 90}
+    )
+    assert (answer["type"], answer["reason"]) == ("abort", "reconfigure_successful")
+    door = (await facades())["Door"]
+    assert door == {**east, "name": "Door", "azimuth": 95}
+
+    await client.send_json_auto_id(
+        {
+            "type": "config_entries/subentries/delete",
+            "entry_id": sunny_plant.entry_id,
+            "subentry_id": east["id"],
+        }
+    )
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+    assert "Door" not in await facades()
+    assert hass.states.get(east["irradiance"]) is None
+
+
+async def test_only_administrators_change_facades(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_client: ClientSessionGenerator,
+    hass_ws_client: WebSocketGenerator,
+    hass_read_only_access_token: str,
+) -> None:
+    http = await hass_client(hass_read_only_access_token)
+    handler = [sunny_plant.entry_id, "facade"]
+    for data in ({"handler": handler}, {"handler": handler, "subentry_id": "south"}):
+        response = await http.post(FLOW, json=data)
+        assert response.status == HTTPStatus.UNAUTHORIZED
+
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    await client.send_json_auto_id(
+        {
+            "type": "config_entries/subentries/delete",
+            "entry_id": sunny_plant.entry_id,
+            "subentry_id": "south",
+        }
+    )
+    assert (await client.receive_json())["error"]["code"] == "unauthorized"
+    assert "south" in sunny_plant.subentries

@@ -232,6 +232,13 @@ describe('whose arrangement is drawn', () => {
     expect(arrangedConfig(card, undefined)).toEqual(card);
   });
 
+  it('counts a hidden facade as an arrangement', () => {
+    const own = { type: 'x', hidden_facades: ['south'] };
+    expect(arrangedConfig(own, house)).toBe(own);
+    expect(arrangedConfig({ type: 'x' }, { hidden_facades: ['south'] })).toEqual(own);
+    expect(withoutArrangement(own)).toEqual({ type: 'x' });
+  });
+
   it('can go back to the one of the house', () => {
     const own = { type: 'x', title: 'Roof', ...house };
     expect(isArranged(own)).toBe(true);

@@ -3,6 +3,8 @@
 
 import { html, svg } from './picture.js';
 
+export { button } from './picture.js';
+
 /** Where surfaces, sources and sensors are set up. */
 export const SETTINGS = '/config/integrations/integration/bright_side';
 
@@ -27,32 +29,6 @@ export const box = (title, ...children) =>
 export const rows = (pairs) =>
   html('dl', {}, ...pairs.map(([name, value]) =>
     html('div', {}, html('dt', { textContent: name }), value instanceof Node ? html('dd', {}, value) : html('dd', { textContent: value }))));
-
-/**
- * A button; one with `sure` asks before it does anything. `focus` names it, so
- * that it keeps the focus when its box is filled anew.
- */
-export function button({ text, label = text, sure, focus, run, className = '' }) {
-  const element = html('button', { type: 'button', textContent: text, className, attributes: { 'aria-label': label } });
-  if (focus) element.dataset.focus = focus;
-  const calm = () => {
-    element.textContent = text;
-    element.setAttribute('aria-label', label);
-    element.classList.remove('sure');
-  };
-  element.addEventListener('click', () => {
-    if (sure && !element.classList.contains('sure')) {
-      element.textContent = sure;
-      element.setAttribute('aria-label', sure);
-      element.classList.add('sure');
-      return;
-    }
-    calm();
-    run(element);
-  });
-  element.addEventListener('blur', calm);
-  return element;
-}
 
 const WIDTH = 1000;
 const HEIGHT = 160;
