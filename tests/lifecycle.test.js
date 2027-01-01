@@ -1,0 +1,274 @@
+// Card, editor and page coming and going: what they start ends with them, and
+// an answer that is late does no harm.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BrightSideCard } from '../custom_components/bright_side/frontend/bright-side-card.js';
+import { BrightSideCardEditor } from '../custom_components/bright_side/frontend/bright-side-card-editor.js';
+import { BrightSidePage } from '../custom_components/bright_side/frontend/bright-side-page.js';
+import { PLANT_CHANGED } from '../custom_components/bright_side/frontend/changes.js';
+import { PanelsTab } from '../custom_components/bright_side/frontend/page-panels.js';
+import { SetupTab } from '../custom_components/bright_side/frontend/page-setup.js';
+import { cellsOf } from '../custom_components/bright_side/frontend/values.js';
+import { GABLE } from './card_plants.js';
+import { fakeDom, FakeElement } from './fake_dom.js';
+
+const MINUTE = 60_000;
+const START = Date.UTC(2026, 5, 15, 12);
+const PLANT = { ...GABLE, entry_id: 'plant', arrangement: {} };
+
+let window;
+const changed = () => window.dispatchEvent(new Event(PLANT_CHANGED));
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
+/** Home Assistant; `layout` may be a promise somebody settles later. */
+function house(layout = () => PLANT) {
+  const asked = [];
+  const callWS = vi.fn(async ({ type }) => {
+    asked.push(type);
+    return type === 'bright_side/layout' ? layout() : type === 'bright_side/page' ? { plants: [] } : {};
+  });
+  return { states: {}, config: { time_zone: 'UTC' }, callWS, count: (what) => asked.filter((type) => type === `bright_side/${what}`).length };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: START });
+  window = fakeDom(vi);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('the card', () => {
+  const put = (hass) => {
+    const card = Object.assign(new BrightSideCard(), { _render: vi.fn(), isConnected: true });
+    card.hass = hass;
+    card.connectedCallback();
+    return card;
+  };
+  const take = (card) => {
+    card.isConnected = false;
+    card.disconnectedCallback();
+  };
+
+  it('asks when it comes, every five minutes, and when the plant was changed', async () => {
+    const hass = house();
+    const card = put(hass);
+    await settle();
+    expect(hass.count('layout')).toBe(1);
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    expect(hass.count('layout')).toBe(2);
+    changed();
+    await settle();
+    expect(hass.count('layout')).toBe(3);
+    take(card);
+  });
+
+  it('is a clock', async () => {
+    const card = put(house());
+    await settle();
+    card._render.mockClear();
+    await vi.advanceTimersByTimeAsync(3.5 * MINUTE);
+    expect(card._render).toHaveBeenCalledTimes(3);
+    take(card);
+  });
+
+  it('leaves nothing behind, and comes back', async () => {
+    const hass = house();
+    const card = put(hass);
+    await settle();
+    const dialog = { closeDialog: vi.fn() };
+    const size = { disconnect: vi.fn() };
+    Object.assign(card, { _at: START, _dialog: dialog, _size: size });
+    take(card);
+    expect(dialog.closeDialog).toHaveBeenCalled();
+    expect(size.disconnect).toHaveBeenCalled();
+    expect(card._at).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+    card._render.mockClear();
+    changed();
+    await vi.advanceTimersByTimeAsync(60 * MINUTE);
+    expect(hass.count('layout')).toBe(1);
+    expect(card._render).not.toHaveBeenCalled();
+
+    card.isConnected = true;
+    card.connectedCallback();
+    changed();
+    await settle();
+    expect(hass.count('layout')).toBeGreaterThan(1);
+    take(card);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('asks once more when the plant was changed while an answer was on its way', async () => {
+    const answers = [];
+    const hass = house(() => new Promise((resolve) => answers.push(resolve)));
+    const card = put(hass);
+    changed();
+    changed();
+    expect(answers).toHaveLength(1);
+    answers[0](PLANT);
+    await settle();
+    expect(answers).toHaveLength(2);
+    answers[1]({ ...PLANT, arrangement: { rotate: 90 } });
+    await settle();
+    expect(answers).toHaveLength(2);
+    expect(card._plant.arrangement).toEqual({ rotate: 90 });
+    take(card);
+  });
+
+  it('looks for new files with every answer and every minute, but only while it is there', async () => {
+    const card = Object.assign(new BrightSideCard(), { _render: vi.fn() });
+    const look = vi.spyOn(card, '_freshen');
+    card.isConnected = true;
+    card.hass = house();
+    await settle();
+    expect(look).toHaveBeenCalledTimes(1);
+    card.connectedCallback();
+    await settle();
+    look.mockClear();
+    await vi.advanceTimersByTimeAsync(2.5 * MINUTE);
+    expect(look).toHaveBeenCalledTimes(2);
+    take(card);
+    card.stale = 'untouched';
+    card._freshen();
+    expect(card.stale).toBe('untouched');
+  });
+});
+
+describe('the editor', () => {
+  it('follows the plant while it is open, but not out of a hand', async () => {
+    let plant = PLANT;
+    const hass = house(() => plant);
+    const editor = Object.assign(new BrightSideCardEditor(), { _render: vi.fn() });
+    editor.hass = hass;
+    editor.connectedCallback();
+    await settle();
+    plant = { ...PLANT, facades: [] };
+    editor._drag = {};
+    changed();
+    await settle();
+    expect(editor._plant.facades).not.toEqual([]);
+    editor._drag = null;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(editor._plant.facades).toEqual([]);
+
+    editor.disconnectedCallback();
+    const before = hass.count('layout');
+    changed();
+    await settle();
+    expect(hass.count('layout')).toBe(before);
+  });
+});
+
+describe('the page', () => {
+  const put = (hass) => {
+    const page = Object.assign(new BrightSidePage(), { _hass: hass, picker: {}, update: vi.fn() });
+    page.connectedCallback();
+    return page;
+  };
+
+  it('asks when it comes, every five minutes, and when the plant was changed', async () => {
+    const hass = house();
+    const page = put(hass);
+    await settle();
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    changed();
+    await settle();
+    expect(hass.count('page')).toBe(3);
+
+    page.disconnectedCallback();
+    expect(vi.getTimerCount()).toBe(0);
+    changed();
+    await vi.advanceTimersByTimeAsync(60 * MINUTE);
+    expect(hass.count('page')).toBe(3);
+  });
+
+  it('asks once more when the plant was changed while an answer was on its way', async () => {
+    const answers = [];
+    const hass = { callWS: vi.fn(({ type }) => (type.endsWith('/page') ? new Promise((resolve) => answers.push(resolve)) : {})) };
+    const page = put(hass);
+    changed();
+    changed();
+    expect(answers).toHaveLength(1);
+    answers[0]({ plants: [], station: 'old' });
+    await settle();
+    expect(answers).toHaveLength(2);
+    answers[1]({ plants: [], station: 'new' });
+    await settle();
+    expect(answers).toHaveLength(2);
+    expect(page.info.station).toBe('new');
+    page.disconnectedCallback();
+  });
+});
+
+describe('a period of the past', () => {
+  it('is not overwritten by the late answer of another one', async () => {
+    const answers = new Map();
+    const callWS = ({ start_time: from }) => new Promise((resolve) => answers.set((START - 12 * 60 * MINUTE - Date.parse(from)) / (24 * 60 * MINUTE), resolve));
+    const cells = cellsOf(GABLE);
+    const rows = (mean) => ({ [cells[0].power]: [{ start: START - 24 * 60 * MINUTE, mean }] });
+    const tab = new PanelsTab({
+      words: (key, values) => (values?.value === undefined ? key : `${key} ${values.value}`), number: (v) => String(v),
+      hass: { callWS, config: { time_zone: 'UTC' }, locale: { language: 'en' } },
+      insight: { cells, settled: true, day: {}, values: { kwh: new Map() } },
+    });
+    tab.choose('month');
+    expect(tab.about.textContent).toBe('loading');
+    tab.choose('yesterday');
+    answers.get(1)(rows(2000));
+    await settle();
+    expect(tab.about.textContent).toBe('June 14 · inAll 2');
+    answers.get(30)(rows(90_000));
+    await settle();
+    tab.update();
+    expect(tab.about.textContent).toBe('June 14 · inAll 2');
+    expect(tab.choice.find('yesterday')[0].attributes['aria-pressed']).toBe('true');
+    // Chosen again, it is there without another question.
+    answers.clear();
+    tab.choose('month');
+    await settle();
+    expect(tab.about.textContent).toMatch(/inAll 90/);
+    expect(answers.size).toBe(0);
+  });
+});
+
+describe('an arrangement that is not saved', () => {
+  it('keeps the window open until it is saved, discarded or changed back', async () => {
+    const holders = globalThis[Symbol.for('bright-side-holders')];
+    const held = () => [...holders].some((reason) => reason());
+    const stored = { rotate: 90 };
+    vi.stubGlobal('document', {
+      ...document,
+      createElement: (name) => Object.assign(new FakeElement(name), { setConfig: vi.fn() }),
+    });
+    const page = {
+      words: (key) => key, go: () => new FakeElement('a'), card: { arrange: vi.fn() },
+      hass: { callWS: vi.fn(async ({ arrangement }) => arrangement) }, insight: { plant: { entry_id: 'plant', arrangement: stored } },
+    };
+    const tab = new SetupTab(page);
+    const change = (config) => tab.editor.dispatchEvent(Object.assign(new Event('config-changed'), { detail: { config } }));
+    expect([held(), tab.save.hidden]).toEqual([false, true]);
+
+    change({ rotate: 180 });
+    expect([held(), tab.save.hidden]).toEqual([true, false]);
+    change({ rotate: 90 });
+    expect([held(), tab.save.hidden]).toEqual([false, true]);
+
+    change({ rotate: 180 });
+    tab.discard.click();
+    expect([held(), tab.save.hidden]).toEqual([false, true]);
+    expect(tab.editor.setConfig).toHaveBeenLastCalledWith(stored);
+
+    change({ rotate: 180 });
+    tab.save.click();
+    await settle();
+    expect([held(), tab.save.hidden]).toEqual([false, true]);
+    expect(page.card.arrange).toHaveBeenCalledWith({ rotate: 180 });
+
+    // Somebody else saved the very same thing meanwhile.
+    change({ rotate: 270 });
+    page.insight = { plant: { entry_id: 'plant', arrangement: { rotate: 270 } } };
+    tab.update();
+    expect([held(), tab.save.hidden]).toEqual([false, true]);
+  });
+});

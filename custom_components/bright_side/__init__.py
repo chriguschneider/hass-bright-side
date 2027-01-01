@@ -9,7 +9,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
-from .card import CARD_URL, async_register
+from . import arrangement, card, page
 from .const import CONF_PANELS, DOMAIN, SUBENTRY_SURFACE
 from .coordinator import (
     IntegrationConfigEntry,
@@ -36,8 +36,9 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     Not tied to the entry: a dashboard opened while the entry reloads or waits
     for its sensors would otherwise stay without the card.
     """
-    await async_register(hass)
-    add_extra_js_url(hass, hass.data[CARD_URL])
+    await card.async_register(hass)
+    page.async_register(hass)
+    add_extra_js_url(hass, hass.data[card.CARD_URL])
     return True
 
 
@@ -45,7 +46,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: IntegrationConfigEntry) 
     """Set up Bright Side from a config entry."""
     coordinator = IntegrationCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
-    entry.runtime_data = IntegrationData(coordinator=coordinator)
+    arranged = arrangement.Arrangement(hass, entry)
+    await arranged.async_load()
+    entry.runtime_data = IntegrationData(coordinator=coordinator, arrangement=arranged)
 
     create_devices(hass, entry)
     entry.async_on_unload(
@@ -54,9 +57,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: IntegrationConfigEntry) 
             callback(lambda event: _async_entity_renamed(hass, entry, event)),
         )
     )
+    card.async_follow(hass, entry)
     # Changed options and added, changed or removed surfaces all end up here.
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await page.async_show(hass, entry)
     return True
 
 
@@ -121,12 +126,14 @@ async def async_unload_entry(
 async def async_remove_entry(
     hass: HomeAssistant, entry: IntegrationConfigEntry
 ) -> None:
-    """Delete what was learned together with the entry."""
+    """Delete what was learned and arranged together with the entry."""
     await storage(hass, entry.entry_id).async_remove()
+    await arrangement.async_remove(hass, entry.entry_id)
 
 
 async def _async_update_listener(
     hass: HomeAssistant, entry: IntegrationConfigEntry
 ) -> None:
     """Reload the entry so changed options take effect."""
-    await hass.config_entries.async_reload(entry.entry_id)
+    with page.kept(hass):
+        await hass.config_entries.async_reload(entry.entry_id)

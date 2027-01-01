@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from http import HTTPStatus
 from pathlib import Path
+from shutil import copytree
+from unittest.mock import AsyncMock
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
@@ -19,12 +21,13 @@ from pytest_homeassistant_custom_component.typing import (
     WebSocketGenerator,
 )
 
+from custom_components.bright_side import card as card_module
 from custom_components.bright_side.card import CARD_URL, FRONTEND
 from custom_components.bright_side.const import VERSION
 
 from .conftest import PANELS, shine
 from .synthetic import LATITUDE, LONGITUDE, NOON
-from .test_forecast_sensors import fetch, forecast_plant  # noqa: F401
+from .test_forecast_sensors import fetch, forecast_plant, set_up  # noqa: F401
 
 # `sunny_plant` comes before the clients: it sets the clock, and an access
 # token from before that would have expired.
@@ -65,6 +68,39 @@ async def test_every_module_is_served_from_one_folder(
         assert response.status == HTTPStatus.OK
     card = await (await client.get(hass.data[CARD_URL])).text()
     assert f"CARD_VERSION = '{VERSION}'" in card
+
+
+async def test_open_windows_learn_which_files_are_current(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """The name of the folder, which a module knows from its own address."""
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "bright_side/layout"})
+    served = (await client.receive_json())["result"]["frontend"]
+    assert hass.data[CARD_URL] == f"/bright_side/{served}/bright-side-card.js"
+    assert served == card_module._fingerprint()
+
+
+def test_every_change_of_a_file_gives_a_new_address(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    frontend = copytree(FRONTEND, tmp_path / "frontend")
+    before = card_module._fingerprint()
+    monkeypatch.setattr(card_module, "FRONTEND", frontend)
+    assert card_module._fingerprint() == before
+    seen = {before}
+    # Every module counts, not only the one dashboards load.
+    for path in sorted(frontend.glob("*.js")):
+        original = path.read_bytes()
+        path.write_bytes(original + b" ")
+        seen.add(card_module._fingerprint())
+        path.write_bytes(original)
+    assert card_module._fingerprint() == before
+    (frontend / "day.js").rename(frontend / "days.js")
+    seen.add(card_module._fingerprint())
+    assert len(seen) == 2 + len(list(frontend.glob("*.js")))
 
 
 async def test_layout_describes_the_plant(
@@ -181,7 +217,44 @@ async def test_no_forecast_without_a_source(
 ) -> None:
     result = await _forecast(await hass_ws_client(hass))
     assert result["times"] == []
+    assert result["complete"] is False
     assert {str(p["watts"]) for p in result["panels"]} == {"[]"}
+
+
+@pytest.fixture
+async def forecast_hours(
+    request: pytest.FixtureRequest,
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    fetch: AsyncMock,  # noqa: F811
+) -> int:
+    """The plant with a forecast that ends so many hours after noon."""
+    end = NOON + timedelta(hours=request.param)
+    fetch.return_value = [i for i in fetch.return_value if i.end <= end]
+    await set_up(hass, config_entry, freezer)
+    return request.param
+
+
+@pytest.mark.parametrize(
+    ("forecast_hours", "complete"),
+    # Sunset is at about 20:20 UTC: what is missing after it is no energy.
+    [(11, True), (9, True), (8, False), (3, False)],
+    indirect=["forecast_hours"],
+)
+async def test_a_forecast_that_ends_early_says_so(
+    hass: HomeAssistant,
+    forecast_hours: int,
+    hass_ws_client: WebSocketGenerator,
+    complete: bool,
+) -> None:
+    """By the same rule as the sensor: both know it, or neither does."""
+    result = await _forecast(await hass_ws_client(hass))
+    # Dark quarters are known without a forecast, so the times tell no more than this.
+    assert len(result["times"]) >= forecast_hours * 4
+    assert result["complete"] is complete
+    remaining = hass.states.get("sensor.bright_side_forecast_energy_remaining_today")
+    assert (remaining.state != "unknown") is complete
 
 
 async def _shade(client, action: str = "", **values) -> dict:

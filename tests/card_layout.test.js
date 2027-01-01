@@ -42,7 +42,7 @@ describe('numbering', () => {
 
   it('does not take serial numbers and names for places', () => {
     expect(places(['48213377', '48213391'])).toEqual({ 48213377: [1, 1], 48213391: [1, 2] });
-    expect(places(['7.48213377', '9.1'])).toEqual({ 7.48213377: [1, 1], 9.1: [1, 2] });
+    expect(places(['7.90000001', '9.1'])).toEqual({ 7.90000001: [1, 1], 9.1: [1, 2] });
     expect(places(['left', 'right'])).toEqual({ left: [1, 1], right: [1, 2] });
   });
 
@@ -210,6 +210,70 @@ describe('automatic layout', () => {
   it('draws something for a plant that has only facades', () => {
     expect(layoutOf({ surfaces: [], facades: GABLE.facades }).bars).toHaveLength(2);
     expect(layoutOf({ surfaces: [], facades: [] }).box.w).toBeGreaterThan(0);
+  });
+});
+
+describe('facades in the editor', () => {
+  const EDITOR = { names: true, spots: true, around: 45 };
+  const edit = (plant, config = {}, latitude = 51.5) => layoutOf(plant, config, { latitude, ...EDITOR });
+  const walls = (...azimuths) => azimuths.map((azimuth, i) => ({ id: `w${i}`, name: `Wall ${i}`, azimuth, tilt: 90 }));
+
+  it('offers a place on every side without one, and nowhere on a card', () => {
+    const { spots, bars } = edit(GABLE);
+    expect(bars.map((b) => b.side)).toEqual([BOTTOM, RIGHT]);
+    expect(spots.map(({ side, azimuth }) => [side, azimuth])).toEqual([[TOP, 20], [LEFT, 290]]);
+    expect(layoutOf(GABLE, {}, { latitude: 51.5 }).spots).toEqual([]);
+    expect(edit({ ...GABLE, facades: walls(20, 110, 200, 290) }).spots).toEqual([]);
+  });
+
+  it('knows the direction of every side, wherever the house stands and however it is turned', () => {
+    for (const latitude of [51.5, -33, 5]) {
+      for (const azimuth of [0, 37.5, 90, 180, 225, 315, 359.6]) {
+        for (const rotate of [0, 90, 180, 270]) {
+          const plant = { surfaces: [{ ...GABLE.surfaces[0], azimuth }], facades: [] };
+          const { spots } = edit(plant, { rotate }, latitude);
+          expect(spots.map((s) => s.side)).toEqual([TOP, RIGHT, BOTTOM, LEFT]);
+          // A facade added there lands exactly there.
+          const added = edit({ ...plant, facades: walls(...spots.map((s) => s.azimuth)) }, { rotate }, latitude);
+          expect(added.bars.map((b) => b.side)).toEqual([TOP, RIGHT, BOTTOM, LEFT]);
+          for (const s of spots) expect(Number.isInteger(s.azimuth) && s.azimuth >= 0 && s.azimuth < 360).toBe(true);
+        }
+      }
+    }
+    const south = { surfaces: [{ ...GABLE.surfaces[0], azimuth: 0 }], facades: [] };
+    expect(edit(south, {}, -33).spots.find((s) => s.side === BOTTOM).azimuth).toBe(0);
+  });
+
+  it('takes a hidden facade out of the card, and keeps it in the editor', () => {
+    for (const key of ['south', 'South wall']) {
+      const plant = { ...GABLE, facades: [{ ...GABLE.facades[0], name: 'South wall' }, GABLE.facades[1]] };
+      const config = { hidden_facades: [key] };
+      expect(layoutOf(plant, config).bars.map((b) => b.facade.id)).toEqual(['east']);
+      const { bars, spots } = edit(plant, config);
+      expect(bars.map((b) => [b.facade.id, b.hidden])).toEqual([['south', true], ['east', false]]);
+      expect(spots.map((s) => s.side)).toEqual([TOP, LEFT]);
+    }
+  });
+
+  it('moves the next one closer when one is hidden', () => {
+    const plant = { ...GABLE, facades: walls(200, 200) };
+    const [inner] = layoutOf(plant).bars;
+    expect(layoutOf(plant, { hidden_facades: ['w0'] }).bars).toMatchObject([{ facade: { id: 'w1' }, y: inner.y }]);
+  });
+
+  it('covers neither the house nor another bar, and leaves room around every surface', () => {
+    const { bars, spots, house, blocks: all, box } = edit({ ...GABLE, facades: walls(200, 200, 110) });
+    const things = [house, ...bars, ...spots];
+    const apart = (a, b) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+    things.forEach((a, i) => things.slice(i + 1).forEach((b) => expect(apart(a, b)).toBe(true)));
+    for (const b of all) {
+      expect(b.x - box.x).toBeGreaterThanOrEqual(45);
+      expect(box.y + box.h - b.y - b.h).toBeGreaterThanOrEqual(45);
+    }
+  });
+
+  it('shows neither bars nor places when the facades are switched off', () => {
+    expect(edit(GABLE, { facades: false })).toMatchObject({ bars: [], spots: [] });
   });
 });
 

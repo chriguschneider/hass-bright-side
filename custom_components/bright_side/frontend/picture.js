@@ -6,12 +6,19 @@ import { BOTTOM, LEFT, RIGHT, TOP, shortLabel } from './layout.js';
 const NS = 'http://www.w3.org/2000/svg';
 // Units around the facades a finger may miss them by.
 const REACH = 9;
+// The same in the editor, where a bar has others beside it but nothing outside.
+const OUTWARD = 14;
 // Largest scale, so that a house of four panels does not fill the screen.
 const LARGEST = 1.3;
 // Text of a panel: in units of the drawing, and in pixels at the least.
 const TEXT = 14;
 const READABLE = 11;
 const SMALLEST = 8.5;
+// Names along the facades: their usual and largest size, and the width of a
+// letter of size 1.
+const NAME = 12;
+const LARGEST_NAME = 17;
+const LETTER = 0.56;
 
 export function svg(name, attributes = {}, ...children) {
   const element = document.createElementNS(NS, name);
@@ -29,6 +36,34 @@ export function html(name, { attributes = {}, ...properties } = {}, ...children)
   const element = Object.assign(document.createElement(name), properties);
   for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
   element.append(...children.filter((c) => c !== null && c !== undefined));
+  return element;
+}
+
+/**
+ * A button; one with `sure` asks before it does anything. `focus` names it, so
+ * that it keeps the focus when its box is filled anew.
+ */
+export function button({ text, label = text, sure, focus, run, className = '' }) {
+  const element = html('button', { type: 'button', textContent: text, className, attributes: { 'aria-label': label } });
+  if (focus) element.dataset.focus = focus;
+  const calm = () => {
+    element.textContent = text;
+    element.setAttribute('aria-label', label);
+    element.classList.remove('sure');
+  };
+  element.addEventListener('click', () => {
+    if (sure && !element.classList.contains('sure')) {
+      element.textContent = sure;
+      element.setAttribute('aria-label', sure);
+      element.classList.add('sure');
+      // The question is longer than the button and may move below the screen.
+      element.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      return;
+    }
+    calm();
+    run(element);
+  });
+  element.addEventListener('blur', calm);
   return element;
 }
 
@@ -100,6 +135,7 @@ export const PICTURE_STYLE = `
   }
   svg.house .cell:focus-visible .panel, svg.house .facade:focus-visible .bar {
     stroke: var(--primary-text-color); stroke-width: 2.5; }
+  svg.house .along { font-size: var(--name-size, ${NAME}px); dominant-baseline: central; }
   svg.house .obstacle { pointer-events: none; }
   svg.house .obstacle rect, svg.house .obstacle path { fill: none; stroke: var(--bs-panel); stroke-width: 2;
     stroke-linejoin: round; }
@@ -119,8 +155,8 @@ function freeLine(cell, obstacles) {
 /**
  * The picture of one layout. Built once, then only its values change.
  *
- * `labels` draws what the editor needs: the names of the surfaces and the
- * labels of the panels in place of their values.
+ * `labels` draws what the editor needs: the names of surfaces and facades, the
+ * places for new facades, and the labels of the panels in place of their values.
  */
 export class Picture {
   constructor(layout, words, { margin = 0, labels = false, numbers = true, radius = 8 } = {}) {
@@ -131,6 +167,8 @@ export class Picture {
     this.width = box.w + 2 * margin;
     this.cells = new Map();
     this.bars = new Map();
+    this.spots = new Map();
+    this.along = [];
     this.blocks = new Map();
     this.root = svg('svg', {
       class: numbers ? 'house' : 'house plain',
@@ -145,24 +183,68 @@ export class Picture {
         svg('line', { class: 'hatch-line', y2: 6 }),
       )),
     );
-    for (const block of layout.blocks) {
+    const blocks = layout.blocks.map((block) => {
       const group = this.block(block, words);
       this.blocks.set(block.surface.id, group);
-      this.root.append(group);
-    }
-    for (const bar of layout.bars) this.root.append(this.facade(bar));
+      return group;
+    });
+    const bars = [...layout.bars.map((bar) => this.facade(bar, words)), ...layout.spots.map((spot) => this.spot(spot, words))];
+    // A surface that was moved over a bar has to stay within reach in the editor.
+    this.root.append(...(labels ? [...bars, ...blocks] : [...blocks, ...bars]));
+    if (labels) this.write(NAME);
   }
 
-  facade({ facade, x, y, w, h }) {
+  facade(bar, words) {
+    const { facade, hidden, x, y, w, h } = bar;
+    const shape = { x, y, width: w, height: h, rx: Math.min(w, h) / 2 };
     const element = svg(
-      'g', { class: 'facade', tabindex: 0, role: 'button', 'aria-haspopup': 'dialog' },
-      svg('rect', { class: 'touch', x: x - REACH, y: y - REACH, width: w + 2 * REACH, height: h + 2 * REACH }),
-      svg('rect', { class: 'bar', x, y, width: w, height: h, rx: Math.min(w, h) / 2 }),
-      svg('rect', { class: 'glow', x, y, width: w, height: h, rx: Math.min(w, h) / 2, opacity: 0 }),
+      'g', { class: hidden ? 'facade off' : 'facade', tabindex: 0, role: 'button', 'aria-haspopup': this.labels ? null : 'dialog' },
+      this.touch(bar),
+      svg('rect', { class: 'bar', ...shape }),
+      svg('rect', { class: 'glow', ...shape, opacity: 0 }),
     );
+    if (this.labels) element.append(this.name(bar, [...(hidden ? [`${facade.name} (${words('hidden')})`] : []), facade.name]));
     element.dataset.facade = facade.id;
     this.bars.set(facade.id, element);
     return element;
+  }
+
+  /** A side of the house without a facade: room for one. */
+  spot(spot, words) {
+    const { side, x, y, w, h } = spot;
+    const element = svg(
+      'g', { class: 'facade spot' },
+      this.touch(spot),
+      svg('rect', { class: 'bar', x, y, width: w, height: h, rx: Math.min(w, h) / 2 }),
+      this.name(spot, [`+ ${words('addFacade')}`, '+']),
+    );
+    this.spots.set(side, element);
+    return element;
+  }
+
+  /** What a finger may hit: in the editor only outwards, over nothing else. */
+  touch({ side, x, y, w, h }) {
+    const on = (...sides) => (!this.labels ? REACH : sides.includes(side) ? OUTWARD : 0);
+    return svg('rect', {
+      class: 'touch', x: x - on(LEFT), y: y - on(TOP), width: w + on(LEFT) + on(RIGHT), height: h + on(TOP) + on(BOTTOM),
+    });
+  }
+
+  /** A name along a bar, the first of `choices` that fits. */
+  name({ side, x, y, w, h }, choices) {
+    const [cx, cy] = [x + w / 2, y + h / 2];
+    const turn = { [LEFT]: -90, [RIGHT]: 90 }[side];
+    const element = text('', { class: 'along', x: cx, y: cy, transform: turn ? `rotate(${turn} ${cx} ${cy})` : null });
+    this.along.push({ element, room: Math.max(w, h) - Math.min(w, h), choices });
+    return element;
+  }
+
+  write(size) {
+    this.root.style.setProperty('--name-size', `${size.toFixed(1)}px`);
+    for (const { element, room, choices } of this.along) {
+      const letters = Math.max(1, Math.floor(room / (size * LETTER)));
+      element.textContent = choices.find((c) => c.length <= letters) ?? `${choices.at(-1).slice(0, letters - 1)}…`;
+    }
   }
 
   block(block, words) {
@@ -240,8 +322,9 @@ export class Picture {
 
   /** Keep the numbers readable when the picture is drawn small, or drop them. */
   fit(width) {
-    if (!width || this.labels) return;
+    if (!width) return;
     const scale = Math.min(LARGEST, width / this.width);
+    if (this.labels) return void this.write(Math.min(Math.max(NAME, READABLE / scale), LARGEST_NAME));
     const narrow = Math.min(...[...this.cells.values()].map((c) => c.room), 32);
     const size = Math.min(Math.max(TEXT, READABLE / scale), narrow / 1.75);
     this.root.style.setProperty('--value-size', `${size.toFixed(1)}px`);

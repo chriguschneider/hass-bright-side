@@ -29,7 +29,7 @@ export function validateConfig(config) {
   if (config.look !== undefined && !LOOKS.includes(config.look)) fail(`"look" must be one of: ${LOOKS.join(', ')}`);
   if (config.rotate !== undefined && !TURNS.includes(config.rotate)) fail(`"rotate" must be one of: ${TURNS.join(', ')}`);
   if (config.surfaces !== undefined && !isObject(config.surfaces)) {
-    fail('"surfaces" must list the surfaces by name');
+    fail('"surfaces" must list the surfaces by name or ID');
   }
   for (const [name, changes] of Object.entries(config.surfaces ?? {})) {
     if (!isObject(changes)) fail(`"surfaces: ${name}" must be a list of settings`);
@@ -54,19 +54,57 @@ export function validateConfig(config) {
     }
     if (o.width <= 0 || o.height <= 0) fail(`a ${o.type} needs a "width" and "height" above 0`);
   }
+  const { hidden_facades: hidden } = config;
+  if (hidden !== undefined && !(Array.isArray(hidden) && hidden.every((name) => typeof name === 'string'))) {
+    fail('"hidden_facades" must be a list of names');
+  }
   return config;
 }
+
+const ARRANGEMENT = ['rotate', 'surfaces', 'obstacles', 'hidden_facades'];
+
+/** Whether a card says itself how the house is drawn. */
+export const isArranged = (config) => ARRANGEMENT.some((key) => config[key] !== undefined);
+
+/**
+ * The configuration a card is drawn with: its own arrangement, or the one
+ * stored for the house. Never a mixture: a card that was arranged before the
+ * house was has to look the same after it.
+ */
+export const arrangedConfig = (config, stored) => (isArranged(config) ? config : { ...config, ...stored });
+
+/** Take the whole arrangement out: what is left follows the house. */
+export const withoutArrangement = (config) =>
+  Object.fromEntries(Object.entries(config).filter(([key]) => !ARRANGEMENT.includes(key)));
 
 const same = (a, b) => a[0] === b[0] && a[1] === b[1];
 const isEmpty = (o) => !Object.keys(o).length;
 
-/** The key of a surface: as it is written already, or its name if unique. */
-function keyOf(config, surface, surfaces) {
-  const all = config.surfaces ?? {};
-  if (surface.name in all) return surface.name;
-  if (surface.id in all) return surface.id;
-  const twins = surfaces.filter((s) => s.name === surface.name).length > 1;
-  return twins ? surface.id : surface.name;
+/**
+ * The same arrangement with every surface under its ID. In YAML somebody may
+ * write names; a surface that gets a new one would lose what belongs to it.
+ * Several surfaces can share a name: each gets the settings written there. A
+ * name nobody has stays as it is, and so does an obstacle on more than one.
+ */
+export function byId(config, surfaces) {
+  const named = (name) => (surfaces.some((s) => s.id === name) ? [] : surfaces.filter((s) => s.name === name));
+  const next = { ...config };
+  if (config.surfaces) {
+    next.surfaces = {};
+    for (const [key, changes] of Object.entries(config.surfaces)) {
+      const meant = named(key);
+      // What is written under the ID counts, as it does in the picture.
+      for (const { id } of meant) if (!(id in config.surfaces)) next.surfaces[id] = changes;
+      if (!meant.length) next.surfaces[key] = changes;
+    }
+  }
+  if (config.obstacles) {
+    next.obstacles = config.obstacles.map((o) => {
+      const meant = named(o.surface);
+      return meant.length === 1 ? { ...o, surface: meant[0].id } : o;
+    });
+  }
+  return next;
 }
 
 const DEFAULTS = (value) =>
@@ -86,33 +124,31 @@ export function withOptions(config, patch) {
   return next;
 }
 
-/** Change settings of one surface. */
-export function withSurface(config, surface, patch, surfaces) {
-  const key = keyOf(config, surface, surfaces);
-  const changes = { ...(config.surfaces?.[key] ?? {}), ...patch };
+/** Change settings of one surface, in a configuration by ID. */
+export function withSurface(config, surface, patch) {
+  const changes = { ...settingsOf(config, surface), ...patch };
   // Places are rows and columns of a numbering; with another numbering they
   // would put the panels somewhere nobody chose.
   if (('columns' in patch || 'column_first' in patch) && !('panels' in patch)) delete changes.panels;
   for (const [name, value] of Object.entries(changes)) {
     if (DEFAULTS(value)) delete changes[name];
   }
-  const all = { ...config.surfaces, [key]: changes };
-  if (isEmpty(changes)) delete all[key];
+  const all = { ...config.surfaces, [surface.id]: changes };
+  if (isEmpty(changes)) delete all[surface.id];
   const next = { ...config, surfaces: all };
   if (isEmpty(all)) delete next.surfaces;
   return next;
 }
 
-/** The settings of a surface as they are written, under its name or its id. */
-export const settingsOf = (config, surface) =>
-  config.surfaces?.[surface.name] ?? config.surfaces?.[surface.id] ?? {};
+/** The settings of a surface, in a configuration by ID. */
+export const settingsOf = (config, surface) => config.surfaces?.[surface.id] ?? {};
 
 /**
  * Change settings of a surface from a form. `before` are its settings when the
  * form was opened: typing "12" passes through "1", and with the number of then
  * the places of then come back.
  */
-export function withSettings(config, surface, value, before, surfaces) {
+export function withSettings(config, surface, value, before) {
   const now = settingsOf(config, surface);
   const columns = value.columns >= 1 ? Math.round(value.columns) : undefined;
   const wanted = { ...value, columns };
@@ -124,11 +160,11 @@ export function withSettings(config, surface, value, before, surfaces) {
   if (('columns' in patch || 'column_first' in patch) && numbering({ ...now, ...patch }) === numbering(before)) {
     patch.panels = before.panels;
   }
-  return withSurface(config, surface, patch, surfaces);
+  return withSurface(config, surface, patch);
 }
 
 /** Put a panel on a place; a panel that is there takes the old one. */
-export function withPanel(config, surface, label, place, surfaces) {
+export function withPanel(config, surface, label, place) {
   const changes = changesOf(config, surface);
   const places = placesOf(surface, changes);
   const from = places.get(label);
@@ -141,13 +177,12 @@ export function withPanel(config, surface, label, place, surfaces) {
   const panels = Object.fromEntries(
     [...places].filter(([l, at]) => !same(at, automatic.get(l))),
   );
-  return withSurface(config, surface, { panels }, surfaces);
+  return withSurface(config, surface, { panels });
 }
 
 /** Forget everything about a surface, its obstacles included. */
 export function withoutSurface(config, surface) {
   const all = { ...config.surfaces };
-  delete all[surface.name];
   delete all[surface.id];
   const next = { ...config, surfaces: all };
   if (isEmpty(all)) delete next.surfaces;
@@ -160,6 +195,15 @@ export function withoutLayout(config) {
   const next = { ...config };
   delete next.surfaces;
   delete next.obstacles;
+  delete next.hidden_facades;
+  return next;
+}
+
+/** Show or hide one facade. Written down is its ID, whatever was there. */
+export function withFacade(config, facade, shown) {
+  const others = (config.hidden_facades ?? []).filter((key) => key !== facade.name && key !== facade.id);
+  const next = { ...config, hidden_facades: shown ? others : [...others, facade.id] };
+  if (!next.hidden_facades.length) delete next.hidden_facades;
   return next;
 }
 
@@ -170,11 +214,10 @@ function withObstacles(config, obstacles) {
 }
 
 /** A new obstacle in the largest gap; a dormer fills it. */
-export function withNewObstacle(config, block, type, surfaces) {
+export function withNewObstacle(config, block, type) {
   const wanted = type === 'dormer' ? 2 : 1;
   const place = gapOf(block, wanted, wanted, type === 'dormer');
-  const surface = keyOf(config, block.surface, surfaces);
-  return withObstacles(config, [...(config.obstacles ?? []), { type, surface, ...place }]);
+  return withObstacles(config, [...(config.obstacles ?? []), { type, surface: block.surface.id, ...place }]);
 }
 
 export const withObstacle = (config, index, patch) =>

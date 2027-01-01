@@ -2,8 +2,8 @@
 
 The curves follow the classic form ``a * exp(-b / sin(elevation))``. Their
 constants are measured at public weather stations, one year of ten-minute
-values, only full sunshine (docs/validation.md). The Meinel formula used
-before reads 20 to 35 % too low while the sun stands below 12°.
+values, only full sunshine (docs/validation.md). Do not replace them with the
+Meinel formula: it reads 20 to 35 % too low while the sun stands below 12°.
 """
 
 from __future__ import annotations

@@ -1,12 +1,13 @@
 // What the numbers mean: cells, shade and the headline of the day. Pure.
 
+import { incidence } from './day.js';
 import { cellKey } from './picture.js';
 
 // A panel delivers clearly less below this share of the best one of its
 // surface, and only while there is enough light for the comparison to mean
 // something.
 const WEAK_SHARE = 0.65;
-const WEAK_FROM = 50;
+export const WEAK_FROM = 50;
 // Less shade than this explains nothing.
 const SHADE_FROM = 0.1;
 
@@ -61,6 +62,18 @@ export function blockedAt(shading, sun) {
   const bin = `${Math.floor(sun.azimuth / shading.azimuth)}/${Math.floor(sun.elevation / shading.elevation)}`;
   return new Map(shading.panels.map((p) => [cellKey(p.surface, p.panel), p.blocked[bin] ?? 0]));
 }
+
+// How far the sun has to be in front of a panel for its shade to be measured, as
+// in engine/plant.py: the cosine of the angle to the normal.
+const IN_FRONT = 0.1;
+
+/**
+ * Whether the shade of a cell can be measured now, as far as the card knows:
+ * the sun is above the lowest row of the map, which teaches nothing, and shines
+ * on the front of the panel. Clouds only the integration knows; it refuses then.
+ */
+export const canAccept = ({ surface }, sun, shading) =>
+  Boolean(shading && sun) && sun.elevation >= shading.elevation && incidence(sun, surface.azimuth, surface.tilt) >= IN_FRONT;
 
 /** The sum of what is known, or null. */
 export function sumOf(values) {

@@ -13,6 +13,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.bright_side.const import (
     CONF_FORECAST_SOURCE,
+    CONF_SIDEBAR,
     CONF_STATION_CADENCE,
     CONF_UPDATE_INTERVAL,
     SOURCE_NONE,
@@ -44,6 +45,7 @@ async def test_options_update_and_reload(
         CONF_UPDATE_INTERVAL: 5,
         CONF_FORECAST_SOURCE: SOURCE_NONE,
         CONF_STATION_CADENCE: STATION_SEVERAL,
+        CONF_SIDEBAR: False,
     }
     # The update listener reloaded the entry: new runtime data, new interval.
     assert sunny_plant.state is ConfigEntryState.LOADED

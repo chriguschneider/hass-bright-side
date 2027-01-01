@@ -8,19 +8,21 @@
 // Node, where HTMLElement and customElements do not exist.
 
 import { EDITOR_TAG } from './bright-side-card-editor.js';
+import { follow, PLANT_CHANGED, reasonOf } from './changes.js';
 import { COLORS, DARK_COLORS, isDark } from './colors.js';
-import { validateConfig } from './config.js';
+import { arrangedConfig, validateConfig } from './config.js';
 import {
-  atSunrise, barsOf, drawnAzimuth, energyOf, filled, incidence, lastStep, loadForecast, loadPlant, numberOf, sharedDay, STEP_MINUTES,
-  sunAt, sunDay,
+  ask, atSunrise, barsOf, drawnAzimuth, energyOf, filled, incidence, lastStep, numberOf, sharedDay, STEP_MINUTES, sunAt, sunDay,
 } from './day.js';
 import { besideSun, boxesOf, edgePoint, endRuns, endsOf, hits, pointAt, timeNear, trackOf } from './edge.js';
+import { clockIn, languageOf, numberIn } from './format.js';
+import { freshen, freshenNow, watchHands } from './fresh.js';
 import { layoutOf } from './layout.js';
 import { barsAhead, energyBetween, expectedAt, outlookOf } from './outlook.js';
-import { html, Picture, PICTURE_STYLE, svg, text } from './picture.js';
+import { button, html, Picture, PICTURE_STYLE, svg, text } from './picture.js';
 import { openDialog } from './popup.js';
 import { textFor } from './text.js';
-import { bestOf, blockedAt, cellsOf, glow, headline, shadeOf, sumOf } from './values.js';
+import { bestOf, blockedAt, canAccept, cellsOf, glow, headline, shadeOf, sumOf } from './values.js';
 
 export const CARD_VERSION = '0.1.0-beta.1';
 export const CARD_TAG = 'bright-side-card';
@@ -49,13 +51,24 @@ const STYLE = `
   :host { display: block; }
   ha-card { position: relative; overflow: hidden; color: var(--primary-text-color); -webkit-tap-highlight-color: transparent;
     --bs-line: none;${COLORS} }
+  /* On a page of its own nobody may have loaded the card of Home Assistant. */
+  ha-card:not(:defined) { display: block; background: var(--ha-card-background, var(--card-background-color, #fff));
+    border: 1px solid var(--divider-color); border-radius: var(--ha-card-border-radius, 12px); }
   ha-card.dark {${DARK_COLORS} }
   ha-card.home-assistant { --bs-block: color-mix(in srgb, var(--bs-panel) 8%, transparent);
     --bs-line: color-mix(in srgb, var(--bs-panel) 45%, transparent); }
-  ha-card.bubble { border: 0; border-radius: 32px; }
+  /* The page gives it the corners and the edge of the boxes beside it. */
+  ha-card.bubble { border: var(--bs-edge, 0); border-radius: var(--bs-corner, 32px); }
   .content { padding: ${RIM}px; }
   .head { container-type: inline-size; }
   .message { padding: 16px; color: var(--secondary-text-color); }
+  /* Above the sun and its line: they can be used again after it. */
+  .stale { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 16px;
+    background: color-mix(in srgb, var(--bs-ring) 20%, var(--ha-card-background, var(--card-background-color, #fff))); }
+  .stale span { flex: 1 1 180px; font-size: 13px; line-height: 1.4; }
+  .stale button { font: inherit; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; cursor: pointer;
+    background: var(--bs-panel); color: var(--bs-on-panel); }
+  .stale button:focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: 2px; }
   .title { padding: 0 4px 6px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
   .head { display: block; width: calc(100% + 8px); margin: -4px -4px 14px; padding: 4px; border: 0; background: none; cursor: pointer;
     font: inherit; color: inherit; text-align: start; border-radius: 12px; transition: background 0.15s; }
@@ -110,6 +123,14 @@ export class BrightSideCard extends Base {
   // The time the sun was dragged to, null for now.
   _at = null;
   _dialog = null;
+  // The plant to show, the first one when nobody says.
+  plantId = null;
+  // Set by Home Assistant while the dashboard around it is being edited.
+  preview = false;
+  // What there is to say about the code of this window: a key of the texts.
+  stale = null;
+  // Whether somebody else says it: the page around the card.
+  quiet = false;
 
   static getStubConfig() {
     return {};
@@ -141,11 +162,14 @@ export class BrightSideCard extends Base {
   }
 
   connectedCallback() {
+    watchHands();
     this._timer = setInterval(() => this._refresh(), STEP);
+    window.addEventListener(PLANT_CHANGED, this._reread);
     if (this._hass) this._refresh();
     // The time beside the sun is a clock.
     const tick = () => {
       this._clockTimer = setTimeout(() => {
+        this._freshen();
         this._render();
         tick();
       }, MINUTE - (Date.now() % MINUTE) + 50);
@@ -155,6 +179,7 @@ export class BrightSideCard extends Base {
 
   disconnectedCallback() {
     clearInterval(this._timer);
+    window.removeEventListener(PLANT_CHANGED, this._reread);
     clearTimeout(this._clockTimer);
     cancelAnimationFrame(this._frame);
     this._at = null;
@@ -175,24 +200,36 @@ export class BrightSideCard extends Base {
   /** Read the plant and the day anew. The last good answer stays on screen. */
   async _refresh() {
     if (!this._hass || this._loading) return;
+    follow(this._hass);
     this._loading = true;
     try {
       await this._load(this._hass);
     } finally {
       this._loading = false;
     }
+    if (this._again) {
+      this._again = false;
+      await this._refresh();
+    }
   }
+
+  /** Somebody changed the plant: an answer that is on its way may be old. */
+  _reread = () => {
+    this._again = Boolean(this._loading);
+    return this._refresh();
+  };
 
   async _load(hass) {
     try {
-      const plant = await loadPlant(hass);
+      const plant = await ask(hass, 'layout', this.plantId);
       if (JSON.stringify(plant) !== JSON.stringify(this._plant)) this._take(plant);
     } catch (error) {
       if (!this._plant) {
-        this._error = ['not_found', 'unknown_command'].includes(error?.code) ? 'missing' : String(error?.message ?? error);
+        this._error = ['not_found', 'unknown_command'].includes(error?.code) ? 'missing' : reasonOf(error, textFor(languageOf(hass)));
         this._drawn = null;
       }
     }
+    this._freshen();
     this._render();
     if (this._plant) {
       await Promise.all([this._loadShading(), this._loadOutlook()]);
@@ -206,8 +243,22 @@ export class BrightSideCard extends Base {
         // Without the recorder the card still shows what is measured now.
         console.warn(`${CARD_TAG}: no values of today`, error);
       }
+      this._settled = true;
       this._render();
     }
+  }
+
+  /** After an update this window still has the old code. */
+  _freshen() {
+    // An answer may come when the card is gone, and with it the say.
+    if (!this.isConnected) return;
+    const said = freshen(this._plant?.frontend, { busy: this.preview });
+    this.stale = said && { updated: 'staleUpdated', stuck: 'staleStuck' }[said];
+  }
+
+  /** Load this window anew because somebody asked for it. */
+  freshenNow() {
+    return freshenNow(this._plant.frontend);
   }
 
   _take(plant) {
@@ -226,7 +277,7 @@ export class BrightSideCard extends Base {
 
   async _loadShading() {
     try {
-      this._shading = await this._hass.callWS({ type: 'bright_side/shading' });
+      this._shading = await ask(this._hass, 'shading', this.plantId);
     } catch {
       // Then every shade counts as unknown, and nothing can be corrected.
       this._shading = null;
@@ -235,7 +286,7 @@ export class BrightSideCard extends Base {
 
   async _loadOutlook() {
     try {
-      this._outlook = this._forecast.today ? outlookOf(await loadForecast(this._hass)) : null;
+      this._outlook = this._forecast.today ? outlookOf(await ask(this._hass, 'forecast', this.plantId)) : null;
     } catch {
       // Then the sun stops at the present.
       this._outlook = null;
@@ -244,37 +295,18 @@ export class BrightSideCard extends Base {
 
   // --- Writing numbers ---------------------------------------------------
 
-  get _language() {
-    return this._hass.locale?.language ?? this._hass.language;
-  }
-
   _number(value, digits = 0) {
-    if (value === null || value === undefined) return '–';
-    return new Intl.NumberFormat(this._language, {
-      minimumFractionDigits: digits,
-      maximumFractionDigits: digits,
-    }).format(value);
+    return numberIn(this._hass, value, digits);
   }
 
   _clock(time, short = false) {
-    const format = this._hass.locale?.time_format;
-    const options = {
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone: this._hass.config?.time_zone,
-      ...(format === '12' ? { hour12: true } : format === '24' ? { hourCycle: 'h23' } : {}),
-    };
-    let writer = new Intl.DateTimeFormat(this._language, options);
-    if (writer.resolvedOptions().hour12) writer = new Intl.DateTimeFormat(this._language, { ...options, hour: 'numeric' });
-    const parts = writer.formatToParts(time);
-    // On the rim there is no room for "AM", and nobody takes sunrise for the evening.
-    return parts.filter((p) => !short || p.type !== 'dayPeriod').map((p) => p.value).join('').trim();
+    return clockIn(this._hass, time, short);
   }
 
   // --- Building ----------------------------------------------------------
 
   _build() {
-    const words = (this._words = textFor(this._language));
+    const words = (this._words = textFor(languageOf(this._hass)));
     const root = this.shadowRoot ?? this.attachShadow({ mode: 'open' });
     const look = this._config.look ?? 'home-assistant';
     const card = html('ha-card', { className: look });
@@ -285,18 +317,13 @@ export class BrightSideCard extends Base {
     root.replaceChildren(html('style', { textContent: STYLE }), card);
     this._size?.disconnect();
 
-    const message = this._error
-      ? this._error === 'missing' ? words('missing') : this._error
-      : !this._plant ? words('loading')
-      : !this._plant.surfaces.length ? words('noSurface')
-      : null;
-    if (message) {
-      card.append(html('div', { textContent: message, className: 'message' }));
+    if (this.trouble) {
+      card.append(html('div', { textContent: words(this.trouble), className: 'message' }));
       return false;
     }
 
     const { latitude } = this._hass.config ?? {};
-    const layout = layoutOf(this._plant, this._config, { latitude });
+    const layout = layoutOf(this._plant, arrangedConfig(this._config, this._plant.arrangement), { latitude });
     const picture = new Picture(layout, words, {
       numbers: this._config.numbers !== false, radius: look === 'bubble' ? 8 : 4,
     });
@@ -322,6 +349,8 @@ export class BrightSideCard extends Base {
       right: html('span'),
       rim: svg('svg', { class: 'rim', 'aria-hidden': 'true' }),
       guess: html('span', { className: 'guess' }),
+      stale: html('div', { className: 'stale', hidden: true, attributes: { role: 'status' } },
+        html('span'), button({ text: words('reload'), run: () => this.freshenNow() })),
       time: html('div', { className: 'sun-time', hidden: true, attributes: { 'aria-hidden': 'true' } }),
     };
     parts.bar = html('span', { className: 'progress' }, parts.guess, parts.fill);
@@ -332,6 +361,7 @@ export class BrightSideCard extends Base {
     parts.head.addEventListener('click', () => this._open({ today: true }, parts.head));
     parts.sun = this._buildSun(words);
     card.append(
+      parts.stale,
       parts.rim,
       html('div', { className: 'content' },
         this._config.title ? html('div', { className: 'title', textContent: this._config.title }) : null,
@@ -517,7 +547,8 @@ export class BrightSideCard extends Base {
       kwh: new Map(),
       measured: delivered ?? 0,
       delivered: (delivered ?? 0) + sum(now, time),
-      remaining: sum(time, outlook.end),
+      // What a forecast that ends before the day does not know is not "nothing".
+      remaining: outlook.complete ? sum(time, outlook.end) : null,
       tomorrow,
       direct: new Map(plant.facades.map((f) => [f.id, expectedAt(outlook, outlook.direct.get(f.id), time)])),
     };
@@ -536,7 +567,10 @@ export class BrightSideCard extends Base {
 
   _render() {
     if (!this._config || !this._hass) return;
-    if (!this._drawn) this._drawn = this._build() ? 'plant' : 'message';
+    if (!this._drawn) {
+      this._drawn = this._build() ? 'plant' : 'message';
+      if (this._drawn === 'message') this.dispatchEvent(new CustomEvent('bright-side-update'));
+    }
     if (this._drawn !== 'plant') return;
     // A tablet on the wall is never reloaded; without a connection at
     // midnight it would show yesterday as today.
@@ -544,14 +578,52 @@ export class BrightSideCard extends Base {
     if (this._day && now >= this._day.end) {
       this._day = null;
       this._at = null;
+      this._settled = false;
+      this._refresh();
     }
     this._sun = this._sunDay(now);
     this._setRange(now);
     const values = this._values(this._at);
+    this._renderStale();
     this._renderHead(values);
     this._renderHouse(values);
     this._renderRim();
     this._dialog?.update(this._model(this._opened));
+    // For the page around this card; while the sun is dragged nothing is new.
+    if (this._at === null) this.dispatchEvent(new CustomEvent('bright-side-update'));
+  }
+
+  // --- For the page around the card ----------------------------------------
+
+  /** Why there is no house to draw: a key of the texts, or what was said. Null when there is one. */
+  get trouble() {
+    if (this._error) return this._error;
+    if (!this._plant) return 'loading';
+    return this._plant.surfaces.length ? null : 'noSurface';
+  }
+
+  /**
+   * What the card knows, or null before the first answer. `settled` is whether
+   * the day was asked for: without a `day` there is none then.
+   */
+  get insight() {
+    if (this._drawn !== 'plant') return null;
+    const { _plant: plant, _cells: cells, _day: day, _sun: sun, _shading: shading } = this;
+    return {
+      plant, cells, day, sun, shading, values: this._values(), blocked: this._blocked(Date.now()), dark: this._dark,
+      settled: Boolean(this._settled),
+    };
+  }
+
+  /** Draw the plant with an arrangement that has just been stored. */
+  arrange(arrangement) {
+    this._take({ ...this._plant, arrangement });
+    this._render();
+  }
+
+  /** Open the pop-up of a panel; the focus goes back to `opener`. */
+  openCell(key, opener) {
+    this._open({ cell: key }, opener);
   }
 
   /**
@@ -571,6 +643,14 @@ export class BrightSideCard extends Base {
     }
     if (!this._range) this._at = null;
     else if (this._at) this._at = Math.min(Math.max(this._at, this._range.from), this._range.to);
+  }
+
+  _renderStale() {
+    const { stale } = this._parts;
+    stale.hidden = !this.stale || this.quiet;
+    const said = this.stale ? this._words(this.stale) : '';
+    // Said again every minute, a screen reader would read it out every minute.
+    if (stale.firstChild.textContent !== said) stale.firstChild.textContent = said;
   }
 
   _renderHead(values) {
@@ -711,6 +791,7 @@ export class BrightSideCard extends Base {
   _ends(frame, turn, spot) {
     const { rise, set, path } = this._sun ?? {};
     if (!Number.isFinite(rise) || !Number.isFinite(set)) return [];
+    // There is no room for "AM", and nobody takes sunrise for the evening.
     const texts = [rise, set].map((time) => this._clock(time, true));
     const widths = texts.map((t) => Math.ceil([...t].reduce((sum, c) => sum + (/\d/.test(c) ? DIGIT : COLON), 0)));
     const runs = endRuns(frame, {
@@ -838,30 +919,43 @@ export class BrightSideCard extends Base {
       chart: this._chart([cell.power], 'W', barsAhead(this._outlook, this._outlook?.watts.get(cell.key))),
       rows,
       note: this._note ?? notes.join(' '),
-      buttons: [...this._corrections(cell, over), ...this._history(cell.power)],
+      buttons: [...this._corrections(cell), ...this._history(cell.power)],
     };
   }
 
+  /** Whether somebody can be asked to call the shade of a panel normal now. */
+  mayAccept(cell) {
+    const { latitude, longitude } = this._hass.config ?? {};
+    const sun = Number.isFinite(latitude) ? sunAt(Date.now(), latitude, longitude) : null;
+    return Boolean(this._hass.user?.is_admin) && canAccept(cell, sun, this._shading);
+  }
+
   /** Correcting what was learned is for administrators, as the command is. */
-  _corrections(cell, over) {
+  _corrections(cell) {
     const words = this._words;
     if (!this._hass.user?.is_admin || !this._shading) return [];
-    const send = (action, done) => async () => {
-      try {
-        await this._hass.callWS({
-          type: `bright_side/shading/${action}`, entry_id: this._plant.entry_id, surface: cell.surface.id, panel: cell.label,
-        });
-        this._note = words(done);
-        await this._loadShading();
-      } catch (error) {
-        this._note = error?.code === 'no_value' ? words('noValue') : String(error?.message ?? error);
-      }
+    const send = (action) => async () => {
+      this._note = await this.correct(cell, action);
       this._render();
     };
     return [
-      ...(over ? [] : [{ name: 'accept', text: words('accept'), run: send('accept', 'accepted') }]),
-      { name: 'forget', text: words('forget'), sure: words('forgetSure'), run: send('forget', 'forgotten') },
+      ...(this.mayAccept(cell) ? [{ name: 'accept', text: words('accept'), run: send('accept') }] : []),
+      { name: 'forget', text: words('forget'), sure: words('forgetSure'), run: send('forget') },
     ];
+  }
+
+  /** `accept` the shade of a panel or `forget` it; returns what to say about it. */
+  async correct(cell, action) {
+    const words = this._words;
+    try {
+      await this._hass.callWS({
+        type: `bright_side/shading/${action}`, entry_id: this._plant.entry_id, surface: cell.surface.id, panel: cell.label,
+      });
+      await this._loadShading();
+      return words(action === 'accept' ? 'accepted' : 'forgotten');
+    } catch (error) {
+      return error?.code === 'no_value' ? words('noValue') : reasonOf(error, words);
+    }
   }
 
   _history(entityId) {

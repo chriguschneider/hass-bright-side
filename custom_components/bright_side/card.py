@@ -6,6 +6,7 @@ entities are called; the ``bright_side/layout`` command answers that
 (ADR-0011). ``bright_side/forecast`` tells what every panel should deliver
 during the rest of today. ``bright_side/shading`` tells which shade is known,
 and two commands for administrators correct it (ADR-0004).
+``bright_side/changes`` tells open cards when to ask again.
 """
 
 from __future__ import annotations
@@ -17,10 +18,14 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.config_entries import ConfigSubentry
+from homeassistant.config_entries import ConfigEntryState, ConfigSubentry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import (
+    async_dispatcher_connect,
+    async_dispatcher_send,
+)
 from homeassistant.util.hass_dict import HassKey
 
 from .const import (
@@ -41,6 +46,7 @@ CARD_FILENAME = "bright-side-card.js"
 FRONTEND = Path(__file__).parent / "frontend"
 
 CARD_URL: HassKey[str] = HassKey(f"{DOMAIN}_card_url")
+_CHANGED = f"{DOMAIN}_plant_changed"
 
 
 def _fingerprint() -> str:
@@ -59,7 +65,7 @@ def _fingerprint() -> str:
 
 
 async def async_register(hass: HomeAssistant) -> None:
-    """Serve the card and answer its command, once per Home Assistant run."""
+    """Serve the card and answer its commands, once per Home Assistant run."""
     folder = f"/{DOMAIN}/{await hass.async_add_executor_job(_fingerprint)}"
     await hass.http.async_register_static_paths(
         [StaticPathConfig(folder, str(FRONTEND), cache_headers=True)]
@@ -71,8 +77,56 @@ async def async_register(hass: HomeAssistant) -> None:
         _ws_shading,
         _ws_accept_shade,
         _ws_forget_shade,
+        _ws_changes,
     ):
         websocket_api.async_register_command(hass, command)
+
+
+@callback
+def async_announce(hass: HomeAssistant) -> None:
+    """Tell every open card that the plant, its arrangement or shade changed."""
+    async_dispatcher_send(hass, _CHANGED)
+
+
+@callback
+def async_follow(hass: HomeAssistant, entry: IntegrationConfigEntry) -> None:
+    """Announce the plant as soon as it can be asked about.
+
+    Every change of a surface or facade reloads the entry, and while it is
+    being set up the commands here still answer that there is none.
+    """
+
+    @callback
+    def changed() -> None:
+        if entry.state is ConfigEntryState.LOADED:
+            async_announce(hass)
+
+    entry.async_on_unload(entry.async_on_state_change(changed))
+
+
+@callback
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/changes"})
+def _ws_changes(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Say when to ask again, not what changed: no plant, no reading."""
+
+    @callback
+    def tell() -> None:
+        connection.send_event(msg["id"])
+
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, _CHANGED, tell)
+    connection.send_result(msg["id"])
+
+
+def _command(name: str) -> dict[vol.Marker, Any]:
+    """A question about a plant; the first one when none is named."""
+    return {
+        vol.Required("type"): f"{DOMAIN}/{name}",
+        vol.Optional("entry_id"): cv.string,
+    }
 
 
 @callback
@@ -124,7 +178,7 @@ def _facade(subentry: ConfigSubentry, ids: dict[str, str]) -> dict[str, Any]:
 
 
 @callback
-def _entry(
+def loaded_entry(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
@@ -140,14 +194,14 @@ def _entry(
 
 
 @callback
-@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/layout"})
+@websocket_api.websocket_command(_command("layout"))
 def _ws_layout(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Describe the plant to the card; no location, no readings."""
-    if (entry := _entry(hass, connection, msg)) is None:
+    """Describe the plant and its arrangement; no location, no readings."""
+    if (entry := loaded_entry(hass, connection, msg)) is None:
         return
     ids = _ids(hass, entry.entry_id)
     planes = list(entry.subentries.values())
@@ -155,6 +209,10 @@ def _ws_layout(
         msg["id"],
         {
             "entry_id": entry.entry_id,
+            # Windows that were opened with older files compare it with their
+            # own. Code of every earlier version reads it: never rename it.
+            "frontend": hass.data[CARD_URL].split("/")[2],
+            "arrangement": entry.runtime_data.arrangement.current,
             "forecast": {
                 day: ids.get(f"{entry.entry_id}_forecast_energy_{day}")
                 for day in ("today", "remaining_today", "tomorrow")
@@ -183,7 +241,7 @@ def _units(entry: IntegrationConfigEntry) -> dict[tuple[str, str | None], str]:
 
 
 @callback
-@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/forecast"})
+@websocket_api.websocket_command(_command("forecast"))
 def _ws_forecast(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
@@ -192,15 +250,18 @@ def _ws_forecast(
     """Expected power per panel and direct sun per facade until midnight.
 
     Only quarter hours the forecast covers; no times without a forecast.
+    ``complete`` tells whether that is all of the day that is left.
     """
-    if (entry := _entry(hass, connection, msg)) is None:
+    if (entry := loaded_entry(hass, connection, msg)) is None:
         return
-    quarters = entry.runtime_data.coordinator.rest_of_today()
+    coordinator = entry.runtime_data.coordinator
+    quarters = coordinator.rest_of_today()
     connection.send_result(
         msg["id"],
         {
             "minutes": int(CURVE_STEP.total_seconds() // 60),
             "times": [at.isoformat() for at in quarters],
+            "complete": coordinator.covers_rest_of_today(),
             "panels": [
                 {
                     "surface": surface,
@@ -224,14 +285,14 @@ def _ws_forecast(
 
 
 @callback
-@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/shading"})
+@websocket_api.websocket_command(_command("shading"))
 def _ws_shading(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Tell which shade is known, per panel and position of the sun."""
-    if (entry := _entry(hass, connection, msg)) is None:
+    if (entry := loaded_entry(hass, connection, msg)) is None:
         return
     known = entry.runtime_data.coordinator.plant.shading
     connection.send_result(
@@ -269,7 +330,7 @@ def _unit(
     msg: dict[str, Any],
 ) -> tuple[IntegrationConfigEntry, str] | None:
     """The plant and panel a command names; None after answering an error."""
-    if (entry := _entry(hass, connection, msg)) is None:
+    if (entry := loaded_entry(hass, connection, msg)) is None:
         return None
     unit = _units(entry).get((msg["surface"], msg["panel"]))
     if unit is None or unit not in entry.runtime_data.coordinator.plant.shading:
@@ -298,6 +359,7 @@ async def _ws_accept_shade(
         )
         return
     connection.send_result(msg["id"])
+    async_announce(hass)
 
 
 @websocket_api.require_admin
@@ -316,3 +378,4 @@ async def _ws_forget_shade(
     entry, unit = found
     await entry.runtime_data.coordinator.async_forget_shade(unit)
     connection.send_result(msg["id"])
+    async_announce(hass)

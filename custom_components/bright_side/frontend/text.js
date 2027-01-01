@@ -6,6 +6,10 @@ const EN = {
   drag: 'The sun: drag it through the day',
   loading: 'Loading …',
   missing: 'Bright Side is not set up, or was updated and Home Assistant has not been restarted.',
+  offline: 'No connection to Home Assistant.',
+  staleUpdated: 'Bright Side was updated. This window loads the new version by itself as soon as nobody is working in it.',
+  staleStuck: 'Bright Side was updated, but this window still shows the old version. If “Reload” does not help, clear the cache of the browser or the app.',
+  reload: 'Reload',
   noSurface: 'No surface yet. Add one in Bright Side under Settings → Devices & services.',
   picture: 'The house from above',
   sunDown: 'The sun is below the horizon',
@@ -79,11 +83,42 @@ const EN = {
   upright: 'Draw panels upright',
   reset: 'Back to automatic',
   resetAll: 'Everything back to automatic',
+  hintHouse: 'This card shows the house as it is arranged on the Bright Side page. What you change here is for this card only.',
+  resetToHouse: 'Back to the arrangement of the house',
   remove: 'Remove',
   width: 'Width in panels',
   height: 'Height in panels',
   type: 'Kind',
   add: 'Add to {surface}:',
+  name: 'Name',
+  azimuth: 'Direction in degrees (0 north, 90 east, 180 south, 270 west)',
+  tilt: 'Tilt in degrees (90 is a wall)',
+  shown: 'Show in the picture',
+  hidden: 'hidden',
+  facadeAt: 'Facade {name}, {value}°',
+  addFacade: 'Add facade',
+  changeFacade: 'Apply change',
+  removeFacade: 'Remove facade',
+  removeFacadeSure: 'Really remove it, with its sensors and thresholds?',
+  hintFacades: 'The bars are your facades, tap one for its settings.',
+  hintSpots: 'A plus adds a facade on its side.',
+  hintFacade: 'The direction of a facade decides where it stands.',
+  hintSpot: 'Check the name and the direction, then add the facade.',
+  facadeEverywhere: 'Name, direction and tilt apply at once and everywhere in Home Assistant.',
+  facadeWorking: 'One moment …',
+  facadeAdded: 'Added.',
+  facadeChanged: 'Changed.',
+  facadeFailed: 'That did not work: {value}',
+  facadeSlow: 'Stored, but Bright Side is still starting. Reload in a moment.',
+  facadeIncomplete: 'Name, direction and tilt are needed.',
+  facade0: 'North facade',
+  facade1: 'Northeast facade',
+  facade2: 'East facade',
+  facade3: 'Southeast facade',
+  facade4: 'South facade',
+  facade5: 'Southwest facade',
+  facade6: 'West facade',
+  facade7: 'Northwest facade',
 };
 
 const DE = {
@@ -91,6 +126,10 @@ const DE = {
   drag: 'Die Sonne: ziehe sie durch den Tag',
   loading: 'Wird geladen …',
   missing: 'Bright Side ist nicht eingerichtet, oder wurde aktualisiert und Home Assistant noch nicht neu gestartet.',
+  offline: 'Keine Verbindung zu Home Assistant.',
+  staleUpdated: 'Bright Side wurde aktualisiert. Dieses Fenster lädt die neue Version von selbst, sobald niemand mehr darin arbeitet.',
+  staleStuck: 'Bright Side wurde aktualisiert, aber dieses Fenster zeigt noch die alte Version. Hilft «Neu laden» nicht, leere den Cache des Browsers oder der App.',
+  reload: 'Neu laden',
   noSurface: 'Noch keine Fläche. In Bright Side unter Einstellungen → Geräte & Dienste eine hinzufügen.',
   picture: 'Das Haus von oben',
   sunDown: 'Die Sonne ist unter dem Horizont',
@@ -161,18 +200,52 @@ const DE = {
   upright: 'Panels hochkant zeichnen',
   reset: 'Zurück auf automatisch',
   resetAll: 'Alles zurück auf automatisch',
+  hintHouse: 'Diese Karte zeigt das Haus so, wie es auf der Seite Bright Side angeordnet ist. Was du hier änderst, gilt nur für diese Karte.',
+  resetToHouse: 'Zurück zur Anordnung des Hauses',
   remove: 'Entfernen',
   width: 'Breite in Panels',
   height: 'Höhe in Panels',
   type: 'Art',
   add: 'Auf {surface} einsetzen:',
+  name: 'Name',
+  azimuth: 'Richtung in Grad (0 Nord, 90 Ost, 180 Süd, 270 West)',
+  tilt: 'Neigung in Grad (90 ist eine Wand)',
+  shown: 'Im Bild zeigen',
+  hidden: 'ausgeblendet',
+  facadeAt: 'Fassade {name}, {value}°',
+  addFacade: 'Fassade hinzufügen',
+  changeFacade: 'Änderung übernehmen',
+  removeFacade: 'Fassade entfernen',
+  removeFacadeSure: 'Wirklich entfernen, samt Sensoren und Schwellen?',
+  hintFacades: 'Die Balken sind deine Fassaden, tippe auf einen für die Einstellungen.',
+  hintSpots: 'Ein Plus fügt auf seiner Seite eine Fassade hinzu.',
+  hintFacade: 'Wo eine Fassade steht, ergibt sich aus ihrer Richtung.',
+  hintSpot: 'Prüfe Name und Richtung, dann füge die Fassade hinzu.',
+  facadeEverywhere: 'Name, Richtung und Neigung gelten sofort und überall in Home Assistant.',
+  facadeWorking: 'Einen Moment …',
+  facadeAdded: 'Hinzugefügt.',
+  facadeChanged: 'Geändert.',
+  facadeFailed: 'Das hat nicht geklappt: {value}',
+  facadeSlow: 'Gespeichert, aber Bright Side startet noch. Lade die Seite gleich neu.',
+  facadeIncomplete: 'Es braucht Name, Richtung und Neigung.',
+  facade0: 'Nordfassade',
+  facade1: 'Nordostfassade',
+  facade2: 'Ostfassade',
+  facade3: 'Südostfassade',
+  facade4: 'Südfassade',
+  facade5: 'Südwestfassade',
+  facade6: 'Westfassade',
+  facade7: 'Nordwestfassade',
 };
 
 export const LANGUAGES = { en: EN, de: DE };
 
-/** A function that returns the text for a key, with its values filled in. */
-export function textFor(language) {
-  const words = LANGUAGES[String(language ?? 'en').split('-')[0]] ?? EN;
-  return (key, values = {}) =>
-    (words[key] ?? EN[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
+/**
+ * A function that returns the text for a key, with its values filled in.
+ * `more` are words that come before those of the card, by language.
+ */
+export function textFor(language, more = {}) {
+  const code = String(language ?? 'en').split('-')[0];
+  const all = { ...EN, ...more.en, ...LANGUAGES[code], ...more[code] };
+  return (key, values = {}) => (all[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
 }

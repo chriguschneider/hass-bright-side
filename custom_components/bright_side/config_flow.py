@@ -44,6 +44,7 @@ from .const import (
     CONF_POWER,
     CONF_PV_INPUT,
     CONF_SEASON,
+    CONF_SIDEBAR,
     CONF_STATION,
     CONF_STATION_CADENCE,
     CONF_SUMMER_STATES,
@@ -136,6 +137,7 @@ OPTIONS_SCHEMA = vol.Schema(
                 translation_key=CONF_FORECAST_SOURCE,
             )
         ),
+        vol.Required(CONF_SIDEBAR, default=False): BooleanSelector(),
     }
 )
 # Only weather entities of the MeteoSwiss integration (ADR-0007).

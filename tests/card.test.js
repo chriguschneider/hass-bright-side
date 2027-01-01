@@ -42,7 +42,7 @@ describe('configuration', () => {
       .toEqual({ surfaces: { Wall: { columns: 2 } } });
   });
 
-  it('still takes a key of an earlier version', () => {
+  it('takes a key without effect', () => {
     expect(validateConfig({ slider: false, look: 'bubble', rotate: 90 })).toEqual({ slider: false, look: 'bubble', rotate: 90 });
   });
 
@@ -55,6 +55,8 @@ describe('configuration', () => {
     [{ surfaces: { Roof: { panels: { 1.1: [1] } } } }, /1\.1/],
     [{ surfaces: { Roof: { panels: { 1.1: [1, 1.5] } } } }, /1\.1/],
     [{ obstacles: {} }, /list/],
+    [{ hidden_facades: 'South' }, /hidden_facades/],
+    [{ hidden_facades: [1] }, /hidden_facades/],
     [{ obstacles: [{ type: 'tree' }] }, /dormer, chimney, window/],
     [{ obstacles: [{ type: 'dormer', row: 1 }] }, /surface/],
     [{ obstacles: [{ type: 'dormer', surface: 'Roof', row: 1, column: 1, width: 0, height: 1 }] }, /above 0/],
@@ -138,7 +140,7 @@ describe('the rest of today', () => {
   const start = Date.UTC(2026, 5, 15, 13);
   const quarter = 900_000;
   const answer = (times) => ({
-    minutes: 15, times: times.map((n) => new Date(start + n * quarter).toISOString()),
+    minutes: 15, complete: true, times: times.map((n) => new Date(start + n * quarter).toISOString()),
     panels: [{ surface: 's', panel: '1', watts: times.map((n) => 100 * n) }], facades: [{ id: 'f', direct: times.map(() => 50) }],
   });
 
@@ -148,6 +150,12 @@ describe('the rest of today', () => {
     expect([...outlook.watts]).toEqual([['["s","1"]', [0, 100, 200]]]);
     expect(outlookOf(answer([]))).toBeNull();
     expect(outlookOf(undefined)).toBeNull();
+  });
+
+  it('is complete only when the integration says so and nothing is missing', () => {
+    expect(outlookOf(answer([0, 1, 2])).complete).toBe(true);
+    expect(outlookOf({ ...answer([0, 1, 2]), complete: false }).complete).toBe(false);
+    expect(outlookOf(answer([0, 1, 2, 4])).complete).toBe(false);
   });
 
   it('tells power at a time and energy between two', () => {
@@ -218,6 +226,13 @@ describe('the day', () => {
     expect(at('2026-03-29T15:00:00Z', zone)).toBe('2026-03-29T00:00:00.000Z');
     expect(at('2026-10-25T15:00:00Z', zone)).toBe('2026-10-24T23:00:00.000Z');
     expect(at('2026-06-15T03:00:00Z', 'America/New_York')).toBe('2026-06-14T04:00:00.000Z');
+    // Half an hour more or less, midnight twice, and a day without one.
+    expect(at('2026-10-04T05:00:00Z', 'Australia/Lord_Howe')).toBe('2026-10-03T13:30:00.000Z');
+    expect(at('2026-04-05T05:00:00Z', 'Australia/Lord_Howe')).toBe('2026-04-04T13:00:00.000Z');
+    for (const when of ['2026-11-01T04:10:00Z', '2026-11-01T05:10:00Z', '2026-11-01T20:00:00Z']) {
+      expect(at(when, 'America/Havana')).toBe('2026-11-01T04:00:00.000Z');
+    }
+    expect(at('2026-03-08T20:00:00Z', 'America/Havana')).toBe('2026-03-08T05:00:00.000Z');
   });
 
   it('puts statistics on their step', () => {
@@ -293,6 +308,12 @@ describe('the day', () => {
     ]);
     expect(day.series).toEqual({ 'sensor.a': [5, null], 'sensor.b': [2000, 2000], 'sensor.c': [1, 1] });
     expect(new Date(day.end).toISOString()).toBe('2026-01-11T00:00:00.000Z');
+  });
+
+  it.each([['2026-03-29', 23], ['2026-06-15', 24], ['2026-10-25', 25]])('ends at the next midnight: %s has %i hours', async (when, hours) => {
+    const hass = { config: { time_zone: zone }, states: {}, callWS: async () => ({}) };
+    const day = await loadDay(hass, { power: [], irradiance: [] }, new Date(`${when}T15:00:00Z`));
+    expect((day.end - day.start) / 3_600_000).toBe(hours);
   });
 
   it('reads only the last hour when it continues a day', async () => {
@@ -518,6 +539,25 @@ describe('pop-ups', () => {
     vi.useRealTimers();
   });
 
+  it.each([
+    ['at night', 23, 'south_roof', false],
+    ['in the lowest row of the map, which learns nothing', 4.5, 'north_roof', false],
+    ['along the wall', 9, 'balcony', false],
+    ['from behind', 6, 'south_roof', false],
+    ['in front of it', 6, 'north_roof', true],
+    ['in front of it', 13, 'south_roof', true],
+  ])('ask about a shade only when it can be measured: the sun %s, %f:00, %s', (_, hour, surface, may) => {
+    vi.useFakeTimers({ now: start + hour * HOUR });
+    const card = cardWith();
+    const cell = card._cells.find((c) => c.surface.id === surface);
+    expect(card.mayAccept(cell)).toBe(may);
+    expect(card._model({ cell: cell.key }).buttons.some((b) => b.name === 'accept')).toBe(may);
+    expect(cardWith({}, false).mayAccept(cell)).toBe(false);
+    card._shading = null;
+    expect(card.mayAccept(cell)).toBe(false);
+    vi.useRealTimers();
+  });
+
   it('offer nothing to accept without the sun', () => {
     vi.useFakeTimers({ now: start + 23 * HOUR });
     const card = cardWith();
@@ -530,7 +570,7 @@ describe('pop-ups', () => {
     const card = cardWith();
     const times = Array.from({ length: 44 }, (_, i) => new Date(start + 13 * HOUR + i * 900_000).toISOString());
     card._outlook = outlookOf({
-      minutes: 15, times, facades: [], panels: card._cells.map((c) => ({ surface: c.surface.id, panel: c.label, watts: times.map(() => 100) })),
+      minutes: 15, complete: true, times, facades: [], panels: card._cells.map((c) => ({ surface: c.surface.id, panel: c.label, watts: times.map(() => 100) })),
     });
     card._setRange(Date.now());
     expect(card._range.home).toBe(Date.now());
@@ -540,6 +580,11 @@ describe('pop-ups', () => {
     expect(later.measured).toBe(now.delivered);
     expect(later.delivered - now.delivered).toBeCloseTo(card._cells.length * 0.2);
     expect(later.remaining).toBeCloseTo(card._cells.length * 0.9);
+    // One that ends before the day knows what comes until then, and no more.
+    card._outlook = { ...card._outlook, complete: false };
+    const unsure = card._values(Date.now() + 2 * HOUR);
+    expect(unsure.delivered).toBe(later.delivered);
+    expect(headline(unsure)).toEqual({ share: null, sure: null, left: { key: 'byThen' }, right: null });
     // Without a forecast the present is the end.
     card._outlook = null;
     card._setRange(Date.now());

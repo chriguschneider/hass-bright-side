@@ -4,9 +4,11 @@
 import { cellKey } from './picture.js';
 
 /**
- * The answer of `bright_side/forecast` as { start, end, length, watts, direct },
- * or null without a forecast. Only the quarters without a gap from the first
- * one on count: beyond a gap the energy until then would be wrong.
+ * The answer of `bright_side/forecast` as { start, end, length, complete, watts,
+ * direct }, or null without a forecast. Only the quarters without a gap from the
+ * first one on count: beyond a gap the energy until then would be wrong.
+ * `complete` is whether they reach to the end of the day; the integration
+ * decides it, as for the sensor of the rest of today.
  */
 export function outlookOf(answer) {
   const times = (answer?.times ?? []).map((t) => Date.parse(t));
@@ -18,6 +20,7 @@ export function outlookOf(answer) {
     start: times[0],
     end: times[0] + count * length,
     length,
+    complete: answer.complete === true && count === times.length,
     watts: new Map(answer.panels.map((p) => [cellKey(p.surface, p.panel), p.watts.slice(0, count)])),
     direct: new Map(answer.facades.map((f) => [f.id, f.direct.slice(0, count)])),
   };

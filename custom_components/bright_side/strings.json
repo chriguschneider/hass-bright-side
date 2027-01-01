@@ -48,7 +48,8 @@
           "station_entity": "Weather station",
           "station_cadence": "How often the station reports",
           "update_interval": "Update interval",
-          "forecast_source": "Weather forecast"
+          "forecast_source": "Weather forecast",
+          "show_in_sidebar": "Show in the sidebar"
         },
         "data_description": {
           "temperature_entity": "Warm panels deliver less. Without a sensor, 20 °C is assumed.",
@@ -60,7 +61,8 @@
           "station_entity": "Optional. A sensor with the global radiation of a station nearby, in W/m². Bright Side compares its own light with it per day; a day that is clearly off points at a wrong efficiency or horizon. Only for comparison, never used for the light.",
           "station_cadence": "Most stations report several times an hour. Choose once an hour only for a sensor whose value is the mean of the past hour.",
           "update_interval": "New panel readings are used at once; this keeps the sun position current in between.",
-          "forecast_source": "Off by default. With Open-Meteo, the location of Home Assistant, rounded to about one kilometre, is sent to open-meteo.com once an hour. Weather data by Open-Meteo.com (CC BY 4.0), free for non-commercial use only. MeteoSwiss is read from its integration inside Home Assistant, nothing is sent."
+          "forecast_source": "Off by default. With Open-Meteo, the location of Home Assistant, rounded to about one kilometre, is sent to open-meteo.com once an hour. Weather data by Open-Meteo.com (CC BY 4.0), free for non-commercial use only. MeteoSwiss is read from its integration inside Home Assistant, nothing is sent.",
+          "show_in_sidebar": "Off by default. A page with every panel, the forecast, the learned shade and the arrangement of the house. Everybody who is signed in can open it, only administrators can change something."
         }
       },
       "meteoswiss": {
@@ -147,7 +149,7 @@
       },
       "error": {
         "peak_power_too_small": "The rated power is in watts, not kilowatts: enter 5000 for 5 kWp.",
-        "no_power":"Choose the sensors of the panels, or one power sensor for the whole surface.",
+        "no_power": "Choose the sensors of the panels, or one power sensor for the whole surface.",
         "horizon_invalid": "Cannot read {detail}. Expected: azimuth 0 to 360 in rising order, then elevation 0 to 90.",
         "panel_in_use": "{detail} already belongs to another surface. A panel can only be in one.",
         "replaced_twice": "Two new sensors cannot replace the same panel."
