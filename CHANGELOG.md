@@ -9,19 +9,34 @@ release notes.
 
 ## [Unreleased]
 
-### Added
+## [v0.1.0-beta.3] — 2027-01-02
 
-- The page in the sidebar and its pop-ups now wink at you: a short film reference stands beside a few states, always next to the plain words, and *Today* says when the sun has set. Not your thing? An administrator switches it off under *Setup → I have no sense of humour*. The card on a dashboard stays plain.
+![The page Today before and now, with the same invented house. Before, the panels on the house showed only their power. Now every panel has its number and every surface its name, the panel named under "Needs you" is lit, and a film quote stands beside the entry. Below it the same on a phone, dark.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/beta-3.png)
 
-### Changed
+**The page in the sidebar now shows you where the panel that needs a look is.** Every panel on the house has its number, every surface its name. Point at the entry, or tap it on a phone, and that panel lights up. A few film and TV references now wink at you too, until you switch them off.
 
-- *Today* on the page: the panels named under *Needs you* are now easy to find on the house. Every panel shows its number and every surface its name, the house has more room on a wide screen, the orange corner stays after sunset, and pointing at, focusing or tapping a row lights up its panel and the other way round. The card on a dashboard stays as it was.
+**This is a beta** for people who have panels facing at least two directions and like to test: in *Settings → Marketplace* (HACS before Home Assistant 2026.11) add `https://github.com/chriguschneider/hass-bright-side` under *Custom repositories*, choose *Include pre-releases* in the ⋮ menu of Bright Side and install or update it.
 
-### Fixed
+**What you need to do:** restart Home Assistant after the update. Windows with the card or the page then load the new version by themselves as soon as nobody is using them; if one says it has to be reloaded, reload it.
+
+### Details
+
+#### Added
+
+- **A wink beside a few states.** A short film or TV reference stands on the page and in its pop-ups, always next to the plain words, never instead of them. Not your thing? An administrator switches it off on the page under *Setup → I have no sense of humour*, or under *Settings → Devices & services → Bright Side → Configure*. The card on a dashboard stays plain.
+- ***Today* says when the sun has set.** This one stays with the humour switched off.
+
+#### Changed
+
+- **Every panel on the house of *Today* shows its number, and every surface its name,** so the panels named under *Needs you* are easy to find.
+- **Row and panel point at each other.** Pointing at a row under *Needs you*, focusing it or tapping it lights up its panel. Pointing at or focusing such a panel lights up its row. Tapping a panel opens its pop-up.
+- **The house has more room on a wide screen.**
+- **A panel that was weak keeps its orange corner after sunset,** on the page. The card on a dashboard stays as it was.
+
+#### Fixed
 
 - A panel whose first known sun positions are all shaded, as on winter mornings, is no longer expected to deliver too little for the rest of the day.
 - The times of sunrise and sunset on the edge of the card no longer bend around a corner; they always stand on a straight side.
-- The page in the sidebar no longer stops working in a window that was open during an update. It goes on and says that the window has to be reloaded.
 - A number and its unit (W, kWh, %, min) no longer break apart at the end of a line on the card, in its pop-ups and on the page.
 - Shortly before sunset the card no longer says "about 0.0 kWh to come"; the statement is left out once less than 0.05 kWh is expected.
 
@@ -108,6 +123,7 @@ Needs Home Assistant 2026.2.0 or newer. Values, entity names and options may sti
 - Throttling is only noticed when a full battery causes it and battery charge, PV input and inverter output are configured.
 - Forecast and light are less accurate in winter; numbers are in [`docs/validation.md`](https://github.com/chriguschneider/hass-bright-side/blob/master/docs/validation.md).
 
-[Unreleased]: https://github.com/chriguschneider/hass-bright-side/compare/v0.1.0-beta.2...HEAD
+[Unreleased]: https://github.com/chriguschneider/hass-bright-side/compare/v0.1.0-beta.3...HEAD
+[v0.1.0-beta.3]: https://github.com/chriguschneider/hass-bright-side/releases/tag/v0.1.0-beta.3
 [v0.1.0-beta.2]: https://github.com/chriguschneider/hass-bright-side/releases/tag/v0.1.0-beta.2
 [v0.1.0-beta.1]: https://github.com/chriguschneider/hass-bright-side/releases/tag/v0.1.0-beta.1
