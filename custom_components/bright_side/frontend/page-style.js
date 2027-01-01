@@ -138,7 +138,8 @@ export const PAGE_STYLE = `
   .shade { fill: var(--bs-moon); }
 
   /* Arrange */
-  .arrange { max-width: 760px; }
+  /* What can be used is blue on this page, whatever the theme says. */
+  .arrange { max-width: 760px; --primary-color: var(--bs-panel); }
   .save { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 16px; }
 
   @media (max-width: 760px) {

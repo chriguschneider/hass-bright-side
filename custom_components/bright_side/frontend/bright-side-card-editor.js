@@ -60,6 +60,7 @@ const STYLE = `
   svg.house .facade.chosen .bar { stroke: var(--primary-text-color); stroke-width: 2.5; }
   svg.house .slot, svg.house .spot:not(.chosen) .bar { fill: color-mix(in srgb, var(--primary-color) 14%, var(--card-background-color, #fff)); stroke: var(--primary-color);
     stroke-dasharray: 3 3; cursor: pointer; }
+  svg.house .spot:not(.chosen) .bar { stroke-width: 1.5; }
   svg.house .spot:focus-visible .bar { stroke: var(--primary-text-color); stroke-width: 2.5; }
   svg.house .dragged { opacity: 0.8; pointer-events: none; }
   svg.house .origin { opacity: 0.3; }
@@ -464,7 +465,8 @@ export class BrightSideCardEditor extends Base {
     this._chosen = JSON.stringify(item) === JSON.stringify(chosen) ? null : item;
     this._render();
     if (!FIXED.includes(this._chosen?.kind)) return;
-    this._panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    // The form of Home Assistant gets its height only when it is drawn.
+    setTimeout(() => this._panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 100);
     // The settings are a long way from the bar for somebody who tabs there.
     if (keys) this._panel.querySelector('h3').focus({ preventScroll: true });
   }
