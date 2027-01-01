@@ -3,9 +3,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { isPadded, placeOf as addressOf } from '../custom_components/bright_side/frontend/bright-side-page.js';
-import { placeOf, slotOf, topOf } from '../custom_components/bright_side/frontend/chart.js';
+import { Chart, placeOf, slotOf, topOf } from '../custom_components/bright_side/frontend/chart.js';
 import { curveOf } from '../custom_components/bright_side/frontend/day.js';
 import { arrangedConfig, isArranged, withoutArrangement, withoutGone } from '../custom_components/bright_side/frontend/config.js';
+import { courseIn, courseModel } from '../custom_components/bright_side/frontend/page-day.js';
+import { PanelsTab } from '../custom_components/bright_side/frontend/page-panels.js';
 import { courseOf, hitsOf } from '../custom_components/bright_side/frontend/page-course.js';
 import { energiesOf, loadPeriod, spanOf, tableOf } from '../custom_components/bright_side/frontend/page-periods.js';
 import { reviewOf, verdictOf } from '../custom_components/bright_side/frontend/page-review.js';
@@ -15,6 +17,7 @@ import { PAGE_LANGUAGES, pageTextFor } from '../custom_components/bright_side/fr
 import { LANGUAGES } from '../custom_components/bright_side/frontend/text.js';
 import { blockedAt, cellsOf } from '../custom_components/bright_side/frontend/values.js';
 import { GABLE, STRINGS } from './card_plants.js';
+import { fakeDom, FakeElement } from './fake_dom.js';
 
 const MINUTE = 60_000;
 const PLACE = { latitude: 51.5, longitude: 0 };
@@ -387,5 +390,48 @@ describe('the page', () => {
     };
     follow('bright-side-card.js');
     expect([...loaded].filter((name) => name.includes('page'))).toEqual([]);
+  });
+});
+
+describe('while the values of today are being read', () => {
+  const page = (settled) => ({
+    words: (name) => name, number: String, clock: String, hass: { config: { time_zone: 'UTC' } },
+    insight: { settled, day: null, cells: [], values: { kwh: new Map() } }, card: {},
+  });
+  const now = START + 12 * 60 * MINUTE;
+  const slots = [0, 1, 2].map((i) => slotOf({ time: START + i * 15 * MINUTE, forecast: 100 }, now, true));
+
+  it('says so, and does not judge', () => {
+    expect(verdictOf({ looks: [] }, {}, { settled: false }).title).toEqual(['checking']);
+    expect(verdictOf({ looks: [] }, {}, { settled: true, missing: true }).title).toEqual(['noAnswer']);
+    for (const words of Object.values(PAGE_LANGUAGES)) expect(words.noAnswerText).toBeTruthy();
+  });
+
+  it('draws a calm field instead of a hole, and keeps the forecast', () => {
+    fakeDom(vi);
+    const chart = new Chart();
+    chart.update(courseModel(page(false), 'today', slots, 100));
+    const drawn = () => chart.plot.children.map((child) => child.className ?? child.attributes.class);
+    expect(drawn()).toContain('waiting');
+    expect(drawn()).not.toContain('nobody');
+    expect(chart.keys.unknown.root.hidden).toBe(true);
+    expect(chart.keys.compared.root.hidden).toBe(false);
+    chart.update(courseModel(page(true), 'today', slots, 100));
+    expect(drawn()).toContain('nobody');
+    expect(chart.keys.unknown.root.hidden).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  it('shows shapes where there is nothing to draw yet', () => {
+    fakeDom(vi);
+    const chart = { root: new FakeElement('div') };
+    const [, , waiting, none] = courseIn(page(false), 'today', [], chart);
+    expect([waiting.attributes['aria-label'], none]).toEqual(['loading', null]);
+    expect(courseIn(page(false), 'tomorrow', [], chart)[2]).toBeNull();
+    const tab = new PanelsTab(page(false));
+    tab.update();
+    expect(tab.table.hidden).toBe(true);
+    expect(tab.instead.children[0].attributes['aria-label']).toBe('loading');
+    vi.unstubAllGlobals();
   });
 });

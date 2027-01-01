@@ -126,12 +126,13 @@ export function reviewOf({ cells, day, shading, values, blocked }, faults, place
  * `state` is 'ok', 'notice' when something needs a look, and 'problem' when no
  * panel reports in full light. It is 'unknown' while nothing can be said, and
  * then nothing is: also when Home Assistant is out of reach, `offline` being
- * the time since when.
+ * the time since when, or when it does not deliver the values of today.
  */
-export function verdictOf({ total, compared, good, mute, looks }, { up, over }, { settled = true, offline = null } = {}) {
+export function verdictOf({ total, compared, good, mute, looks }, { up, over }, { settled = true, missing = false, offline = null } = {}) {
   const say = (state, title, text) => ({ state, title: [title], text: [text] });
   if (offline) return { state: 'unknown', title: ['offlineTitle', { time: offline }], text: ['offlineText'] };
   if (!settled) return say('unknown', 'checking', 'checkingText');
+  if (missing) return say('unknown', 'noAnswer', 'noAnswerText');
   if (mute) return say('problem', 'noValues', 'noValuesText');
   // A surface with one sensor is no panel.
   const [one, many] = looks.some((l) => l.cell.label) ? ['oneLooks', 'manyLook'] : ['oneSurfaceLooks', 'manySurfacesLook'];

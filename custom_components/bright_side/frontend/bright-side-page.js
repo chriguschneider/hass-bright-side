@@ -7,7 +7,7 @@
 
 import { CARD_TAG } from './bright-side-card.js';
 import { PLANT_CHANGED, reasonOf } from './changes.js';
-import { ask } from './day.js';
+import { ask, within } from './day.js';
 import { clockIn, languageOf, numberIn } from './format.js';
 import { icon, logo, mark } from './icons.js';
 import { isPlain, neighbour, withdraw } from './look.js';
@@ -25,6 +25,8 @@ import { html } from './picture.js';
 export const PAGE_TAG = 'bright-side-page';
 
 const REFRESH = 5 * 60_000;
+// After an answer that did not come, as right after a start of Home Assistant.
+const AGAIN = 30_000;
 // Pixels below which there is one column and the tabs are at the bottom, and
 // below which their symbols do not fit beside the name in every language.
 const ONE_COLUMN = 760;
@@ -136,6 +138,7 @@ export class BrightSidePage extends Base {
 
   disconnectedCallback() {
     clearInterval(this.timer);
+    clearTimeout(this.soon);
     window.removeEventListener(PLANT_CHANGED, this.refresh);
     this.size.disconnect();
     withdraw();
@@ -269,7 +272,8 @@ export class BrightSidePage extends Base {
     this.asking = true;
     this.again = false;
     const { plantId } = this;
-    const answers = await Promise.allSettled([ask(this._hass, 'page', plantId), ask(this._hass, 'score', plantId)]);
+    clearTimeout(this.soon);
+    const answers = await Promise.allSettled(['page', 'score'].map((what) => within(ask(this._hass, what, plantId))));
     this.asking = false;
     if (plantId === this.plantId) {
       const [info, score] = answers;
@@ -279,6 +283,7 @@ export class BrightSidePage extends Base {
       if (score.value) this.score = score.value;
       this.failed = lost ? reasonOf(lost, this.words) : null;
       if (lost) console.warn(`${PAGE_TAG}: no answer`, lost);
+      if (lost && this.isConnected) this.soon = setTimeout(this.refresh, AGAIN);
       if (info.value) this.showPlants(info.value.plants);
     }
     if (this.again || plantId !== this.plantId) return void this.refresh();
