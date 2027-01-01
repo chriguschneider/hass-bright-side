@@ -48,6 +48,12 @@ function decoded(part) {
   }
 }
 
+/**
+ * Whether the element around the page keeps the edges of the phone free:
+ * `ha-panel-custom` does from Home Assistant 2026.8 on, with a padding.
+ */
+export const isPadded = (around) => Boolean(around?.style.paddingTop);
+
 const Base = globalThis.HTMLElement ?? class {};
 
 export class BrightSidePage extends Base {
@@ -120,6 +126,7 @@ export class BrightSidePage extends Base {
   }
 
   connectedCallback() {
+    this.classList.toggle('bare', !isPadded(this.parentElement));
     this.timer = setInterval(() => this.refresh(), REFRESH);
     window.addEventListener(PLANT_CHANGED, this.refresh);
     this.size = new ResizeObserver(() => this.fit());
