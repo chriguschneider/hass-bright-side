@@ -431,7 +431,7 @@ export class BrightSideCard extends Base {
     });
     if (this.onPage) {
       this._pointing(picture.root);
-      picture.spot(this._spot);
+      picture.lightUp(this._spot);
     }
     const open = (event) => {
       const target = event.target.closest?.('[data-cell], [data-facade]');
@@ -769,7 +769,7 @@ export class BrightSideCard extends Base {
     this._spot = key;
     if (this._drawn !== 'plant') return;
     const { picture } = this._parts;
-    picture.spot(key);
+    picture.lightUp(key);
     if (reveal) picture.cells.get(key)?.element.scrollIntoView({ block: 'nearest', behavior: gently() });
   }
 
