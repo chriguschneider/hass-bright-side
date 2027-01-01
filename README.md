@@ -305,7 +305,7 @@ Card and page follow the light or dark theme by themselves. A theme can set its 
 
 | Property | Colours | Default |
 |---|---|---|
-| `bright-side-panel-color` | Panels, and in lighter tones all that rests | `#44739E` |
+| `bright-side-panel-color` | Panels, in lighter tones all that rests, and on the page all that can be used | `#44739E` |
 | `bright-side-panel-text-color` | Numbers on the panels | `#FFFFFF` |
 | `bright-side-yield-color` | Bar in a panel | `#FFD700` |
 | `bright-side-light-color` | Day so far, measured energy, facades in the sun | `#FF9800`, dark `#FFB300` |
@@ -317,17 +317,18 @@ Card and page follow the light or dark theme by themselves. A theme can set its 
 
 ### Page in the sidebar
 
-![The page on a wide screen: the card with the house, beside it "18 of 19 compared panels run well", one panel that needs a look, and the forecast. Below it on a phone, light and dark: the energy of every panel, the forecast of today and tomorrow next to what was measured, and the learned shade of two panels as maps of the sky.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/page.png)
+![The page on a wide screen: "18 of 19 compared panels run well", below it one panel that needs a look, the yield in numbers, and the card with the house. Below it on a phone, light and dark: the energy of every panel, the forecast of today and tomorrow next to what was measured, and the learned shade of two panels as maps of the sky.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/page.png)
 
 Off by default. Go to *Settings → Devices & services → Bright Side → Configure*
 and turn on *Show in the sidebar*. Everybody who is signed in can open the page,
 only administrators can change something.
 
-- **Today** shows the card and a verdict: do all panels run well? One that
-  delivered clearly less than its neighbours for half an hour, without a known
-  shade, *needs a look*. At night before sunrise and on dark days there is no
+- **Today** begins with a verdict: do all panels run well? One that delivered
+  clearly less than its neighbours for half an hour, without a known shade, is
+  listed under *Needs you*. At night before sunrise and on dark days there is no
   verdict. In the first weeks panels in a shade that is not learned yet show up
-  here on sunny days; if that shade is normal, say so.
+  here on sunny days; if that shade is normal, say so. Beside it are the card
+  with your house, the yield in numbers and which data is there.
 - **Panels** compares the energy of every panel with the best one of its
   surface: today, yesterday, over 7 or 30 days. Tap one for its details.
 - **Forecast** puts the measured power of today next to the expected one, shows
@@ -335,8 +336,9 @@ only administrators can change something.
 - **Shade** is what Bright Side has learned about every panel: from left to right
   the direction of the sun, upwards its height. The larger the square, the more
   sun is blocked.
-- **Arrange** puts panels, dormers and chimneys in their place and adds facades,
-  for the page and for every card that has no arrangement of its own.
+- **Setup** puts panels, dormers and chimneys in their place and adds facades,
+  for the page and for every card that has no arrangement of its own. It also
+  leads to the settings of the integration.
 
 ### Closing a blind
 

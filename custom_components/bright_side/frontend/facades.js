@@ -2,22 +2,13 @@
 // and stored by the config flow of the integration: these are the requests the
 // dialog of Home Assistant sends (ADR-0012), and only administrators may.
 
+import { reasonOf } from './changes.js';
 import { ask } from './day.js';
 
 const FLOW = 'config/config_entries/subentries/flow';
 // The integration starts anew with every change, which takes a second or two.
 const PATIENCE = 30_000;
 const PAUSE = 300;
-
-/** An event of the window: every card reads the plant again. */
-export const PLANT_CHANGED = 'bright-side-plant-changed';
-
-/** What went wrong, in the words of whoever said it. */
-function reasonOf(error) {
-  const { errors, message } = error?.body ?? {};
-  if (errors) return Object.entries(errors).map(([field, said]) => `${field}: ${said}`).join(', ');
-  return String(message ?? error?.message ?? error?.error ?? error);
-}
 
 /** The values a form is opened with, so that none is lost that is not asked here. */
 const givenIn = (step) => Object.fromEntries(
@@ -27,7 +18,7 @@ const givenIn = (step) => Object.fromEntries(
 );
 
 /** Add a facade, or change the one with this `id`. `values`: { name, azimuth, tilt }. */
-export async function saveFacade(hass, plantId, values, id) {
+export async function saveFacade(hass, plantId, values, id, words) {
   let open = null;
   try {
     const step = await hass.callApi('POST', FLOW, { handler: [plantId, 'facade'], ...(id ? { subentry_id: id } : {}) });
@@ -42,15 +33,15 @@ export async function saveFacade(hass, plantId, values, id) {
   } catch (error) {
     // A flow nobody finishes stays open until Home Assistant restarts.
     if (open) await hass.callApi('DELETE', `${FLOW}/${open}`).catch(() => {});
-    throw new Error(reasonOf(error));
+    throw new Error(reasonOf(error, words));
   }
 }
 
-export async function removeFacade(hass, plantId, id) {
+export async function removeFacade(hass, plantId, id, words) {
   try {
     await hass.callWS({ type: 'config_entries/subentries/delete', entry_id: plantId, subentry_id: id });
   } catch (error) {
-    throw new Error(reasonOf(error));
+    throw new Error(reasonOf(error, words));
   }
 }
 

@@ -4,7 +4,7 @@
 import { numberOf } from './day.js';
 import { clockIn } from './format.js';
 import { courseOf, curveOf, hitsOf } from './page-course.js';
-import { box, Chart, keep, SETTINGS, topOf } from './page-parts.js';
+import { box, Chart, empty, keep, SETTINGS, topOf } from './page-parts.js';
 import { html } from './picture.js';
 
 const HOUR = 3_600_000;
@@ -20,17 +20,16 @@ export class ForecastTab {
     }
     this.days = html('div', { className: 'two' }, this.boxes.today.root, this.boxes.tomorrow.root);
     this.hits = html('div');
-    this.empty = html('div');
-    this.root = html('div', { className: 'stack' }, this.empty, this.days, this.hits);
+    this.noSource = html('div');
+    this.root = html('div', { className: 'stack' }, this.noSource, this.days, this.hits);
   }
 
   update() {
     const { insight, words, admin, go, hass, score, info } = this.page;
     const { forecast } = insight.plant;
     const chosen = Boolean(info?.forecast ?? forecast.today);
-    keep(this.empty, [chosen, admin], () => (chosen ? [] : [box(null,
-      html('p', { textContent: words('noSource') }),
-      admin ? go(SETTINGS, words('openSettings'), 'settings') : null)]));
+    keep(this.noSource, [chosen, admin], () => (chosen ? [] : [
+      empty(words(admin ? 'noSource' : 'noSourceAsk'), admin ? go(SETTINGS, words('openSettings'), 'settings') : null)]));
     const ids = insight.cells.map((c) => c.power).filter(Boolean);
     const watts = (id) => curveOf(hass.states[id]?.attributes?.watts);
     const courses = {
@@ -54,7 +53,7 @@ export class ForecastTab {
   }
 
   day(name, slots, top, sums) {
-    const { words, clock, number } = this.page;
+    const { words, clock, number, insight } = this.page;
     const each = slots.length > 12 * 4 ? 3 : 2;
     const ticks = slots.flatMap(({ time }, i) => {
       const hours = Math.round((time - slots[0].time) / HOUR);
@@ -62,7 +61,7 @@ export class ForecastTab {
     });
     const { sums: line, none } = this.boxes[name];
     line.textContent = sums.filter(Boolean).join(' · ');
-    none.textContent = slots.length ? '' : words(name === 'today' ? 'noChart' : 'noCurve');
+    none.textContent = slots.length ? '' : words(name !== 'today' ? 'noCurve' : insight.day || !insight.settled ? 'noChart' : 'noDay');
     none.hidden = Boolean(slots.length);
     this.charts[name].root.hidden = !slots.length;
     if (!slots.length) return;

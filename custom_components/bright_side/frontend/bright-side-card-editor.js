@@ -4,13 +4,14 @@
 // a phone, and not everybody can drag. Only facades stay where their direction
 // puts them; they can be tapped, and added where there is none.
 
+import { follow, PLANT_CHANGED, tellChanged } from './changes.js';
 import { COLORS } from './colors.js';
 import {
   arrangedConfig, isArranged, settingsOf, validateConfig, withFacade, withNewObstacle, withObstacle, withOptions,
   withoutArrangement, withoutLayout, withoutObstacle, withoutSurface, withPanel, withSettings, withSurface,
 } from './config.js';
 import { ask } from './day.js';
-import { nameFor, nameKey, PLANT_CHANGED, plantWhen, removeFacade, saveFacade } from './facades.js';
+import { nameFor, nameKey, plantWhen, removeFacade, saveFacade } from './facades.js';
 import { languageOf } from './format.js';
 import { isHidden, layoutOf, STEP } from './layout.js';
 import { button, cellKey, html, Picture, PICTURE_STYLE, svg } from './picture.js';
@@ -39,11 +40,22 @@ const STYLE = `
   .area { border: 1px solid var(--divider-color); border-radius: 8px; padding: 4px; }
   .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
   button { font: inherit; color: var(--primary-text-color); background: none; border: 1px solid var(--primary-color);
-    border-radius: 18px; min-height: 36px; padding: 0 14px; cursor: pointer; }
+    border-radius: 22px; min-height: 44px; padding: 0 16px; cursor: pointer; }
   button:focus-visible { outline: 2px solid var(--primary-color); }
   button:disabled { opacity: 0.5; cursor: default; }
   button.sure { border-color: var(--error-color, #db4437); }
   h3:focus { outline: none; }
+  /* The tabs of the page lie over its lower edge. */
+  button, p, .settings { scroll-margin-bottom: calc(8px + var(--bs-below, 0px)); }
+  /* On the page: its steps of text, and buttons like the others there. */
+  :host(.page) h3 { margin: 16px 0 8px; font-size: 15px; font-weight: 600; }
+  :host(.page) p { margin: 0 0 8px; }
+  :host(.page) .area { border-radius: 16px; padding: 8px; }
+  :host(.page) button { border: 0; background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); }
+  :host(.page) button:active { background: color-mix(in srgb, var(--primary-text-color) 15%, transparent); }
+  :host(.page) button.main { background: var(--bs-panel); color: var(--bs-on-panel); font-weight: 600; }
+  :host(.page) button.sure { box-shadow: inset 0 0 0 2px var(--error-color, #db4437); }
+  :host(.page) button:focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: 2px; }
   :host { --bs-line: color-mix(in srgb, var(--bs-panel) 45%, transparent);${COLORS} }
   ${PICTURE_STYLE}
   svg.house .value.long { font-size: 10px; }
@@ -96,8 +108,19 @@ export class BrightSideCardEditor extends Base {
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
-    if (first) this._load();
+    if (first) {
+      follow(hass);
+      this._load();
+    }
     else for (const form of [this._general, this._chosenForm]) if (form) form.hass = hass;
+  }
+
+  connectedCallback() {
+    window.addEventListener(PLANT_CHANGED, this._reread);
+  }
+
+  disconnectedCallback() {
+    window.removeEventListener(PLANT_CHANGED, this._reread);
   }
 
   async _load() {
@@ -108,6 +131,17 @@ export class BrightSideCardEditor extends Base {
     }
     this._render();
   }
+
+  /** Somebody changed the plant, maybe in another window. */
+  _reread = async () => {
+    if (!this._hass || this._working) return;
+    const plant = await ask(this._hass, 'layout', this.plantId).catch(() => null);
+    if (!plant || this._working || JSON.stringify(plant) === JSON.stringify(this._plant)) return;
+    // Drawing anew would take the panel out of the hand.
+    if (this._drag) return void setTimeout(this._reread, 1000);
+    this._plant = plant;
+    this._render();
+  };
 
   _save(config) {
     this._config = config;
@@ -168,7 +202,7 @@ export class BrightSideCardEditor extends Base {
       this._area = html('div', { className: 'area' });
       // Its width is known only once it is on the screen.
       if (globalThis.ResizeObserver) new ResizeObserver(() => this._fit()).observe(this._area);
-      this._panel = html('div');
+      this._panel = html('div', { className: 'settings' });
       this._tools = html('div');
       root.replaceChildren(html('style', { textContent: STYLE }), this._general, this._body);
     }
@@ -629,7 +663,7 @@ export class BrightSideCardEditor extends Base {
       }
       const isIt = (f) => (facade ? f.id === facade.id : !known.has(f.id)) && Object.entries(wanted).every(([key, v]) => f[key] === v);
       this._change(note, {
-        send: () => saveFacade(this._hass, this._plant.entry_id, wanted, facade?.id),
+        send: () => saveFacade(this._hass, this._plant.entry_id, wanted, facade?.id, words),
         done: (plant) => {
           const found = plant.facades.find(isIt);
           return found && { kind: 'facade', id: found.id };
@@ -638,7 +672,7 @@ export class BrightSideCardEditor extends Base {
       });
     };
     const remove = () => this._change(note, {
-      send: () => removeFacade(this._hass, this._plant.entry_id, facade.id),
+      send: () => removeFacade(this._hass, this._plant.entry_id, facade.id, words),
       done: (plant) => (plant.facades.some((f) => f.id === facade.id) ? undefined : null),
     });
     return [
@@ -647,7 +681,7 @@ export class BrightSideCardEditor extends Base {
       form,
       html('p', { textContent: words('facadeEverywhere') }),
       html('div', { className: 'buttons' },
-        button({ text: words(facade ? 'changeFacade' : 'addFacade'), run: save }),
+        button({ text: words(facade ? 'changeFacade' : 'addFacade'), className: 'main', run: save }),
         facade ? button({ text: words('removeFacade'), sure: words('removeFacadeSure'), run: remove }) : null),
       note,
     ];
@@ -674,7 +708,7 @@ export class BrightSideCardEditor extends Base {
       const plant = await plantWhen(this._hass, this._plant.entry_id, (p) => done(p) !== undefined);
       work(false);
       // Cards read it again in either case, now or when it is there.
-      window.dispatchEvent(new CustomEvent(PLANT_CHANGED));
+      tellChanged();
       if (!plant) {
         tell(note, words('facadeSlow'));
         return;

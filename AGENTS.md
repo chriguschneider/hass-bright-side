@@ -180,15 +180,16 @@ custom_components/bright_side/
 │   ├── outlook.js       # the rest of today as the forecast expects it, pure
 │   ├── config.js        # checks and changes the configuration, pure
 │   ├── facades.js       # adds, changes and removes a facade through Home Assistant
+│   ├── changes.js       # hears about changes made elsewhere, says what went wrong
 │   ├── picture.js       # draws the layout
 │   ├── colors.js        # the colours, light and dark
 │   ├── day.js           # today from the recorder, position of the sun
 │   ├── format.js        # numbers and times of the person who looks
 │   ├── text.js          # English and German
 │   ├── bright-side-page.js         # the page: tabs, addresses, the card on it
-│   ├── page-today.js / page-panels.js / page-forecast.js / page-shade.js / page-arrange.js  # one tab each
+│   ├── page-today.js / page-panels.js / page-forecast.js / page-shade.js / page-setup.js  # one tab each
 │   ├── page-review.js / page-periods.js / page-course.js / page-sky.js  # what the tabs show, pure
-│   └── page-parts.js / page-form.js / page-style.js / page-text.js      # boxes and chart, form, looks, texts
+│   └── page-parts.js / page-form.js / page-icons.js / page-style.js / page-text.js  # boxes and chart, form, icons, looks, texts
 ├── brand/               # icon.png, icon@2x.png
 ├── strings.json / translations/
 └── manifest.json

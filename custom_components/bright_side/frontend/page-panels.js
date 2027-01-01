@@ -46,10 +46,18 @@ export class PanelsTab {
   update() {
     for (const chip of this.choice.children) chip.setAttribute('aria-pressed', String(chip.dataset.period === this.period));
     if (this.period === 'today') return void this.show();
+    // Not the values of another period under the name of this one.
+    if (this.past?.period !== this.period) this.wait();
     this.load(this.period);
   }
 
+  wait() {
+    this.about.textContent = this.page.words('loading');
+    this.table.classList.add('old');
+  }
+
   show() {
+    this.table.classList.remove('old');
     const { insight, words, number, hass } = this.page;
     const today = this.period === 'today';
     const { past } = this;
@@ -60,7 +68,7 @@ export class PanelsTab {
     const date = new Intl.DateTimeFormat(hass.locale?.language, { day: 'numeric', month: 'long', timeZone: hass.config?.time_zone });
     const dates = today ? [] : [past.period === 'yesterday' ? date.format(past.from) : date.formatRange(past.from, past.to - 1)];
     const said = total === null
-      ? [...dates, words(today ? 'noChart' : past.failed ? 'noPastError' : 'noPast')]
+      ? [...dates, words(today ? (insight.day || !insight.settled ? 'noChart' : 'noDay') : past.failed ? 'noPastError' : 'noPast')]
       : [...dates, words('inAll', { value: number(total, total < 100 ? 1 : 0) }),
         ...(today || past.period === 'yesterday' ? [] : [words('daysWithValues', { count: past.days, all: PERIODS[past.period] })])];
     const text = said.join(' · ');

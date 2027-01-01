@@ -36,7 +36,40 @@ chooses them, and once a day at most.
 
 **Every tab has an address** (`/bright-side/panels`), so that the back button,
 a reload and a bookmark work. With more than one plant the address also names
-the plant, and a picker appears.
+the plant, and a picker appears. `/bright-side/arrange` opens *Setup*.
+
+**The page looks like its sisters.** The integrations of this family share the
+frame of their pages, so that one who knows one finds the way in all of them:
+
+- A header with the coloured icon, the name and round tabs with a symbol each,
+  at most five. *Today* is the first, *Setup* with the cogwheel the last. Where
+  Home Assistant hides its sidebar, or the page is narrower than 860 px, the
+  tabs are at the bottom. The width is that of the page, not of the window:
+  the sidebar may take a third of it.
+- *Today* begins with one sentence about how things are, then *Needs you* when
+  there is something, then the rest. On a phone *Needs you* lists two panels and
+  a button for more, so that the house is not pushed out of reach.
+- Light blue with a check is fine, orange with an exclamation mark is a hint,
+  red with a cross is a problem: no panel reports although it is light, or Home
+  Assistant is out of reach. Grey with a stroke is for nothing to say. The sign
+  says the same as the colour. Yellow belongs to the sun.
+- What can be used has the blue of the icon (`bright-side-panel-color`). The page
+  sets `--primary-color` to it for everything inside. On a dashboard the card and
+  its editor keep the colour of Home Assistant.
+- Text of 13, 15 and 18 px, spaces of 4, 8, 16 and 24 px, corners of 16 px, round
+  buttons at least 44 px high, content of at most 1240 px. What a phone covers is
+  kept free.
+- A tab without anything to show has the icon, a sentence and, for who may use
+  it, a button.
+
+The tabs are links in a `nav`, not a `tablist`: each has an address, and can be
+opened in a new window.
+
+**Open cards follow the plant.** `bright_side/changes` tells everybody who listens
+that the plant, its arrangement or a learned shade was changed, and not what: the
+card, the page and the editor then ask again. Without it a second window would
+show a new facade minutes later. One subscription serves all cards of a window.
+After a lost connection it is made anew and counts as a change.
 
 **The arrangement of the house is stored once, in the integration**
 (`arrangement.py`), in a store of its own beside the learned data. This adds to
@@ -67,8 +100,10 @@ would have been a second way to write the same thing.
 - Every change reloads the entry. The editor asks until the plant answers with the
   change, then an event of the window lets every card on the screen read it again.
 - **The page stays in the sidebar while its entry reloads** (`kept` in
-  `page.py`). Home Assistant leaves a page that is gone for a moment, and an
-  arrangement that is not saved yet would be lost with it.
+  `page.py`). Home Assistant leaves a page that is gone for a moment.
+- **An arrangement that is not saved yet outlives the page** (`page-setup.js`). Home
+  Assistant builds the page anew when somebody comes back to it. A reload of the
+  browser loses it.
 
 **The verdict looks at the whole day** (`page-review.js`). The card marks a
 panel that is weak at this moment, which a cloud can do. The page asks for half
@@ -77,9 +112,11 @@ delivers at least 50 W. What the card marks right now is listed as well. A
 shade that is known is no reason, and neither is one right beside a known one,
 because a shadow does not end where the grid of the map does.
 
-**No verdict without light.** At night before sunrise, on a dark day, without
-single panels or without values, the page says why there is none. After sunset
-the verdict of the day stays.
+**No verdict without light.** At night before sunrise, on a dark day or without
+two panels to compare, the page says why there is none. After sunset the verdict
+of the day stays. A surface with one sensor cannot be compared, but it is listed
+when it is silent in the light. A weak panel is reported from the first day on:
+there is no time in which the page only learns.
 
 **The map of the shade** shows every position the sun reaches in front of a
 surface within a year, so *not learned yet* differs from *never*. The strength
@@ -102,7 +139,7 @@ Home Assistant has loaded a dashboard editor.
 - A card in YAML with `surfaces: {}` or `rotate: 0` counts as arranged, which
   is the way to the automatic layout when the house has another one.
 - Surfaces, sensors and sources are still set up under *Devices & services*;
-  the page links there. So is a second facade on the same side of the house.
+  *Setup* links there. So is a second facade on the same side of the house.
 - When Home Assistant changes its requests for config flows, adding a facade here
   fails with a message, and the way under *Devices & services* remains.
   `tests/test_page.py` sends the same requests to the installed version.

@@ -102,6 +102,13 @@ export function reviewOf({ cells, day, shading, values, blocked }, faults, place
       looks.push({ cell, now: false, time: past.time, own: past.own, best: past.best, fault });
     } else if (fault) looks.push({ cell, fault });
   }
+  // A surface with one sensor has no neighbour to be compared with, but it can
+  // be missed. When nobody reports, that is said once and not for each.
+  if (awake && cells.some(has)) {
+    for (const cell of cells) {
+      if (cell.surface.panels.length <= 1 && !has(cell)) looks.push({ cell, silent: anyValue(day, cell) ? 'now' : 'today' });
+    }
+  }
   const reports = cells.filter((c) => has(c) || (!awake && anyValue(day, c))).length;
   return {
     total: several.length,
@@ -114,23 +121,30 @@ export function reviewOf({ cells, day, shading, values, blocked }, faults, place
 }
 
 /**
- * The verdict as keys of the text module: { title, text, sure }. `sure` is
- * false while nothing can be said, and then nothing is.
+ * The verdict: { state, title, text }, the texts as keys of the text module.
+ *
+ * `state` is 'ok', 'hint' when something needs a look, and 'problem' when
+ * nothing arrives any more: no panel reports in full light, or Home Assistant
+ * is out of reach. It is 'none' while nothing can be said, and then nothing is.
  */
-export function verdictOf({ total, compared, good, mute, looks }, { up, over }) {
-  const unsure = (title, text) => ({ title: [title], text: [text], sure: false });
-  if (mute) return unsure('noValues', 'noValuesText');
+export function verdictOf({ total, compared, good, mute, looks }, { up, over }, { settled = true, offline = false } = {}) {
+  const say = (state, title, text) => ({ state, title: [title], text: [text] });
+  if (offline) return say('problem', 'offlineTitle', 'offlineText');
+  if (!settled) return say('none', 'checking', 'checkingText');
+  if (mute) return say('problem', 'noValues', 'noValuesText');
+  // A surface with one sensor is no panel.
+  const [one, many] = looks.some((l) => l.cell.label) ? ['oneLooks', 'manyLook'] : ['oneSurfaceLooks', 'manySurfacesLook'];
+  const text = looks.length ? [looks.length > 1 ? many : one, { count: looks.length }] : null;
   if (!compared) {
-    if (!total) return unsure('noSingles', 'noSinglesText');
-    if (over) return unsure('noVerdictToday', 'tooDarkToday');
-    return unsure('noVerdictYet', up ? 'tooDarkYet' : 'beforeSunrise');
+    const why = !total ? say('none', 'noSingles', 'noSinglesText')
+      : over ? say('none', 'noVerdictToday', 'tooDarkToday')
+      : say('none', 'noVerdictYet', up ? 'tooDarkYet' : 'beforeSunrise');
+    return text ? { ...why, state: 'hint', text } : why;
   }
   const all = compared === total;
   const title = good < compared
     ? [all ? 'someWell' : 'someComparedWell', { good, count: compared }]
     : [all ? 'allWell' : 'allComparedWell', { count: compared }];
-  const text = looks.length ? [looks.length > 1 ? 'manyLook' : 'oneLooks', { count: looks.length }]
-    : all ? ['nobodyWeak']
-    : ['othersTooDark', { count: total - compared }];
-  return { title, text, sure: true };
+  if (text) return { state: 'hint', title, text };
+  return { state: 'ok', title, text: all ? ['nobodyWeak'] : ['othersTooDark', { count: total - compared }] };
 }

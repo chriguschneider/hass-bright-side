@@ -9,6 +9,7 @@ import { topOf } from '../custom_components/bright_side/frontend/page-parts.js';
 import { energiesOf, loadPeriod, spanOf, tableOf } from '../custom_components/bright_side/frontend/page-periods.js';
 import { reviewOf, verdictOf } from '../custom_components/bright_side/frontend/page-review.js';
 import { frameOf, lettersOf, mapOf, reachOf, summaryOf } from '../custom_components/bright_side/frontend/page-sky.js';
+import { PAGE_STYLE } from '../custom_components/bright_side/frontend/page-style.js';
 import { PAGE_LANGUAGES, pageTextFor } from '../custom_components/bright_side/frontend/page-text.js';
 import { LANGUAGES } from '../custom_components/bright_side/frontend/text.js';
 import { blockedAt, cellsOf } from '../custom_components/bright_side/frontend/values.js';
@@ -44,7 +45,7 @@ describe('the verdict', () => {
     const data = insight(12, (c, h) => (h < 6 ? 0 : 200));
     const result = review(data);
     expect(result).toMatchObject({ total: 11, compared: 11, good: 11, reports: 11, looks: [] });
-    expect(verdictOf(result, data.values)).toEqual({ title: ['allWell', { count: 11 }], text: ['nobodyWeak'], sure: true });
+    expect(verdictOf(result, data.values)).toEqual({ title: ['allWell', { count: 11 }], text: ['nobodyWeak'], state: 'ok' });
   });
 
   it('names a panel that was weak for half an hour, and when', () => {
@@ -52,7 +53,7 @@ describe('the verdict', () => {
     const result = review(data);
     expect(result.looks).toMatchObject([{ cell: { key: key('south_roof', '1.2') }, now: false, own: 40, best: { value: 200 } }]);
     expect(new Date(result.looks[0].time).getUTCHours()).toBe(10);
-    expect(verdictOf(result, data.values)).toMatchObject({ title: ['someWell', { good: 10, count: 11 }], text: ['oneLooks', { count: 1 }] });
+    expect(verdictOf(result, data.values)).toMatchObject({ state: 'hint', title: ['someWell', { good: 10, count: 11 }], text: ['oneLooks', { count: 1 }] });
   });
 
   it('does not mind a cloud of a quarter of an hour', () => {
@@ -74,23 +75,23 @@ describe('the verdict', () => {
 
   it('says nothing at night, in the dark and without single panels', () => {
     const night = insight(3, () => 0, { up: false });
-    expect(verdictOf(review(night), night.values)).toEqual({ title: ['noVerdictYet'], text: ['beforeSunrise'], sure: false });
+    expect(verdictOf(review(night), night.values)).toEqual({ state: 'none', title: ['noVerdictYet'], text: ['beforeSunrise'] });
     const dim = insight(12, () => 20);
-    expect(verdictOf(review(dim), dim.values)).toMatchObject({ title: ['noVerdictYet'], text: ['tooDarkYet'], sure: false });
+    expect(verdictOf(review(dim), dim.values)).toMatchObject({ state: 'none', title: ['noVerdictYet'], text: ['tooDarkYet'] });
     const dull = insight(23, () => 20, { up: false, over: true });
-    expect(verdictOf(review(dull), dull.values)).toMatchObject({ title: ['noVerdictToday'], sure: false });
+    expect(verdictOf(review(dull), dull.values)).toMatchObject({ state: 'none', title: ['noVerdictToday'] });
     const strings = insight(12, () => 2000, { of: cellsOf(STRINGS) });
-    expect(verdictOf(review(strings), strings.values)).toMatchObject({ title: ['noSingles'], sure: false });
+    expect(verdictOf(review(strings), strings.values)).toMatchObject({ state: 'none', title: ['noSingles'] });
   });
 
   it('keeps the verdict of the day after sunset', () => {
     const data = insight(23, weakOnly('1.2', 10, 12), { up: false, over: true, live: false });
-    expect(verdictOf(review(data), data.values)).toMatchObject({ title: ['someWell', { good: 10, count: 11 }], sure: true });
+    expect(verdictOf(review(data), data.values)).toMatchObject({ state: 'hint', title: ['someWell', { good: 10, count: 11 }] });
   });
 
   it('counts only what had light', () => {
     const data = insight(12, (c) => (c.surface.id === 'north_roof' ? 10 : 200));
-    expect(verdictOf(review(data), data.values)).toMatchObject({ title: ['allComparedWell', { count: 9 }], text: ['othersTooDark', { count: 2 }] });
+    expect(verdictOf(review(data), data.values)).toMatchObject({ state: 'ok', title: ['allComparedWell', { count: 9 }], text: ['othersTooDark', { count: 2 }] });
   });
 
   it('finds a panel without a value, and tells lost from never there', () => {
@@ -103,7 +104,7 @@ describe('the verdict', () => {
     const data = insight(12, () => 200, { live: false });
     const result = review(data);
     expect(result).toMatchObject({ reports: 0, mute: true });
-    expect(verdictOf(result, data.values)).toMatchObject({ title: ['noValues'], sure: false });
+    expect(verdictOf(result, data.values)).toMatchObject({ state: 'problem', title: ['noValues'] });
     // At dusk the inverters go to sleep, and that is no fault.
     expect(review(insight(20, () => 200, { live: false }))).toMatchObject({ reports: 11, mute: false });
   });
@@ -112,7 +113,25 @@ describe('the verdict', () => {
     const night = insight(3, () => 0, { up: false });
     const result = review(night, { south_roof: ['2.1'] });
     expect(result.looks).toMatchObject([{ cell: { label: '2.1' }, fault: true }]);
-    expect(verdictOf(result, night.values).sure).toBe(false);
+    expect(verdictOf(result, night.values)).toEqual({ state: 'hint', title: ['noVerdictYet'], text: ['oneLooks', { count: 1 }] });
+  });
+
+  it('misses a surface that is measured as a whole, and only that one', () => {
+    const strings = cellsOf(STRINGS);
+    const gone = insight(12, (c) => (c === strings[0] ? null : 2000), { of: strings });
+    const result = review(gone);
+    expect(result.looks).toMatchObject([{ cell: { key: strings[0].key }, silent: 'today' }]);
+    expect(verdictOf(result, gone.values)).toMatchObject({ state: 'hint', text: ['oneSurfaceLooks', { count: 1 }] });
+    // At dusk it sleeps, and when nobody reports that is said once.
+    expect(review(insight(20, (c) => (c === strings[0] ? null : 5), { of: strings })).looks).toEqual([]);
+    expect(review(insight(12, () => null, { of: strings }))).toMatchObject({ mute: true, looks: [] });
+  });
+
+  it('does not judge before the day was read, nor without a connection', () => {
+    const data = insight(12, (c, h) => (h < 6 ? 0 : 200));
+    const result = review(data);
+    expect(verdictOf(result, data.values, { settled: false })).toMatchObject({ state: 'none', title: ['checking'] });
+    expect(verdictOf(result, data.values, { offline: true })).toMatchObject({ state: 'problem', title: ['offlineTitle'] });
   });
 });
 
@@ -252,7 +271,10 @@ describe('the page', () => {
     expect(placeOf('/panels', false)).toEqual({ tab: 'panels', plantId: null });
     expect(placeOf('/shade/abc', false)).toEqual({ tab: 'shade', plantId: 'abc' });
     expect(placeOf('/constructor', true).tab).toBe('today');
-    expect(placeOf('/arrange', true).tab).toBe('arrange');
+    expect(placeOf('/setup', true).tab).toBe('setup');
+    expect(placeOf('/setup', false).tab).toBe('today');
+    // What the tab was called before; somebody may have a bookmark.
+    expect(placeOf('/arrange/abc', true)).toEqual({ tab: 'setup', plantId: 'abc' });
     expect(placeOf('/arrange', false).tab).toBe('today');
   });
 
@@ -268,6 +290,12 @@ describe('the page', () => {
     }
     expect(pageTextFor('de-CH')('tabToday')).toBe('Heute');
     expect(pageTextFor('de')('accept')).toBe(LANGUAGES.de.accept);
+  });
+
+  it('keeps to the steps of text and corners of its family', () => {
+    const sizes = [...PAGE_STYLE.replace(/\.sky text \{[^}]*\}/, '').matchAll(/font-size: ([\d.]+px)/g)].map(([, size]) => size);
+    expect([...new Set(sizes)].sort()).toEqual(['13px', '15px', '18px']);
+    expect(PAGE_STYLE).toContain('--primary-color: var(--bs-panel)');
   });
 
   it('is not loaded by a dashboard', () => {

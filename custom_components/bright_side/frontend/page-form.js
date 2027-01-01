@@ -9,11 +9,11 @@ import { html } from './picture.js';
 export const FORM_TAG = 'bright-side-form';
 
 const STYLE = `
-  label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 8px 0; }
+  label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-height: 44px; margin: 8px 0; }
   label span { color: var(--secondary-text-color); }
-  select, input { font: inherit; color: inherit; box-sizing: border-box; max-width: 100%; border: 1px solid var(--divider-color); border-radius: 12px;
+  select, input { font: inherit; color: inherit; box-sizing: border-box; max-width: 100%; border: 1px solid var(--divider-color); border-radius: 22px;
     background: var(--card-background-color); }
-  select, input:not([type='checkbox']) { min-height: 40px; padding: 0 12px; }
+  select, input:not([type='checkbox']) { min-height: 44px; padding: 0 16px; }
   input[type='number'] { width: 7em; }
   input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--bs-panel); }
   :is(select, input):focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: 2px; }

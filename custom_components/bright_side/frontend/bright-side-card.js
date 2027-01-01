@@ -8,13 +8,13 @@
 // Node, where HTMLElement and customElements do not exist.
 
 import { EDITOR_TAG } from './bright-side-card-editor.js';
+import { follow, PLANT_CHANGED, reasonOf } from './changes.js';
 import { COLORS, DARK_COLORS, isDark } from './colors.js';
 import { arrangedConfig, validateConfig } from './config.js';
 import {
   ask, atSunrise, barsOf, drawnAzimuth, energyOf, filled, incidence, lastStep, numberOf, sharedDay, STEP_MINUTES, sunAt, sunDay,
 } from './day.js';
 import { besideSun, boxesOf, edgePoint, endRuns, endsOf, hits, pointAt, timeNear, trackOf } from './edge.js';
-import { PLANT_CHANGED } from './facades.js';
 import { clockIn, languageOf, numberIn } from './format.js';
 import { layoutOf } from './layout.js';
 import { barsAhead, energyBetween, expectedAt, outlookOf } from './outlook.js';
@@ -56,7 +56,8 @@ const STYLE = `
   ha-card.dark {${DARK_COLORS} }
   ha-card.home-assistant { --bs-block: color-mix(in srgb, var(--bs-panel) 8%, transparent);
     --bs-line: color-mix(in srgb, var(--bs-panel) 45%, transparent); }
-  ha-card.bubble { border: 0; border-radius: 32px; }
+  /* The page gives it the corners and the edge of the boxes beside it. */
+  ha-card.bubble { border: var(--bs-edge, 0); border-radius: var(--bs-corner, 32px); }
   .content { padding: ${RIM}px; }
   .head { container-type: inline-size; }
   .message { padding: 16px; color: var(--secondary-text-color); }
@@ -183,6 +184,7 @@ export class BrightSideCard extends Base {
   /** Read the plant and the day anew. The last good answer stays on screen. */
   async _refresh() {
     if (!this._hass || this._loading) return;
+    follow(this._hass);
     this._loading = true;
     try {
       await this._load(this._hass);
@@ -207,7 +209,7 @@ export class BrightSideCard extends Base {
       if (JSON.stringify(plant) !== JSON.stringify(this._plant)) this._take(plant);
     } catch (error) {
       if (!this._plant) {
-        this._error = ['not_found', 'unknown_command'].includes(error?.code) ? 'missing' : String(error?.message ?? error);
+        this._error = ['not_found', 'unknown_command'].includes(error?.code) ? 'missing' : reasonOf(error, textFor(languageOf(hass)));
         this._drawn = null;
       }
     }
@@ -224,6 +226,7 @@ export class BrightSideCard extends Base {
         // Without the recorder the card still shows what is measured now.
         console.warn(`${CARD_TAG}: no values of today`, error);
       }
+      this._settled = true;
       this._render();
     }
   }
@@ -284,13 +287,8 @@ export class BrightSideCard extends Base {
     root.replaceChildren(html('style', { textContent: STYLE }), card);
     this._size?.disconnect();
 
-    const message = this._error
-      ? this._error === 'missing' ? words('missing') : this._error
-      : !this._plant ? words('loading')
-      : !this._plant.surfaces.length ? words('noSurface')
-      : null;
-    if (message) {
-      card.append(html('div', { textContent: message, className: 'message' }));
+    if (this.trouble) {
+      card.append(html('div', { textContent: words(this.trouble), className: 'message' }));
       return false;
     }
 
@@ -535,7 +533,10 @@ export class BrightSideCard extends Base {
 
   _render() {
     if (!this._config || !this._hass) return;
-    if (!this._drawn) this._drawn = this._build() ? 'plant' : 'message';
+    if (!this._drawn) {
+      this._drawn = this._build() ? 'plant' : 'message';
+      if (this._drawn === 'message') this.dispatchEvent(new CustomEvent('bright-side-update'));
+    }
     if (this._drawn !== 'plant') return;
     // A tablet on the wall is never reloaded; without a connection at
     // midnight it would show yesterday as today.
@@ -543,6 +544,8 @@ export class BrightSideCard extends Base {
     if (this._day && now >= this._day.end) {
       this._day = null;
       this._at = null;
+      this._settled = false;
+      this._refresh();
     }
     this._sun = this._sunDay(now);
     this._setRange(now);
@@ -557,11 +560,24 @@ export class BrightSideCard extends Base {
 
   // --- For the page around the card ----------------------------------------
 
-  /** What the card knows, or null before the first answer. */
+  /** Why there is no house to draw: a key of the texts, or what was said. Null when there is one. */
+  get trouble() {
+    if (this._error) return this._error;
+    if (!this._plant) return 'loading';
+    return this._plant.surfaces.length ? null : 'noSurface';
+  }
+
+  /**
+   * What the card knows, or null before the first answer. `settled` is whether
+   * the day was asked for: without a `day` there is none then.
+   */
   get insight() {
     if (this._drawn !== 'plant') return null;
     const { _plant: plant, _cells: cells, _day: day, _sun: sun, _shading: shading } = this;
-    return { plant, cells, day, sun, shading, values: this._values(), blocked: this._blocked(Date.now()), dark: this._dark };
+    return {
+      plant, cells, day, sun, shading, values: this._values(), blocked: this._blocked(Date.now()), dark: this._dark,
+      settled: Boolean(this._settled),
+    };
   }
 
   /** Draw the plant with an arrangement that has just been stored. */
@@ -888,7 +904,7 @@ export class BrightSideCard extends Base {
       await this._loadShading();
       return words(action === 'accept' ? 'accepted' : 'forgotten');
     } catch (error) {
-      return error?.code === 'no_value' ? words('noValue') : String(error?.message ?? error);
+      return error?.code === 'no_value' ? words('noValue') : reasonOf(error, words);
     }
   }
 

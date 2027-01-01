@@ -141,6 +141,36 @@ async def test_the_page_stays_while_the_entry_reloads(
     assert changes == []
 
 
+async def test_open_cards_hear_about_every_change(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    hass_read_only_access_token: str,
+) -> None:
+    """Two windows: what one changes, the other one reads again."""
+    client = await hass_ws_client(hass)
+    other = await hass_ws_client(hass, hass_read_only_access_token)
+    assert (await _ask(other, "changes"))["success"]
+
+    await _ask(
+        client,
+        "arrangement/set",
+        entry_id=sunny_plant.entry_id,
+        arrangement={"rotate": 90},
+    )
+    told = await other.receive_json()
+    assert (told["type"], told["event"]) == ("event", None)
+    assert (await _ask(other, "layout"))["result"]["arrangement"] == {"rotate": 90}
+
+    subentry = next(iter(sunny_plant.subentries.values()))
+    hass.config_entries.async_update_subentry(sunny_plant, subentry, title="New name")
+    await hass.async_block_till_done()
+    # Told once the plant can be asked, so the new name is in the answer.
+    assert (await other.receive_json())["type"] == "event"
+    layout = (await _ask(other, "layout"))["result"]
+    assert "New name" in [p["name"] for p in layout["surfaces"] + layout["facades"]]
+
+
 async def test_the_page_goes_when_the_entry_does_not_come_back(
     hass: HomeAssistant, sunny_plant: MockConfigEntry
 ) -> None:

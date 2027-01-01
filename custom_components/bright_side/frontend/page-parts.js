@@ -1,6 +1,7 @@
 // Building blocks of the page: boxes that are only rebuilt when what they say
 // has changed, buttons that ask first, and the chart.
 
+import { logo } from './page-icons.js';
 import { html, svg } from './picture.js';
 
 export { button } from './picture.js';
@@ -24,6 +25,10 @@ export function keep(host, says, build) {
 
 export const box = (title, ...children) =>
   html('section', { className: 'box' }, title ? html('h2', { textContent: title }) : null, ...children);
+
+/** What a tab says that has nothing to show: the icon, one sentence, and what to do about it. */
+export const empty = (text, action) =>
+  html('section', { className: 'box empty' }, logo(), html('p', { textContent: text }), action);
 
 /** Names and values, one below the other. */
 export const rows = (pairs) =>

@@ -6,6 +6,7 @@ entities are called; the ``bright_side/layout`` command answers that
 (ADR-0011). ``bright_side/forecast`` tells what every panel should deliver
 during the rest of today. ``bright_side/shading`` tells which shade is known,
 and two commands for administrators correct it (ADR-0004).
+``bright_side/changes`` tells open cards when to ask again.
 """
 
 from __future__ import annotations
@@ -17,10 +18,14 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.config_entries import ConfigSubentry
+from homeassistant.config_entries import ConfigEntryState, ConfigSubentry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import (
+    async_dispatcher_connect,
+    async_dispatcher_send,
+)
 from homeassistant.util.hass_dict import HassKey
 
 from .const import (
@@ -41,6 +46,7 @@ CARD_FILENAME = "bright-side-card.js"
 FRONTEND = Path(__file__).parent / "frontend"
 
 CARD_URL: HassKey[str] = HassKey(f"{DOMAIN}_card_url")
+_CHANGED = f"{DOMAIN}_plant_changed"
 
 
 def _fingerprint() -> str:
@@ -71,8 +77,48 @@ async def async_register(hass: HomeAssistant) -> None:
         _ws_shading,
         _ws_accept_shade,
         _ws_forget_shade,
+        _ws_changes,
     ):
         websocket_api.async_register_command(hass, command)
+
+
+@callback
+def async_announce(hass: HomeAssistant) -> None:
+    """Tell every open card that the plant, its arrangement or shade changed."""
+    async_dispatcher_send(hass, _CHANGED)
+
+
+@callback
+def async_follow(hass: HomeAssistant, entry: IntegrationConfigEntry) -> None:
+    """Announce the plant as soon as it can be asked about.
+
+    Every change of a surface or facade reloads the entry, and while it is
+    being set up the commands here still answer that there is none.
+    """
+
+    @callback
+    def changed() -> None:
+        if entry.state is ConfigEntryState.LOADED:
+            async_announce(hass)
+
+    entry.async_on_unload(entry.async_on_state_change(changed))
+
+
+@callback
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/changes"})
+def _ws_changes(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Say when to ask again, not what changed: no plant, no reading."""
+
+    @callback
+    def tell() -> None:
+        connection.send_event(msg["id"])
+
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, _CHANGED, tell)
+    connection.send_result(msg["id"])
 
 
 def _command(name: str) -> dict[vol.Marker, Any]:
@@ -307,6 +353,7 @@ async def _ws_accept_shade(
         )
         return
     connection.send_result(msg["id"])
+    async_announce(hass)
 
 
 @websocket_api.require_admin
@@ -325,3 +372,4 @@ async def _ws_forget_shade(
     entry, unit = found
     await entry.runtime_data.coordinator.async_forget_shade(unit)
     connection.send_result(msg["id"])
+    async_announce(hass)

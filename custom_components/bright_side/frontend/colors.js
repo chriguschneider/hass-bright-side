@@ -12,6 +12,7 @@ export const COLORS = `
     --bs-ring: var(--bright-side-sun-ring-color, #ff9800);
     --bs-sun: var(--bright-side-light-color, #ff9800);
     --bs-moon: var(--bright-side-moon-color, var(--bs-panel));
+    --bs-accent: var(--bs-panel);
     --bs-rest: color-mix(in srgb, var(--bs-panel) 28%, transparent);
     --bs-block: color-mix(in srgb, var(--bs-panel) 20%, transparent);
     --bs-hover: color-mix(in srgb, var(--bs-panel) 84%, #000);
@@ -20,7 +21,8 @@ export const COLORS = `
 /** What differs on a dark background. */
 export const DARK_COLORS = `
     --bs-sun: var(--bright-side-light-color, #ffb300);
-    --bs-moon: var(--bright-side-moon-color, #84d1fd);`;
+    --bs-moon: var(--bright-side-moon-color, #84d1fd);
+    --bs-accent: var(--bright-side-panel-color, #84d1fd);`;
 
 /**
  * Whether a computed background colour is a dark one; `otherwise` when it

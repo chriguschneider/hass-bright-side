@@ -21,7 +21,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from .arrangement import SCHEMA, UnknownSurface
-from .card import CARD_URL, loaded_entry
+from .card import CARD_URL, async_announce, loaded_entry
 from .const import CONF_SIDEBAR, CONF_STATION, DOMAIN
 from .coordinator import IntegrationConfigEntry
 from .engine.score import WINDOW
@@ -216,3 +216,4 @@ async def _ws_set_arrangement(
         )
         return
     connection.send_result(msg["id"], stored)
+    async_announce(hass)

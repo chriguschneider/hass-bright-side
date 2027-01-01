@@ -1,6 +1,6 @@
 // The fourth tab: what was learned about the shade of every panel.
 
-import { button, keep } from './page-parts.js';
+import { button, empty, keep } from './page-parts.js';
 import { frameOf, lettersOf, mapOf, reachOf, summaryOf } from './page-sky.js';
 import { cellKey, html, svg } from './picture.js';
 
@@ -26,21 +26,22 @@ export class ShadeTab {
     this.page = page;
     const { words } = page;
     const key = (name, blocked) => html('span', {}, svg('svg', { viewBox: `0 0 ${SQUARE} ${SQUARE}`, 'aria-hidden': 'true' }, ...place(blocked, 0, 0)), words(name));
-    this.empty = html('p', { className: 'box' });
+    this.empty = empty(words('shadeEmpty'));
+    this.about = html('section', { className: 'box' },
+      html('p', { textContent: words('shadeText') }),
+      html('div', { className: 'keys' }, key('keyUnknown', null), key('keyFree', 0), key('keySome', 0.25), key('keyMost', 0.9)));
     this.maps = html('div', { className: 'maps' });
-    this.root = html('div', { className: 'stack' },
-      html('section', { className: 'box' },
-        html('p', { textContent: words('shadeText') }),
-        html('div', { className: 'keys' }, key('keyUnknown', null), key('keyFree', 0), key('keySome', 0.25), key('keyMost', 0.9))),
-      this.empty, this.maps);
+    this.root = html('div', { className: 'stack' }, this.empty, this.about, this.maps);
   }
 
   update() {
     const { insight, words, admin, hass } = this.page;
     const { shading, cells, values } = insight;
     const latitude = hass.config?.latitude;
-    this.empty.hidden = Boolean(shading?.panels.some((p) => Object.keys(p.blocked).length));
-    this.empty.textContent = words('shadeEmpty');
+    // Many maps of which none shows anything would say less than one sentence.
+    const learned = Boolean(shading?.panels.some((p) => Object.keys(p.blocked).length));
+    this.empty.hidden = learned;
+    this.about.hidden = this.maps.hidden = !learned && !this.notes.size;
     if (!shading || !Number.isFinite(latitude)) return void keep(this.maps, null, () => []);
     const blocked = new Map(shading.panels.map((p) => [cellKey(p.surface, p.panel), p.blocked]));
     // Where the sun goes does not change; it takes a few milliseconds.
