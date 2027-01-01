@@ -144,7 +144,7 @@ export const PAGE_STYLE = `
   .chart + dl { margin-top: 12px; border-top: 1px solid var(--divider-color); }
 
   /* Beside states, never instead of them */
-  .quip { color: var(--secondary-text-color); font-weight: 400; }
+  .quip { color: var(--secondary-text-color); font-weight: 400; white-space: nowrap; }
 
   /* Today */
   .set { margin-bottom: 8px; }

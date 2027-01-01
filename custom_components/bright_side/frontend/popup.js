@@ -36,7 +36,7 @@ const STYLE = `
   dt { color: var(--secondary-text-color); }
   dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   .note { align-items: flex-start; margin: 8px 0 0; }
-  .quip { color: var(--secondary-text-color); font-weight: 400; }
+  .quip { color: var(--secondary-text-color); font-weight: 400; white-space: nowrap; }
   .inner > .buttons { justify-content: flex-end; margin-top: 16px; }
   [hidden] { display: none !important; }
 

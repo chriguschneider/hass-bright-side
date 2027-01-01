@@ -1,5 +1,6 @@
 // The short references beside states on the page: where each one stands, when
 // there is none, and the switch that removes them all (ADR-0002).
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrightSideCard } from '../custom_components/bright_side/frontend/bright-side-card.js';
 import { BrightSidePage } from '../custom_components/bright_side/frontend/bright-side-page.js';
@@ -50,6 +51,11 @@ const today = (language, quips = true) => {
 const best = { value: 200, cell: second };
 const weak = (cell) => ({ cell, now: true, time: START, own: 40, best });
 const silent = (cell) => ({ cell, silent: 'now' });
+
+it.each(['page-style.js', 'popup.js'])('%s keeps an expression in one piece when the line breaks', (file) => {
+  const source = readFileSync(new URL(`../custom_components/bright_side/frontend/${file}`, import.meta.url), 'utf8');
+  expect(source).toMatch(/\.quip \{[^}]*white-space: nowrap;/);
+});
 
 describe.each(['en', 'de'])('the expressions in %s', (language) => {
   const words = pageTextFor(language);
