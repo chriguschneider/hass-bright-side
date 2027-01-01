@@ -395,6 +395,16 @@ async def test_real_files(
 # --- The command ------------------------------------------------------------
 
 
+IDLE = {
+    "running": False,
+    "month": None,
+    "done": 0,
+    "of": 0,
+    "error": None,
+    "finished": False,
+}
+
+
 async def ask(client, **values: Any) -> dict[str, Any]:
     await client.send_json_auto_id({"type": f"{DOMAIN}/history", **values})
     return await client.receive_json()
@@ -470,6 +480,8 @@ async def test_a_period(
             {"surface": "roof", "panel": "1.1", "wh": 50, "days": 1},
             {"surface": "back", "panel": None, "wh": 130, "days": 2},
         ],
+        "statistics": {"available": False, "missing": []},
+        "fetch": IDLE,
     }
 
 
@@ -563,3 +575,26 @@ async def test_measured_days_are_kept_like_the_others(
     assert await hass.config_entries.async_reload(recorded.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert recorded.runtime_data.history.days.as_dict() == before
+
+
+async def test_without_the_recorder_nothing_is_read(
+    hass: HomeAssistant,
+    recorded: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    hass_ws_client: WebSocketGenerator,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Everything else works, and no night is logged."""
+    before = days(recorded)["2026-06-19"]
+    client = await hass_ws_client(hass)
+    request = {"type": f"{DOMAIN}/history/fetch", "entry_id": recorded.entry_id}
+    await client.send_json_auto_id(request)
+    answer = await client.receive_json()
+    assert answer["error"]["code"] == "no_recorder"
+    await client.send_json_auto_id({**request, "stop": True})
+    assert (await client.receive_json())["result"] == IDLE
+    caplog.clear()
+    await move(hass, freezer, MIDNIGHT + 31 * MINUTE)
+    assert days(recorded)["2026-06-19"] == before
+    assert recorded.runtime_data.history.days.day(TODAY).measured is None
+    assert "tatistics" not in told(caplog)
