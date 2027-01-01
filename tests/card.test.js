@@ -631,9 +631,9 @@ describe('pop-ups', () => {
       card._shading = { azimuth: 10, elevation: 6, panels: [{ surface: second.surface.id, panel: second.label, blocked: { [bin]: share } }] };
       return card._model({ cell: second.key });
     };
-    expect(rows(learned(0.7)).Shade).toBe('known, 70 % of the sun');
+    expect(rows(learned(0.7)).Shade).toBe('known, 70\u00a0% of the sun');
     expect(learned(0.7).note).toBe('');
-    expect(rows(learned(0.2)).Shade).toBe('more than the known 20 %');
+    expect(rows(learned(0.2)).Shade).toBe('more than the known 20\u00a0%');
     vi.useRealTimers();
   });
 
