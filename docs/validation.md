@@ -118,11 +118,12 @@ The quantile that separates a weak panel from a shaded one was chosen on the
 same data: 0.5, 0.65 and 0.8 give 8.0, 7.2 and 8.0 % on the partly shaded roof
 in November and December. These figures are therefore a little optimistic.
 
-The gain of a panel stays 1 until 30 sun positions are known, not 5. Measured
-on one plant over not quite a year, every month learned only from the time
-before it, the error of the expected power per panel in sunny hours over all
-months is 8.1 % with the old limit and 7.0 % with the new one, and 18.2 % and
-8.9 % in the month the old one hurt most. The 30 was chosen on the same data.
+The gain of a panel stays 1 until 30 sun positions are known. Measured on one
+plant over not quite a year, every month learned only from the time before it,
+the error of the expected power per panel in sunny hours over all months is
+7.0 % with this limit and 8.1 % with a limit of 5. In the month where a limit
+of 5 does worst, it is 8.9 % against 18.2 %. The 30 was chosen on the same
+data.
 
 ### A darker sky opposite the sun
 

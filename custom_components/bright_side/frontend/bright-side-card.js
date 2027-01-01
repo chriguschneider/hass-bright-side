@@ -1097,7 +1097,7 @@ export class BrightSideCard extends Base {
       const shade = Math.round(blocked * 100);
       const some = shade >= 10;
       const key = state === 'weak' ? (some ? 'shadeMore' : 'shadeNew') : some ? 'shadeKnown' : 'shadeNone';
-      // A panel that reports nothing gets none.
+      // No quip for a panel that reports nothing.
       const dark = this.onPage && this._quips && key === 'shadeKnown' && (watts.get(cell.key) ?? null) !== null;
       rows.push([words('rowShade'), words(key, { value: shade }), ...(dark ? [words('quipDark')] : [])]);
       if (state === 'weak') notes.push(words('weakNote'));

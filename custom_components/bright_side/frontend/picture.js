@@ -15,7 +15,8 @@ const TEXT = 14;
 const READABLE = 11;
 const SMALLEST = 8.5;
 // The number of a panel and the name of a surface on the page: size in units,
-// pixels at the least, and the largest size there is room for.
+// pixels at the least, and the largest size there is room for. A number that
+// would come out under `smallest` pixels even then is left out.
 const ID = { size: 10.5, readable: 9, largest: 13, smallest: 6 };
 const TITLE = { size: 11, readable: 10, largest: 14 };
 // Names along the facades: their usual and largest size, and the width of a
