@@ -93,7 +93,7 @@ export class PanelsTab {
     const looks = new Set(today && insight.settled ? review.looks.map((l) => l.cell.key) : []);
     const shown = table.map(({ surface, total: sum, rows }) => ({
       name: surface.name,
-      total: sum === null ? '–' : `${number(sum, 1)} kWh`,
+      total: sum === null ? '–' : `${number(sum, 1)}\u00a0kWh`,
       rows: rows.map(({ cell, kwh: value, share }) => ({
         key: cell.key,
         label: cell.label ?? words('whole'),
@@ -116,14 +116,14 @@ export class PanelsTab {
         const row = html('button', { type: 'button', className: 'panel-row', attributes: {
           'aria-haspopup': 'dialog',
           'aria-label': [
-            `${name} ${label}: ${unknown ? words('noData') : `${amount} kWh`}`, share === null ? null : words('ofBest', { value: number(share) }),
+            `${name} ${label}: ${unknown ? words('noData') : `${amount}\u00a0kWh`}`, share === null ? null : words('ofBest', { value: number(share) }),
             look ? words('looks') : null,
           ].filter(Boolean).join(', '),
         } },
           html('span', { className: 'label' }, html('span', { textContent: label }), look ? mark('notice') : null),
           html('span', { className: unknown ? 'track unknown' : share === null ? 'track none' : 'track' }, fill),
           html('span', { className: 'number', textContent: amount }),
-          html('span', { className: 'number share', textContent: share === null ? '' : `${number(share)} %` }),
+          html('span', { className: 'number share', textContent: share === null ? '' : `${number(share)}\u00a0%` }),
           arrow());
         row.dataset.focus = key;
         row.addEventListener('click', () => this.page.card.openCell(key, row));

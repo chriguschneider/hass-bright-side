@@ -195,6 +195,12 @@ describe('the headline', () => {
     expect(headline({ delivered: 0, measured: 0, remaining: 2, tomorrow: 5, over: false })).toMatchObject({ share: 0, sure: 0 });
   });
 
+  it('leaves out the rest of the day when it rounds to 0.0 kWh', () => {
+    expect(headline({ delivered: 3, remaining: 0.04, tomorrow: 9, over: false }).right).toBeNull();
+    expect(headline({ delivered: 3, remaining: 0.04, tomorrow: 9, over: false }).share).toBeCloseTo(3 / 3.04);
+    expect(headline({ delivered: 3, remaining: 0.05, tomorrow: 9, over: false }).right).toEqual({ key: 'toCome', value: 0.05 });
+  });
+
   it('invents nothing without a forecast or a recorder', () => {
     expect(headline({ delivered: 4, remaining: null, tomorrow: null, over: false })).toEqual({
       share: null, sure: null, left: { key: 'delivered' }, right: null,
@@ -584,10 +590,10 @@ describe('pop-ups', () => {
     const model = card._model({ today: true });
     expect(model.title).toBe('Today');
     expect(rows(model)).toEqual({
-      Delivered: '10.3 kWh', ...(hour === 13 ? { 'Still to come': 'about 12.3 kWh' } : {}),
-      'Estimated this morning': '33.0 kWh', Tomorrow: 'about 25.0 kWh',
+      Delivered: '10.3\u00a0kWh', ...(hour === 13 ? { 'Still to come': 'about 12.3\u00a0kWh' } : {}),
+      'Estimated this morning': '33.0\u00a0kWh', Tomorrow: 'about 25.0\u00a0kWh',
     });
-    expect(model.chart.label).toMatch(/^Course of the day, highest value 2,060 W/);
+    expect(model.chart.label).toMatch(/^Course of the day, highest value 2,060\u00a0W/);
     // What nobody measured or expects is unknown, and never zero.
     const { slots, now } = model.chart;
     const low = (s) => sunAt(s.time + 450_000, 51.5, 0).elevation < 5;
@@ -597,13 +603,22 @@ describe('pop-ups', () => {
     vi.useRealTimers();
   });
 
+  it('leave out "Still to come" below 0.05 kWh', () => {
+    vi.useFakeTimers({ now: start + 13 * HOUR });
+    const near = cardWith({ 'sensor.rest': { state: '0.04', attributes: { unit_of_measurement: 'kWh' } } });
+    expect(rows(near._model({ today: true }))).not.toHaveProperty('Still to come');
+    const enough = cardWith({ 'sensor.rest': { state: '0.05', attributes: { unit_of_measurement: 'kWh' } } });
+    expect(rows(enough._model({ today: true }))).toHaveProperty('Still to come');
+    vi.useRealTimers();
+  });
+
   it('tell about a panel, and about a shade nobody knows', () => {
     vi.useFakeTimers({ now: start + 13 * HOUR });
     const card = cardWith();
     const [first, second] = card._cells;
     expect(card._model({ cell: first.key })).toMatchObject({
       title: 'South roof 1.1', note: '',
-      rows: [['Now', '200 W'], ['Today', '1.00 kWh'], ['Best panel of this surface', '200 W (1.1)'], ['Shade', 'none']],
+      rows: [['Now', '200\u00a0W'], ['Today', '1.00\u00a0kWh'], ['Best panel of this surface', '200\u00a0W (1.1)'], ['Shade', 'none']],
     });
     const weak = card._model({ cell: second.key });
     expect(rows(weak).Shade).toBe('not known yet');
@@ -616,9 +631,9 @@ describe('pop-ups', () => {
       card._shading = { azimuth: 10, elevation: 6, panels: [{ surface: second.surface.id, panel: second.label, blocked: { [bin]: share } }] };
       return card._model({ cell: second.key });
     };
-    expect(rows(learned(0.7)).Shade).toBe('known, 70 % of the sun');
+    expect(rows(learned(0.7)).Shade).toBe('known, 70\u00a0% of the sun');
     expect(learned(0.7).note).toBe('');
-    expect(rows(learned(0.2)).Shade).toBe('more than the known 20 %');
+    expect(rows(learned(0.2)).Shade).toBe('more than the known 20\u00a0%');
     vi.useRealTimers();
   });
 
@@ -732,7 +747,7 @@ describe('pop-ups', () => {
 
   it('tell about a facade', () => {
     const model = cardWith()._model({ facade: 'south' });
-    expect(model).toMatchObject({ title: 'south', rows: [['Direct sun', '300 W/m²']] });
+    expect(model).toMatchObject({ title: 'south', rows: [['Direct sun', '300\u00a0W/m²']] });
   });
 });
 

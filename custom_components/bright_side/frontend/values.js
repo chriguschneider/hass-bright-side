@@ -125,6 +125,6 @@ export function headline({ delivered, remaining, tomorrow, over, measured = null
     share: part(delivered),
     sure: part(measured ?? delivered),
     left: { key: measured === null ? 'delivered' : 'byThen' },
-    right: remaining === null ? null : { key: 'toCome', value: remaining },
+    right: remaining === null || remaining < 0.05 ? null : { key: 'toCome', value: remaining },
   };
 }

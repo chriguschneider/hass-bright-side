@@ -56,8 +56,8 @@ export class ForecastTab {
     const left = [[throttled, 'outCurtailed'], [incomplete, 'outMissing']].filter(([n]) => n);
     const facts = [
       ['counted', words('countedOf', { count: counted, all: window }), ''],
-      ...(error === null ? [] : [['error', `${percent(error)} %`, words('errorText')]]),
-      ...(leans === null ? [] : [['leaning', `${bias < 0 ? '−' : '+'}${percent(bias)} %`,
+      ...(error === null ? [] : [['error', `${percent(error)}\u00a0%`, words('errorText')]]),
+      ...(leans === null ? [] : [['leaning', `${bias < 0 ? '−' : '+'}${percent(bias)}\u00a0%`,
         words({ high: 'leansHigh', low: 'leansLow', even: 'leansEven' }[leans])]]),
       ['leftOut', number(throttled + incomplete), left.map(([n, key]) => `${number(n)}: ${words(key)}`).join('\n')],
     ];

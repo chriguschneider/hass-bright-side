@@ -44,6 +44,17 @@ const review = (data, faults = {}) => reviewOf(data, new Map(Object.entries(faul
 const weakOnly = (label, from, to, low = 40) => (c, hour) =>
   (hour < 6 ? 0 : c.surface.id === 'south_roof' && c.label === label && hour >= from && hour < to ? low : 200);
 
+describe('the texts', () => {
+  it('keep a number and its unit together', () => {
+    const apart = /\} (W|kWh|%|min|h|Min\.|Std\.)(?![\p{L}/²])/u;
+    const texts = [...Object.entries(LANGUAGES), ...Object.entries(PAGE_LANGUAGES)]
+      .flatMap(([language, words]) => Object.entries(words).map(([key, text]) => [`${language}.${key}`, text]))
+      .filter(([, text]) => typeof text === 'string');
+    expect(texts.length).toBeGreaterThan(100);
+    expect(texts.filter(([, text]) => apart.test(text)).map(([key]) => key)).toEqual([]);
+  });
+});
+
 describe('the verdict', () => {
   it('praises a day on which everything ran well', () => {
     const data = insight(12, (c, h) => (h < 6 ? 0 : 200));

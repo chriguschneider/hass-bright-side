@@ -286,11 +286,11 @@ describe('the chart', () => {
     const said = () => chart.plot.attributes['aria-valuetext'];
     expect(said()).toBe('The day');
     press(chart.plot, 'ArrowRight', chart.plot);
-    expect(said()).toBe('8:00, Measured 100 W, Forecast 120 W');
+    expect(said()).toBe('8:00, Measured 100\u00a0W, Forecast 120\u00a0W');
     press(chart.plot, 'ArrowRight', chart.plot);
     expect(said()).toBe('8:15: No data');
     press(chart.plot, 'End', chart.plot);
-    expect(said()).toBe('8:30, Expected 90 W');
+    expect(said()).toBe('8:30, Expected 90\u00a0W');
   });
 });
 

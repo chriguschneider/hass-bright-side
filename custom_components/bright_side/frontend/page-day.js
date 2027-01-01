@@ -23,7 +23,7 @@ export function slotsOf({ insight, hass }, name) {
 export function sumOf({ insight, hass, words, number }, name) {
   const id = insight.plant.forecast[name];
   const value = id ? numberOf(hass.states[id]) : null;
-  return value === null ? undefined : words('about', { value: `${number(value, 1)} kWh` });
+  return value === null ? undefined : words('about', { value: `${number(value, 1)}\u00a0kWh` });
 }
 
 /** What the chart draws. */

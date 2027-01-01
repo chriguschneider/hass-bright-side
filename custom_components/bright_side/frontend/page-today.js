@@ -134,8 +134,8 @@ export class TodayTab {
     const slots = slotsOf(page, 'today');
     const morning = sensors.today ? atSunrise(day, sensors.today, sun?.rise) : null;
     const pairs = [
-      ...(morning === null ? [] : [[words('rowMorning'), `${number(morning, 1)} kWh`]]),
-      ...(!chosen || tomorrow === null ? [] : [[words('rowTomorrow'), words('about', { value: `${number(tomorrow, 1)} kWh` })]]),
+      ...(morning === null ? [] : [[words('rowMorning'), `${number(morning, 1)}\u00a0kWh`]]),
+      ...(!chosen || tomorrow === null ? [] : [[words('rowTomorrow'), words('about', { value: `${number(tomorrow, 1)}\u00a0kWh` })]]),
     ];
     const sum = sumOf(page, 'today');
     const state = [slots.length > 0, insight.settled, Boolean(day)];
