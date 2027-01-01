@@ -125,8 +125,12 @@ function walk(frame, inset, angle, turn) {
   return points;
 }
 
+/** Whether a run stays on one side of the tile, not bent around a corner. */
+const isStraight = (run) => ['x', 'y'].some((axis) => run.every((p) => Math.abs(p[axis] - run[0][axis]) <= 0.5));
+
 /** Turn a run so that writing along it is not upside down. */
 function readable(run, clockwise) {
+  if (!run.length) return run;
   const way = clockwise ? run : [...run].reverse();
   const [a, b] = [way[0], way.at(-1)];
   return b.x < a.x && Math.abs(b.x - a.x) > Math.abs(b.y - a.y) ? [...way].reverse() : way;
@@ -134,18 +138,19 @@ function readable(run, clockwise) {
 
 /**
  * The runs on which sunrise and sunset are written: in line with the line of
- * the day, right after its ends. Where the ends leave no room for both (a
- * night of a few hours) they stand beside the line, on its inner side.
+ * the day, after its ends and on a straight piece of the edge. Where the ends
+ * leave no room for both (a night of a few hours) they stand beside the line,
+ * on its inner side.
  *
  * `widths` are the lengths of the two texts, `inner` the inset beside the
  * line, `sun` the ring or the moon as a box: a text makes way for it.
  */
 export function endRuns(frame, { inset, inner, ends, widths, sun }) {
   const { sense, rise, set, free } = ends;
-  const place = (points, width, room) => {
-    for (let skip = GAP; skip + width <= room; skip++) {
+  const place = (points, width, room, ring = sun) => {
+    for (let skip = GAP; skip + width <= Math.min(room, points.length - 1); skip++) {
       const run = points.slice(skip, skip + width + 1);
-      if (!sun || !boxesOf(run, 9).some((b) => hits(b, sun, 1))) return run;
+      if (isStraight(run) && (!ring || !boxesOf(run, 9).some((b) => hits(b, ring, 1)))) return run;
     }
     return null;
   };
@@ -157,9 +162,11 @@ export function endRuns(frame, { inset, inner, ends, widths, sun }) {
   ];
   if (!runs[0] || !runs[1] || (runs[0].some((a) => runs[1].some((b) => Math.hypot(a.x - b.x, a.y - b.y) < 9)))) {
     const back = 360 - free;
+    // Rather under the sun than missing; nothing on a tile without room.
+    const beside = (points, width) => place(points, width, Infinity) ?? place(points, width, Infinity, null) ?? [];
     runs = [
-      place(walk(frame, inner, rise, sense * Math.min(back, 170)), first, Infinity),
-      place(walk(frame, inner, set, -sense * Math.min(back, 170)), second, Infinity),
+      beside(walk(frame, inner, rise, sense * Math.min(back, 170)), first),
+      beside(walk(frame, inner, set, -sense * Math.min(back, 170)), second),
     ];
     return [readable(runs[0], sense > 0), readable(runs[1], sense < 0)];
   }
