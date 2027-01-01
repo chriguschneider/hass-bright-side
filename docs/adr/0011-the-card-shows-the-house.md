@@ -28,8 +28,10 @@ recognisable without opening the editor (`layout.js`):
   is counted through and broken into even rows.
 
 **Only what differs is stored, in the card configuration**: a dashboard can be edited, copied and undone, and dashboards in
-YAML mode can use it too. Surfaces are found by name or ID, panels by their
-label, which stays when a sensor is renamed or replaced (ADR-0004). Places are
+YAML mode can use it too. Surfaces and facades are found by ID or name, and the
+editor writes the ID, so that an arrangement survives a new name. One written by
+name stays valid, and the next change in the editor turns it into IDs. Panels are
+found by their label, which stays when a sensor is renamed or replaced (ADR-0004). Places are
 rows and columns of the numbering, not coordinates of the drawing. A facade has
 no place to store: its direction decides the side it stands on. It can only be
 hidden. A card
@@ -42,8 +44,10 @@ so it returns no location and no readings. `bright_side/shading` adds what was
 learned about every panel; correcting that is for administrators (ADR-0004).
 `bright_side/forecast` returns what every panel should deliver during the rest
 of today and how much direct sun every facade should get, in quarters of an
-hour. The forecast sensors know surfaces only, not panels.
-The answers are internal to the card and may change with any version.
+hour. The forecast sensors know surfaces only, not panels. `complete` says whether
+that is all of the day that is left, by the rule of the sensor for the rest of today.
+The answers are internal to the card and may change with any version, with one
+exception: `frontend` in the answer of `bright_side/layout` (see below).
 
 **The sunny side is at the bottom**, so that the sun runs along the lower edge
 wherever the house stands. The largest roof decides, or the largest wall when
@@ -104,7 +108,7 @@ really has, then from Home Assistant, not from the operating system. What
 matters is never told by colour alone.
 
 **No number is invented.** Without a forecast there is no bar and nothing
-"to come". A gap in the recorded values is bridged for the energy of the day,
+"to come", and neither when the forecast ends before the day does. A gap in the recorded values is bridged for the energy of the day,
 but stays a gap in the chart. The estimate of the morning is the one the
 recorder holds for sunrise, or is left out.
 
@@ -114,6 +118,27 @@ Assistant's own commands. The integration stores none of it for the card.
 **The files are served from a folder named after their content**
 (`card.py`). The modules import each other by relative path; a version in the
 address of the first one would leave browsers with old versions of the rest.
+
+**An open window loads itself anew after an update** (`fresh.js`). A tablet on
+the wall is never reloaded by anybody and would run old code against a new
+integration for weeks. The answer of `bright_side/layout` names the folder the
+files are served from now, as `frontend`. A module knows its own folder from its
+address. When the two differ, the window is loaded anew:
+
+- The folder is compared, not the version. It changes with every file, so nothing
+  has to be kept in step at a release, and it changes only with the restart that
+  serves the new files. The version in the files would differ from the moment of
+  the update on, when a reload does not help yet.
+- Once for every folder, remembered in `sessionStorage`. When the old files come
+  again all the same, a notice with a button is left.
+- Not while somebody uses the window: within a minute of the last touch, with the
+  cursor in a field, in a dashboard that is being edited, with the editor open, or
+  with an arrangement that is not saved. Then the same notice.
+- Pages in the caches of the service worker are dropped first. Home Assistant may
+  answer with the page from before the update, which names the old files.
+
+Code that is already in a browser reads `frontend`. The field must never be renamed
+or removed.
 
 ## Consequences
 

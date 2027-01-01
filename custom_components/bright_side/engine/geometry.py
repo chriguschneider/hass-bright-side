@@ -7,7 +7,7 @@ from math import cos, radians, sin
 from .sun import Sun
 
 # Share of the light the ground throws back. 0.2 is the usual value for grass
-# and paving; fresh snow is far higher and is not modelled yet.
+# and paving; fresh snow is far higher and is not modelled.
 ALBEDO = 0.2
 # Total solar irradiance outside the atmosphere, Kopp & Lean (2011),
 # doi:10.1029/2010GL045777. DNI over it is the anisotropy index of Hay & Davies

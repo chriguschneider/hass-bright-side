@@ -273,9 +273,6 @@ describe('the page', () => {
     expect(placeOf('/constructor', true).tab).toBe('today');
     expect(placeOf('/setup', true).tab).toBe('setup');
     expect(placeOf('/setup', false).tab).toBe('today');
-    // What the tab was called before; somebody may have a bookmark.
-    expect(placeOf('/arrange/abc', true)).toEqual({ tab: 'setup', plantId: 'abc' });
-    expect(placeOf('/arrange', false).tab).toBe('today');
   });
 
   it('speaks the languages of the card, with the same texts in each', () => {

@@ -3,6 +3,7 @@
 
 export const STEP_MINUTES = 5;
 const STEP_MS = STEP_MINUTES * 60_000;
+const DAY_MS = 86_400_000;
 
 // Power in W, energy in kWh.
 const UNITS = { mW: 0.001, W: 1, kW: 1000, MW: 1_000_000, Wh: 0.001, kWh: 1, MWh: 1000 };
@@ -15,8 +16,8 @@ export function numberOf(stateObj) {
   return value * (UNITS[stateObj.attributes?.unit_of_measurement] ?? 1);
 }
 
-/** Midnight of the day `now` is in, in the time zone of the house. */
-export function midnight(now, timeZone) {
+/** What the clocks of a zone show at a time, as if it were UTC. */
+function wallOf(time, timeZone) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat('en-US', {
       timeZone,
@@ -28,18 +29,22 @@ export function midnight(now, timeZone) {
       minute: 'numeric',
       second: 'numeric',
     })
-      .formatToParts(now)
+      .formatToParts(time)
       .map((p) => [p.type, Number(p.value)]),
   );
-  const wall = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
-  const offset = wall - Math.floor(now.getTime() / 1000) * 1000;
-  let start = Date.UTC(parts.year, parts.month - 1, parts.day) - offset;
-  // The clocks changed since midnight: one hour more or less has passed.
-  const hour = Number(
-    new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', hour: 'numeric' }).format(start),
-  );
-  if (hour) start += hour > 12 ? (24 - hour) * 3_600_000 : -hour * 3_600_000;
-  return start;
+  return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+}
+
+/** The moment the day `now` is in began, in the time zone of the house. */
+export function midnight(now, timeZone) {
+  const whole = Math.floor(now.getTime() / 1000) * 1000;
+  const day = Math.floor(wallOf(whole, timeZone) / DAY_MS) * DAY_MS;
+  // The clocks may change on this day, at midnight itself or by half an hour. So
+  // both offsets around midnight are tried. When it comes twice, the first one
+  // begins the day; when it is skipped, the day begins with the jump.
+  const offsets = [day - DAY_MS, day + DAY_MS].map((time) => wallOf(time, timeZone) - time);
+  const starts = offsets.map((offset) => day - offset).sort((a, b) => a - b);
+  return starts.find((time) => wallOf(time, timeZone) === day) ?? starts[1];
 }
 
 /**
@@ -278,7 +283,6 @@ export function incidence({ azimuth, elevation }, plane, tilt = 90) {
 
 // The upper edge of the sun is on the horizon, refraction included.
 const HORIZON = -0.833;
-const DAY_MS = 86_400_000;
 // A sun that passes closer to the zenith than this is drawn as if the house
 // stood this many degrees away from it.
 const ZENITH = 10;

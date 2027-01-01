@@ -7,12 +7,13 @@
 import { follow, PLANT_CHANGED, tellChanged } from './changes.js';
 import { COLORS } from './colors.js';
 import {
-  arrangedConfig, isArranged, settingsOf, validateConfig, withFacade, withNewObstacle, withObstacle, withOptions,
+  arrangedConfig, byId, isArranged, settingsOf, validateConfig, withFacade, withNewObstacle, withObstacle, withOptions,
   withoutArrangement, withoutLayout, withoutObstacle, withoutSurface, withPanel, withSettings, withSurface,
 } from './config.js';
 import { ask } from './day.js';
 import { nameFor, nameKey, plantWhen, removeFacade, saveFacade } from './facades.js';
 import { languageOf } from './format.js';
+import { holdWhile } from './fresh.js';
 import { isHidden, layoutOf, STEP } from './layout.js';
 import { button, cellKey, html, Picture, PICTURE_STYLE, svg } from './picture.js';
 import { textFor } from './text.js';
@@ -117,9 +118,13 @@ export class BrightSideCardEditor extends Base {
 
   connectedCallback() {
     window.addEventListener(PLANT_CHANGED, this._reread);
+    // In a dialog there is always something to lose. The page is left open on
+    // this tab, and tells itself what is not saved yet.
+    this._letGo = holdWhile(() => !this.arrangeOnly || Boolean(this._chosen || this._drag || this._working));
   }
 
   disconnectedCallback() {
+    this._letGo?.();
     window.removeEventListener(PLANT_CHANGED, this._reread);
   }
 
@@ -155,9 +160,12 @@ export class BrightSideCardEditor extends Base {
     return stored && isArranged(stored) ? stored : null;
   }
 
-  /** What is drawn: of a card without an arrangement, that of the house. */
+  /**
+   * What is drawn: of a card without an arrangement, that of the house. By ID,
+   * whatever was written, so that what is saved outlives a new name.
+   */
   get _shown() {
-    return arrangedConfig(this._config, this._house);
+    return byId(arrangedConfig(this._config, this._house), this._plant?.surfaces ?? []);
   }
 
   /**
@@ -468,11 +476,11 @@ export class BrightSideCardEditor extends Base {
 
   _shift(block, x, y) {
     const move = [half(block.move[0] + x), half(block.move[1] + y)];
-    this._arrange(withSurface(this._shown, block.surface, { move }, this._plant.surfaces));
+    this._arrange(withSurface(this._shown, block.surface, { move }));
   }
 
   _place(item, block, place) {
-    this._arrange(withPanel(this._shown, block.surface, item.label, place, this._plant.surfaces));
+    this._arrange(withPanel(this._shown, block.surface, item.label, place));
   }
 
   /** Put an obstacle at a place of the picture, in panels. */
@@ -569,7 +577,7 @@ export class BrightSideCardEditor extends Base {
         { name: 'columns', selector: { number: { min: 1, max: 40, step: 1, mode: 'box' } } },
         ...flags.map((name) => ({ name, selector: { boolean: {} } })),
       ],
-      (value) => this._arrange(withSettings(this._shown, surface, value, before, this._plant.surfaces)),
+      (value) => this._arrange(withSettings(this._shown, surface, value, before)),
     ));
     this._fill = () => {
       const now = settingsOf(this._shown, surface);
@@ -743,7 +751,7 @@ export class BrightSideCardEditor extends Base {
         html('span', { textContent: this._words('add', { surface: block.surface.name }) }),
         ...KINDS.map((type) => this._button(type, () => {
           this._chosen = { kind: 'obstacle', index: this._shown.obstacles?.length ?? 0 };
-          this._arrange(withNewObstacle(this._shown, block, type, this._plant.surfaces));
+          this._arrange(withNewObstacle(this._shown, block, type));
         })),
       ),
     ];

@@ -10,9 +10,9 @@ import { PLANT_CHANGED } from './changes.js';
 import { ask } from './day.js';
 import { clockIn, languageOf, numberIn } from './format.js';
 import { ForecastTab } from './page-forecast.js';
-import { icon, logo } from './page-icons.js';
+import { icon, logo, mark } from './page-icons.js';
 import { PanelsTab } from './page-panels.js';
-import { empty, keep, SETTINGS } from './page-parts.js';
+import { button, empty, keep, SETTINGS } from './page-parts.js';
 import { SetupTab } from './page-setup.js';
 import { PAGE_STYLE } from './page-style.js';
 import { ShadeTab } from './page-shade.js';
@@ -29,13 +29,10 @@ const ONE_COLUMN = 760;
 const TABS_FIT = 860;
 const TABS = { today: TodayTab, panels: PanelsTab, forecast: ForecastTab, shade: ShadeTab, setup: SetupTab };
 const NAMES = { today: 'tabToday', panels: 'tabPanels', forecast: 'tabForecast', shade: 'tabShade', setup: 'tabSetup' };
-// Addresses of tabs that had another name.
-const ALIASES = { arrange: 'setup' };
 
 /** What an address below the page means: { tab, plantId }. */
 export function placeOf(path, admin) {
-  const [name, plantId] = String(path ?? '').split('/').filter(Boolean);
-  const tab = Object.hasOwn(ALIASES, name ?? '') ? ALIASES[name] : name;
+  const [tab, plantId] = String(path ?? '').split('/').filter(Boolean);
   const known = Object.hasOwn(TABS, tab ?? '') && (tab !== 'setup' || admin);
   return { tab: known ? tab : 'today', plantId: plantId ? decodeURIComponent(plantId) : null };
 }
@@ -150,17 +147,18 @@ export class BrightSidePage extends Base {
     this.nav = html('nav', { attributes: { 'aria-label': words('tabs') } });
     this.picker = html('select', { hidden: true, attributes: { 'aria-label': words('plant') } });
     this.picker.addEventListener('change', () => this.navigate(this.address(this.tab, this.picker.value)));
-    this.card = Object.assign(document.createElement(CARD_TAG), { plantId: this.plantId });
+    this.card = Object.assign(document.createElement(CARD_TAG), { plantId: this.plantId, quiet: true });
     this.card.setConfig({ look: 'bubble' });
     this.card.addEventListener('bright-side-update', () => this.update());
     this.before = html('div', { className: 'before' });
     this.place = html('div', { className: 'card parked' }, this.card);
     this.content = html('div', { className: 'content' });
     this.wait = html('div', { className: 'wait', attributes: { role: 'status' } });
+    this.notice = html('div', { className: 'notice', attributes: { role: 'status' } });
     this.main = html('main', {}, this.before, this.place, this.content);
     this.top = html('header', {}, this.menu,
       html('div', { className: 'name' }, logo(), html('h1', { textContent: 'Bright Side' })), this.nav, this.picker);
-    root.replaceChildren(html('style', { textContent: PAGE_STYLE }), this.top, this.main);
+    root.replaceChildren(html('style', { textContent: PAGE_STYLE }), this.top, this.notice, this.main);
     this.below = false;
     this.card.hass = this._hass;
     this.showMenu();
@@ -247,7 +245,11 @@ export class BrightSidePage extends Base {
 
   update() {
     if (!this.card || !this.tab) return;
-    const { insight, trouble } = this.card;
+    const { insight, trouble, stale } = this.card;
+    // In every tab, as the card is seen in one only.
+    keep(this.notice, stale, () => !stale ? [] : [html('section', { className: 'status hint' }, mark('hint'),
+      html('p', { textContent: this.words(stale) }),
+      html('div', { className: 'buttons' }, button({ text: this.words('reload'), className: 'main', run: () => this.card.freshenNow() })))]);
     this.classList.toggle('dark', Boolean(insight ? insight.dark : this._hass.themes?.darkMode));
     const today = this.tab === 'today' && Boolean(insight);
     this.main.classList.toggle('with-card', today);

@@ -36,7 +36,7 @@ chooses them, and once a day at most.
 
 **Every tab has an address** (`/bright-side/panels`), so that the back button,
 a reload and a bookmark work. With more than one plant the address also names
-the plant, and a picker appears. `/bright-side/arrange` opens *Setup*.
+the plant, and a picker appears.
 
 **The page looks like its sisters.** The integrations of this family share the
 frame of their pages, so that one who knows one finds the way in all of them:
@@ -69,7 +69,9 @@ opened in a new window.
 that the plant, its arrangement or a learned shade was changed, and not what: the
 card, the page and the editor then ask again. Without it a second window would
 show a new facade minutes later. One subscription serves all cards of a window.
-After a lost connection it is made anew and counts as a change.
+After a lost connection it is made anew and counts as a change, so that after a
+restart a window also learns about new files (ADR-0011). On the page one notice
+above all tabs says so; the card on it stays quiet.
 
 **The arrangement of the house is stored once, in the integration**
 (`arrangement.py`), in a store of its own beside the learned data. This adds to
@@ -83,6 +85,10 @@ ADR-0011, where the configuration of a card was the only place:
   empty arrangement is the automatic one.
 - The server checks it with the rules of the card, and stores surfaces by their
   ID. What belongs to a surface or panel that is gone is left out.
+- What is saved is checked strictly, what is read from the store is not: a part that
+  this version does not know or cannot read is left out, and everything beside it
+  stays. The file keeps it until somebody saves, so going back a version and forward
+  again loses nothing.
 
 **Facades are added in the picture, through the config flow.** Every side of the
 house without one offers a place, and its direction is known from the turn of the
@@ -111,6 +117,11 @@ an hour of it, in quarters of an hour in which the best panel of the surface
 delivers at least 50 W. What the card marks right now is listed as well. A
 shade that is known is no reason, and neither is one right beside a known one,
 because a shadow does not end where the grid of the map does.
+
+**A shade is offered as normal only when it can be measured** (`canAccept` in
+`values.js`): the sun is above the lowest row of the map and shines on the front of
+the panel. The pop-up, *Shade* and *Today* share this condition. That the light is
+strong enough is known to the integration alone, which refuses with a reason (ADR-0004).
 
 **No verdict without light.** At night before sunrise, on a dark day or without
 two panels to compare, the page says why there is none. After sunset the verdict

@@ -16,12 +16,13 @@ import {
 } from './day.js';
 import { besideSun, boxesOf, edgePoint, endRuns, endsOf, hits, pointAt, timeNear, trackOf } from './edge.js';
 import { clockIn, languageOf, numberIn } from './format.js';
+import { freshen, freshenNow, watchHands } from './fresh.js';
 import { layoutOf } from './layout.js';
 import { barsAhead, energyBetween, expectedAt, outlookOf } from './outlook.js';
-import { html, Picture, PICTURE_STYLE, svg, text } from './picture.js';
+import { button, html, Picture, PICTURE_STYLE, svg, text } from './picture.js';
 import { openDialog } from './popup.js';
 import { textFor } from './text.js';
-import { bestOf, blockedAt, cellsOf, glow, headline, shadeOf, sumOf } from './values.js';
+import { bestOf, blockedAt, canAccept, cellsOf, glow, headline, shadeOf, sumOf } from './values.js';
 
 export const CARD_VERSION = '0.1.0-beta.1';
 export const CARD_TAG = 'bright-side-card';
@@ -61,6 +62,13 @@ const STYLE = `
   .content { padding: ${RIM}px; }
   .head { container-type: inline-size; }
   .message { padding: 16px; color: var(--secondary-text-color); }
+  /* Above the sun and its line: they can be used again after it. */
+  .stale { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 16px;
+    background: color-mix(in srgb, var(--bs-ring) 20%, var(--ha-card-background, var(--card-background-color, #fff))); }
+  .stale span { flex: 1 1 180px; font-size: 13px; line-height: 1.4; }
+  .stale button { font: inherit; min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; cursor: pointer;
+    background: var(--bs-panel); color: var(--bs-on-panel); }
+  .stale button:focus-visible { outline: 2px solid var(--primary-text-color); outline-offset: 2px; }
   .title { padding: 0 4px 6px; color: var(--secondary-text-color); overflow-wrap: anywhere; }
   .head { display: block; width: calc(100% + 8px); margin: -4px -4px 14px; padding: 4px; border: 0; background: none; cursor: pointer;
     font: inherit; color: inherit; text-align: start; border-radius: 12px; transition: background 0.15s; }
@@ -117,6 +125,12 @@ export class BrightSideCard extends Base {
   _dialog = null;
   // The plant to show, the first one when nobody says.
   plantId = null;
+  // Set by Home Assistant while the dashboard around it is being edited.
+  preview = false;
+  // What there is to say about the code of this window: a key of the texts.
+  stale = null;
+  // Whether somebody else says it: the page around the card.
+  quiet = false;
 
   static getStubConfig() {
     return {};
@@ -148,12 +162,14 @@ export class BrightSideCard extends Base {
   }
 
   connectedCallback() {
+    watchHands();
     this._timer = setInterval(() => this._refresh(), STEP);
     window.addEventListener(PLANT_CHANGED, this._reread);
     if (this._hass) this._refresh();
     // The time beside the sun is a clock.
     const tick = () => {
       this._clockTimer = setTimeout(() => {
+        this._freshen();
         this._render();
         tick();
       }, MINUTE - (Date.now() % MINUTE) + 50);
@@ -213,6 +229,7 @@ export class BrightSideCard extends Base {
         this._drawn = null;
       }
     }
+    this._freshen();
     this._render();
     if (this._plant) {
       await Promise.all([this._loadShading(), this._loadOutlook()]);
@@ -229,6 +246,19 @@ export class BrightSideCard extends Base {
       this._settled = true;
       this._render();
     }
+  }
+
+  /** After an update this window still has the old code. */
+  _freshen() {
+    // An answer may come when the card is gone, and with it the say.
+    if (!this.isConnected) return;
+    const said = freshen(this._plant?.frontend, { busy: this.preview });
+    this.stale = said && { updated: 'staleUpdated', stuck: 'staleStuck' }[said];
+  }
+
+  /** Load this window anew because somebody asked for it. */
+  freshenNow() {
+    return freshenNow(this._plant.frontend);
   }
 
   _take(plant) {
@@ -319,6 +349,8 @@ export class BrightSideCard extends Base {
       right: html('span'),
       rim: svg('svg', { class: 'rim', 'aria-hidden': 'true' }),
       guess: html('span', { className: 'guess' }),
+      stale: html('div', { className: 'stale', hidden: true, attributes: { role: 'status' } },
+        html('span'), button({ text: words('reload'), run: () => this.freshenNow() })),
       time: html('div', { className: 'sun-time', hidden: true, attributes: { 'aria-hidden': 'true' } }),
     };
     parts.bar = html('span', { className: 'progress' }, parts.guess, parts.fill);
@@ -329,6 +361,7 @@ export class BrightSideCard extends Base {
     parts.head.addEventListener('click', () => this._open({ today: true }, parts.head));
     parts.sun = this._buildSun(words);
     card.append(
+      parts.stale,
       parts.rim,
       html('div', { className: 'content' },
         this._config.title ? html('div', { className: 'title', textContent: this._config.title }) : null,
@@ -514,7 +547,8 @@ export class BrightSideCard extends Base {
       kwh: new Map(),
       measured: delivered ?? 0,
       delivered: (delivered ?? 0) + sum(now, time),
-      remaining: sum(time, outlook.end),
+      // What a forecast that ends before the day does not know is not "nothing".
+      remaining: outlook.complete ? sum(time, outlook.end) : null,
       tomorrow,
       direct: new Map(plant.facades.map((f) => [f.id, expectedAt(outlook, outlook.direct.get(f.id), time)])),
     };
@@ -550,6 +584,7 @@ export class BrightSideCard extends Base {
     this._sun = this._sunDay(now);
     this._setRange(now);
     const values = this._values(this._at);
+    this._renderStale();
     this._renderHead(values);
     this._renderHouse(values);
     this._renderRim();
@@ -608,6 +643,14 @@ export class BrightSideCard extends Base {
     }
     if (!this._range) this._at = null;
     else if (this._at) this._at = Math.min(Math.max(this._at, this._range.from), this._range.to);
+  }
+
+  _renderStale() {
+    const { stale } = this._parts;
+    stale.hidden = !this.stale || this.quiet;
+    const said = this.stale ? this._words(this.stale) : '';
+    // Said again every minute, a screen reader would read it out every minute.
+    if (stale.firstChild.textContent !== said) stale.firstChild.textContent = said;
   }
 
   _renderHead(values) {
@@ -876,12 +919,19 @@ export class BrightSideCard extends Base {
       chart: this._chart([cell.power], 'W', barsAhead(this._outlook, this._outlook?.watts.get(cell.key))),
       rows,
       note: this._note ?? notes.join(' '),
-      buttons: [...this._corrections(cell, over), ...this._history(cell.power)],
+      buttons: [...this._corrections(cell), ...this._history(cell.power)],
     };
   }
 
+  /** Whether somebody can be asked to call the shade of a panel normal now. */
+  mayAccept(cell) {
+    const { latitude, longitude } = this._hass.config ?? {};
+    const sun = Number.isFinite(latitude) ? sunAt(Date.now(), latitude, longitude) : null;
+    return Boolean(this._hass.user?.is_admin) && canAccept(cell, sun, this._shading);
+  }
+
   /** Correcting what was learned is for administrators, as the command is. */
-  _corrections(cell, over) {
+  _corrections(cell) {
     const words = this._words;
     if (!this._hass.user?.is_admin || !this._shading) return [];
     const send = (action) => async () => {
@@ -889,7 +939,7 @@ export class BrightSideCard extends Base {
       this._render();
     };
     return [
-      ...(over ? [] : [{ name: 'accept', text: words('accept'), run: send('accept') }]),
+      ...(this.mayAccept(cell) ? [{ name: 'accept', text: words('accept'), run: send('accept') }] : []),
       { name: 'forget', text: words('forget'), sure: words('forgetSure'), run: send('forget') },
     ];
   }

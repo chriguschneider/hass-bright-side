@@ -171,6 +171,34 @@ async def test_open_cards_hear_about_every_change(
     assert "New name" in [p["name"] for p in layout["surfaces"] + layout["facades"]]
 
 
+@pytest.mark.parametrize("action", ["accept", "forget"])
+async def test_open_cards_hear_about_an_accepted_shade(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    action: str,
+) -> None:
+    client = await hass_ws_client(hass)
+    other = await hass_ws_client(hass)
+    wall = {"entry_id": sunny_plant.entry_id, "surface": "wall"}
+    if action == "forget":
+        assert (await _ask(client, "shading/accept", **wall))["success"]
+    assert (await _ask(other, "changes"))["success"]
+
+    reply = await _ask(client, f"shading/{action}", **{**wall, "surface": "shed"})
+    assert reply["error"]["code"] == "not_found"
+    assert (await _ask(client, f"shading/{action}", **wall))["success"]
+    # Told once, before the next question is answered: silence would show as well.
+    told = await _ask(other, "shading")
+    assert (told["type"], told["event"]) == ("event", None)
+    shading = await other.receive_json()
+    assert shading["type"] == "result"
+    learned = next(
+        p["blocked"] for p in shading["result"]["panels"] if p["surface"] == "wall"
+    )
+    assert bool(learned) is (action == "accept")
+
+
 async def test_the_page_goes_when_the_entry_does_not_come_back(
     hass: HomeAssistant, sunny_plant: MockConfigEntry
 ) -> None:
@@ -411,18 +439,94 @@ async def test_the_arrangement_goes_with_the_entry(
     assert key not in hass_storage
 
 
-async def test_a_damaged_arrangement_means_automatic(
+ROOF_OK = {"mirror": True, "panels": {"1.1": [2, 1]}}
+BACK_CHIMNEY = {**CHIMNEY, "surface": "back"}
+
+
+@pytest.mark.parametrize(
+    ("stored", "read"),
+    [
+        ({"rotate": "sideways"}, {}),
+        (["rotate", 90], {}),
+        # Left by a newer version.
+        ({"rotate": 90, "seasons": {"winter": 1}}, {"rotate": 90}),
+        (
+            {"rotate": 90, "surfaces": {"roof": {**ROOF_OK, "glow": "red"}}},
+            {"rotate": 90, "surfaces": {"roof": ROOF_OK}},
+        ),
+        (
+            {"obstacles": [{**BACK_CHIMNEY, "height_m": 2}]},
+            {"obstacles": [BACK_CHIMNEY]},
+        ),
+        # One part is damaged: everything beside it stays.
+        (
+            {"rotate": "sideways", "obstacles": [BACK_CHIMNEY]},
+            {"obstacles": [BACK_CHIMNEY]},
+        ),
+        (
+            {"surfaces": {"roof": ROOF_OK, "back": "wide"}},
+            {"surfaces": {"roof": ROOF_OK}},
+        ),
+        (
+            {
+                "surfaces": {
+                    "roof": {
+                        "columns": 0,
+                        "mirror": True,
+                        "move": [1, "far"],
+                        "panels": {"1.1": [2, 1], "1.2": [1], "1.3": [1, "x"]},
+                    }
+                }
+            },
+            {"surfaces": {"roof": ROOF_OK}},
+        ),
+        (
+            {
+                "obstacles": [
+                    {**BACK_CHIMNEY, "type": "tree"},
+                    BACK_CHIMNEY,
+                    {k: v for k, v in BACK_CHIMNEY.items() if k != "width"},
+                    7,
+                ]
+            },
+            {"obstacles": [BACK_CHIMNEY]},
+        ),
+        ({"hidden_facades": ["south", ["north"]]}, {"hidden_facades": ["south"]}),
+    ],
+)
+async def test_what_cannot_be_read_is_left_out_and_nothing_else(
     hass: HomeAssistant,
     sunny_plant: MockConfigEntry,
     hass_ws_client: WebSocketGenerator,
+    hass_storage: dict[str, Any],
     caplog: pytest.LogCaptureFixture,
+    stored: Any,
+    read: dict,
 ) -> None:
+    """The file keeps it all until somebody saves, for a newer version."""
     key = f"{DOMAIN}.{sunny_plant.entry_id}.arrangement"
-    await Store(hass, 1, key).async_save({"rotate": "sideways"})
+    await Store(hass, 1, key).async_save(stored)
     assert await hass.config_entries.async_reload(sunny_plant.entry_id)
     await hass.async_block_till_done()
-    assert await _stored(await hass_ws_client(hass)) == {}
-    assert "using the automatic one" in caplog.text
+    client = await hass_ws_client(hass)
+    assert await _stored(client) == read
+    assert "not readable and left out" in caplog.text
+    assert hass_storage[key]["data"] == stored
+
+    assert (await _store(client, sunny_plant, read))["success"]
+    assert hass_storage.get(key, {"data": {}})["data"] == read
+
+
+async def test_a_readable_arrangement_needs_no_warning(
+    hass: HomeAssistant, sunny_plant: MockConfigEntry, caplog: pytest.LogCaptureFixture
+) -> None:
+    key = f"{DOMAIN}.{sunny_plant.entry_id}.arrangement"
+    await Store(hass, 1, key).async_save({"surfaces": {"roof": ROOF_OK}})
+    assert await hass.config_entries.async_reload(sunny_plant.entry_id)
+    await hass.async_block_till_done()
+    assert "arrangement" not in "".join(
+        r.message for r in caplog.records if r.levelname == "WARNING"
+    )
 
 
 async def test_hidden_facades_are_kept_by_id_as_long_as_they_exist(

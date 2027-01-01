@@ -181,6 +181,7 @@ custom_components/bright_side/
 │   ├── config.js        # checks and changes the configuration, pure
 │   ├── facades.js       # adds, changes and removes a facade through Home Assistant
 │   ├── changes.js       # hears about changes made elsewhere, says what went wrong
+│   ├── fresh.js         # loads an open window anew after an update
 │   ├── picture.js       # draws the layout
 │   ├── colors.js        # the colours, light and dark
 │   ├── day.js           # today from the recorder, position of the sun
@@ -196,6 +197,7 @@ custom_components/bright_side/
 tests/                   # pytest (+ HA harness) and vitest (*.test.js)
 ├── synthetic.py         # the invented plant every test uses
 ├── card_plants.js       # invented plants for the card
+├── fake_dom.js          # as much of a page as the card, the editor and the tabs touch
 └── README.md
 package.json             # card tests only (vitest), nothing is shipped
 docs/adr/                # decisions

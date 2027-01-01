@@ -3,6 +3,7 @@
 
 import { EDITOR_TAG } from './bright-side-card-editor.js';
 import { reasonOf } from './changes.js';
+import { holdWhile } from './fresh.js';
 import { FORM_TAG } from './page-form.js';
 import { box, button, SETTINGS } from './page-parts.js';
 import { html } from './picture.js';
@@ -10,6 +11,7 @@ import { html } from './picture.js';
 // What is not saved yet, by plant. Home Assistant builds the page anew when
 // somebody comes back to it, and the work should still be there.
 const drafts = new Map();
+holdWhile(() => drafts.size > 0);
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -63,11 +65,14 @@ export class SetupTab {
     // Saved in another window: followed, unless something is being changed here.
     const stored = this.page.insight.plant.arrangement ?? {};
     if (same(stored, this.stored)) return;
-    if (this.changed) this.stored = stored;
-    else this.take(stored, null);
+    if (!this.changed) return void this.take(stored, null);
+    this.stored = stored;
+    this.show('unsaved');
   }
 
   show(said, values) {
+    // Changed back to what is stored: nothing is left to save.
+    if (!this.changed) drafts.delete(this.plantId);
     const { changed } = this;
     this.save.hidden = this.discard.hidden = !changed;
     const text = said === 'unsaved' && !changed ? '' : said ? this.page.words(said, values) : '';

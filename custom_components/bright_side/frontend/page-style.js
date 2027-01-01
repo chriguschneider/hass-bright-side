@@ -57,6 +57,10 @@ export const PAGE_STYLE = `
   :host(.below) nav a[aria-current] { background: none; color: var(--bs-accent); }
   :host(.below) nav a[aria-current] i { background: color-mix(in srgb, var(--bs-accent) 17%, transparent); }
 
+  .notice:not(:empty) { padding: 8px ${SIDES_END} 0 ${SIDES}; }
+  .notice .status { flex-wrap: wrap; }
+  .notice p { flex: 1 1 200px; }
+  .notice .buttons { margin: 0; }
   main { box-sizing: border-box; width: 100%; padding: 8px ${SIDES_END} 24px ${SIDES}; }
   /* The house on the right beside all the rest; on a phone it comes before the numbers. */
   main.with-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: 16px;

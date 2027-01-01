@@ -149,10 +149,10 @@ export function shortLabel(label, width) {
   return label.length > room ? `…${label.slice(1 - room)}` : label;
 }
 
-/** The changes the owner made to a surface, by its name or its ID. */
+/** The changes the owner made to a surface, by its ID or its name. */
 export function changesOf(config, surface) {
   const all = config?.surfaces ?? {};
-  return all[surface.name] ?? all[surface.id] ?? {};
+  return all[surface.id] ?? all[surface.name] ?? {};
 }
 
 export const obstaclesOf = (config, surface) =>

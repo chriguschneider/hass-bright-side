@@ -36,7 +36,7 @@ export class ShadeTab {
 
   update() {
     const { insight, words, admin, hass } = this.page;
-    const { shading, cells, values } = insight;
+    const { shading, cells } = insight;
     const latitude = hass.config?.latitude;
     // Many maps of which none shows anything would say less than one sentence.
     const learned = Boolean(shading?.panels.some((p) => Object.keys(p.blocked).length));
@@ -52,11 +52,11 @@ export class ShadeTab {
       this.reach = new Map(surfaces.map((s) => [s.id, reachOf(s, latitude, shading)]));
       this.frame = frameOf([...this.reach.values()], latitude, shading);
     }
-    const shown = cells.map((c) => [c.key, blocked.get(c.key) ?? {}, this.notes.get(c.key) ?? '']);
-    keep(this.maps, [shown, admin, values.up, places], () => cells.map((cell, i) => this.map(cell, shown[i][1], shown[i][2], values.up)));
+    const shown = cells.map((c) => [c.key, blocked.get(c.key) ?? {}, this.notes.get(c.key) ?? '', this.page.card.mayAccept(c)]);
+    keep(this.maps, [shown, admin, places], () => cells.map((cell, i) => this.map(cell, ...shown[i].slice(1))));
   }
 
-  map(cell, blocked, note, up) {
+  map(cell, blocked, note, mayAccept) {
     const { words, admin, number } = this.page;
     const { shading } = this.page.insight;
     const reach = this.reach.get(cell.surface.id);
@@ -88,11 +88,11 @@ export class ShadeTab {
       picture,
       ...said.map((textContent) => html('p', { textContent })),
       note ? html('p', { className: 'note', textContent: note, attributes: { role: 'status' } }) : null,
-      admin && (up || known) ? html('div', { className: 'buttons' },
-        up ? button({
+      mayAccept || (admin && known) ? html('div', { className: 'buttons' },
+        mayAccept ? button({
           text: words('accept'), label: words('acceptOf', { panel: name }), focus: `accept ${cell.key}`, run: () => this.correct(cell, 'accept'),
         }) : null,
-        known ? button({
+        admin && known ? button({
           text: words('forget'), label: words('forgetOf', { panel: name }), sure: words('forgetSure'), focus: `forget ${cell.key}`,
           run: () => this.correct(cell, 'forget'),
         }) : null) : null);

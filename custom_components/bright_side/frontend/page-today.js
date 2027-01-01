@@ -41,7 +41,7 @@ export class TodayTab {
     const faults = new Map(plant.surfaces.map((s) => [s.id, hass.states[s.weak_panel]?.attributes?.panels ?? []]));
     this.review = reviewOf(insight, faults, hass.config ?? {});
     this.fillVerdict(verdictOf(this.review, values, { settled, offline }));
-    this.fillLooks(values, settled);
+    this.fillLooks(settled);
     this.fillForecast(plant.forecast, day, sun, values);
     this.fillData(info, values, insight.cells.length);
     this.needs.hidden = !this.note.textContent && !this.looks.childElementCount;
@@ -55,8 +55,8 @@ export class TodayTab {
     });
   }
 
-  fillLooks(values, settled) {
-    const { words, admin, number, clock, small } = this.page;
+  fillLooks(settled) {
+    const { words, admin, number, clock, small, card } = this.page;
     // Before the day is there the present alone would be judged.
     const looks = settled ? this.review.looks : [];
     const items = looks.map(({ cell, now, time, own, best, silent, fault }) => {
@@ -65,15 +65,15 @@ export class TodayTab {
       })];
       if (silent) said.push(words(silent === 'now' ? 'silentNow' : 'silentToday'));
       if (fault) said.push(words('fault'));
-      return { key: cell.key, name: nameOf(cell), said: said.join(' '), now: Boolean(now) && values.up };
+      return { key: cell.key, name: nameOf(cell), said: said.join(' '), may: Boolean(now) && card.mayAccept(cell) };
     });
-    // Only what was weak and is not now: nothing to measure its shade with.
-    const later = admin && items.some((i) => !i.now) && looks.some((l) => l.own !== undefined && !l.now);
+    // Weak, and right now there is nothing to measure its shade with.
+    const later = admin && looks.some((l, i) => l.own !== undefined && !items[i].may);
     const few = small ? FEW.small : FEW.wide;
     // One more line is no longer than the button that would show it.
     const shown = this.all || items.length <= few + 1 ? items : items.slice(0, few);
     keep(this.looks, [items, shown.length, later, admin], () => !items.length ? [] : [box(words('looks'),
-      ...shown.map(({ key, name, said, now }) => {
+      ...shown.map(({ key, name, said, may }) => {
         const { cell } = looks.find((l) => l.cell.key === key);
         return html('div', { className: 'look' },
           html('h3', { textContent: name }),
@@ -83,7 +83,7 @@ export class TodayTab {
               text: words('show'), label: words('showPanel', { panel: name }), className: 'main', focus: `show ${key}`,
               run: (from) => this.page.card.openCell(key, from),
             }),
-            admin && now ? button({
+            may ? button({
               text: words('acceptShort'), label: words('acceptOf', { panel: name }), focus: `accept ${key}`, run: () => this.accept(cell),
             }) : null));
       }),

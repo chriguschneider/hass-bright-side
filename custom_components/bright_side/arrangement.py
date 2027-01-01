@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import math
+from collections.abc import Callable
 from typing import Any
 
 import voluptuous as vol
@@ -51,46 +52,87 @@ def _finite(low: float, high: float) -> vol.All:
 
 _PLACE = vol.ExactSequence([_whole(-_FAR, _FAR), _whole(-_FAR, _FAR)])
 _LENGTH = _finite(0.5, _MANY)
-_SURFACE = vol.Schema(
-    {
-        vol.Optional("columns"): _whole(1, _MANY),
-        vol.Optional("mirror"): bool,
-        vol.Optional("from_ridge"): bool,
-        vol.Optional("column_first"): bool,
-        vol.Optional("upright"): bool,
-        vol.Optional("move"): vol.ExactSequence(
-            [_finite(-_FAR, _FAR), _finite(-_FAR, _FAR)]
-        ),
-        vol.Optional("panels"): {cv.string: _PLACE},
-    }
-)
-# The same rules as `validateConfig` in frontend/config.js.
-SCHEMA = vol.Schema(
-    {
-        vol.Optional("rotate"): vol.All(_whole(0, 270), vol.In((0, 90, 180, 270))),
-        vol.Optional("surfaces"): {cv.string: _SURFACE},
-        vol.Optional("obstacles"): vol.All(
-            [
-                vol.Schema(
-                    {
-                        vol.Required("type"): vol.In(("dormer", "chimney", "window")),
-                        vol.Required("surface"): cv.string,
-                        vol.Required("row"): _finite(-_FAR, _FAR),
-                        vol.Required("column"): _finite(-_FAR, _FAR),
-                        vol.Required("width"): _LENGTH,
-                        vol.Required("height"): _LENGTH,
-                    }
-                )
-            ],
-            vol.Length(max=_MANY),
-        ),
-        vol.Optional("hidden_facades"): vol.All([cv.string], vol.Length(max=_MANY)),
-    }
-)
+
+
+def _schema(extra: int) -> vol.Schema:
+    surface = vol.Schema(
+        {
+            vol.Optional("columns"): _whole(1, _MANY),
+            vol.Optional("mirror"): bool,
+            vol.Optional("from_ridge"): bool,
+            vol.Optional("column_first"): bool,
+            vol.Optional("upright"): bool,
+            vol.Optional("move"): vol.ExactSequence(
+                [_finite(-_FAR, _FAR), _finite(-_FAR, _FAR)]
+            ),
+            vol.Optional("panels"): {cv.string: _PLACE},
+        },
+        extra=extra,
+    )
+    obstacle = vol.Schema(
+        {
+            vol.Required("type"): vol.In(("dormer", "chimney", "window")),
+            vol.Required("surface"): cv.string,
+            vol.Required("row"): _finite(-_FAR, _FAR),
+            vol.Required("column"): _finite(-_FAR, _FAR),
+            vol.Required("width"): _LENGTH,
+            vol.Required("height"): _LENGTH,
+        },
+        extra=extra,
+    )
+    return vol.Schema(
+        {
+            vol.Optional("rotate"): vol.All(_whole(0, 270), vol.In((0, 90, 180, 270))),
+            vol.Optional("surfaces"): {cv.string: surface},
+            vol.Optional("obstacles"): vol.All([obstacle], vol.Length(max=_MANY)),
+            vol.Optional("hidden_facades"): vol.All([cv.string], vol.Length(max=_MANY)),
+        },
+        extra=extra,
+    )
+
+
+# Stricter than `validateConfig` in frontend/config.js, which lets unknown keys
+# pass and sets no upper limits: this one is stored for the whole house.
+SCHEMA = _schema(vol.PREVENT_EXTRA)
+# For reading the store, where a newer version may have left more.
+_LENIENT = _schema(vol.REMOVE_EXTRA)
 
 
 class UnknownSurface(Exception):
     """An arrangement names a surface the plant does not have."""
+
+
+_NOTHING = object()
+
+
+def _salvage(value: Any, accepts: Callable[[Any], bool]) -> Any:
+    """Return ``value`` without the smallest parts that are not accepted."""
+    if accepts(value):
+        return value
+    kept: Any = _NOTHING
+    if isinstance(value, dict):
+        kept = {}
+        for key, part in value.items():
+            found = _salvage(part, lambda p, key=key: accepts({key: p}))
+            if found is not _NOTHING:
+                kept[key] = found
+    elif isinstance(value, list):
+        kept = [part for part in value if accepts([part])]
+    return kept if accepts(kept) else _NOTHING
+
+
+def _readable(stored: Any) -> dict[str, Any]:
+    """Return what this version can read of a stored arrangement."""
+
+    def accepts(value: Any) -> bool:
+        try:
+            _LENIENT(value)
+        except vol.Invalid:
+            return False
+        return True
+
+    kept = _salvage(stored, accepts)
+    return {} if kept is _NOTHING else _LENIENT(kept)
 
 
 def _store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
@@ -106,11 +148,18 @@ class Arrangement:
         self._stored: dict[str, Any] = {}
 
     async def async_load(self) -> None:
-        """Read the store; one that cannot be read means automatic."""
-        try:
-            self._stored = SCHEMA(await self._store.async_load() or {})
-        except vol.Invalid:
-            _LOGGER.warning("Stored arrangement not readable, using the automatic one")
+        """Read the store without what this version cannot read.
+
+        The file stays as it is until somebody saves an arrangement, so a newer
+        version finds everything again.
+        """
+        stored = await self._store.async_load() or {}
+        self._stored = _readable(stored)
+        if self._stored != stored:
+            _LOGGER.warning(
+                "Parts of the stored arrangement are not readable and left out. "
+                "The file keeps them until an arrangement is saved"
+            )
 
     def _labels(self) -> dict[str, set[str]]:
         """Surface ID -> labels of its panels."""

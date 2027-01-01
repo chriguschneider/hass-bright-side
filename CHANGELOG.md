@@ -11,14 +11,17 @@ release notes.
 
 **Low winter sun is no longer mistaken for bright sky.** On clear days, above all with the sun below about 20°, Bright Side showed far too much light in total and too little direct sun on the facades, so *Shade* could come late or end early. Every plant is affected, most of all in winter and in the morning and evening.
 
+**What you need to do:** restart Home Assistant after the update, then reload the browser once in every window that stays open, such as a tablet on the wall. From the next update on, windows with the card or the page do that by themselves after the restart.
+
 ### Added
 
-- **A card that shows your house from above, with every panel in its place.** It arranges the panels by itself, from the direction and tilt of your surfaces and the numbers of your panels. You see the energy of today and what is still to come, the power of every panel, and which facade the sun is on. The sun runs along the edge of the card: drag it back to see any time of today, or ahead to see what the forecast expects. A tap opens the details. Choose between a Home Assistant and a round, filled look. Where the automatic layout is not right, drag panels in the visual editor and add dormers, chimneys and roof windows. Add it to a dashboard as *Bright Side*. After the update, restart Home Assistant and reload the browser.
+- **A card that shows your house from above, with every panel in its place.** It arranges the panels by itself, from the direction and tilt of your surfaces and the numbers of your panels. You see the energy of today and what is still to come, the power of every panel, and which facade the sun is on. The sun runs along the edge of the card: drag it back to see any time of today, or ahead to see what the forecast expects. A tap opens the details. Choose between a Home Assistant and a round, filled look. Where the automatic layout is not right, drag panels in the visual editor and add dormers, chimneys and roof windows. Add it to a dashboard as *Bright Side*.
 - **The card tells known shade from a weak panel.** Shade that Bright Side has learned is hatched, a panel that is weak without a known reason gets a small mark. In the details of a panel, administrators can call its shade normal at once, or let it be learned again.
 - **A page of its own in the sidebar, if you want it.** It says at a glance whether all panels run well today and which one needs a look. Further tabs show the energy of every panel today, yesterday and over 7 or 30 days, the forecast next to what was measured and how good it was, and the learned shade of every panel as a map of the sky. Everybody who is signed in can open it, only administrators can change something. Switch it on under *Settings → Devices & services → Bright Side → Configure → Show in the sidebar*.
 - **Arrange the house once for all cards.** The tab *Setup* of the page stores where the panels are. Every card without an arrangement of its own is drawn with it; cards you have arranged stay as they are.
 - **Add facades in the picture of your house.** In *Setup* and in the visual editor of the card, every side of the house without a facade shows a plus. Tap it, check the name and the direction, done. Tap a facade to rename or turn it, to remove it, or to hide it in the picture.
 - **Open cards follow your changes at once**, also on the tablet on the wall: a new facade, another arrangement or a shade you called normal appears without a reload.
+- **Open windows load the new version after an update** once Home Assistant was restarted. Not while somebody uses them or has unsaved changes: then a line with a button says so.
 
 ### Fixed
 
@@ -28,7 +31,8 @@ release notes.
 
 ### Changed
 
-- **Panels keep your numbering.** A panel whose sensor is called *Roof Panel 1.2* is now *Panel 1.2* everywhere; before it was *Panel 2* on one surface and *Panel 1 2* on another. Entity IDs and history stay. Only templates that read the `panels` attribute of a forecast sensor need the new names.
+- **Panels keep your numbering.** A panel whose sensor is called *Roof Panel 1.2* is now *Panel 1.2* everywhere; before it was *Panel 2* on one surface and *Panel 1 2* on another. Entity IDs and history stay. Only templates that read the attribute `panels` of a forecast sensor, or `panels` and `loss` of *Weak panel*, need the new names.
+- **Less is concluded from a very low sun.** Below 5° the clear-sky index is *unknown*, and below 6° no shading is learned and no panel is judged as weak.
 - **Learned shading, weak panels and the suggested efficiency start over once** after this update, because they were learned from the wrong light. Shading returns bit by bit, for every position of the sun after two sunny days. The suggested efficiency needs clear hours with a higher sun, after a winter update that can take until spring. Thresholds, hit rate and the comparison with a weather station stay.
 
 ## [v0.1.0-beta.1] — 2026-12-31

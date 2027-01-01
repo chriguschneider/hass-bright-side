@@ -48,7 +48,7 @@
           "station_entity": "Wetterstation",
           "station_cadence": "Wie oft die Station meldet",
           "update_interval": "Aktualisierung alle",
-          "forecast_source": "Wettervorhersage",
+          "forecast_source": "Wetterprognose",
           "show_in_sidebar": "In der Seitenleiste zeigen"
         },
         "data_description": {
@@ -66,13 +66,13 @@
         }
       },
       "meteoswiss": {
-        "title": "Vorhersage von MeteoSchweiz",
-        "description": "Bright Side liest einmal pro Stunde die stündliche Vorhersage dieser Wetter-Entität. Nötig ist eine Version der MeteoSchweiz-Integration mit diffuser Strahlung und eingeschalteter stündlicher Vorhersage.",
+        "title": "Wetterprognose von MeteoSchweiz",
+        "description": "Bright Side liest einmal pro Stunde die stündliche Wetterprognose dieser Wetter-Entität. Nötig ist eine Version der MeteoSchweiz-Integration mit diffuser Strahlung und eingeschalteter stündlicher Wetterprognose.",
         "data": {
           "weather_entity": "Wetter-Entität"
         },
         "data_description": {
-          "weather_entity": "Eine Wetter-Entität der MeteoSchweiz-Integration. Die Vorhersage gilt für den Ort, der dort gewählt ist."
+          "weather_entity": "Eine Wetter-Entität der MeteoSchweiz-Integration. Die Wetterprognose gilt für den Ort, der dort gewählt ist."
         }
       }
     },
@@ -244,7 +244,7 @@
         "name": "Globalstrahlung",
         "state_attributes": {
           "forecast_age": {
-            "name": "Alter der Vorhersage"
+            "name": "Alter der Wetterprognose"
           }
         }
       },

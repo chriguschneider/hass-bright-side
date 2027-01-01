@@ -228,7 +228,8 @@ of your panels, with the sunny side of the house at the bottom.
 - **The sun** runs along the edge of the tile, in its true direction from the
   house. Drag it back and the whole card shows that time of today. Drag it ahead,
   up to sunset, and it shows what the [forecast](#weather-forecast) expects. Let
-  go and it returns to the present. The arrow keys work too.
+  go and it returns to the present. The arrow keys work too. If the forecast
+  ends before the evening, nothing is said about what is still to come.
 - **Every panel** shows its power, after sunset its energy of the day.
 - **The bars around the house** are your facades: the stronger the orange, the
   more directly the sun shines on them. Under clouds they stay grey.
@@ -249,6 +250,10 @@ it, to remove it, or to hide it in this picture. Where it stands follows from it
 direction, so it cannot be dragged. Adding, changing and removing holds for all of
 Home Assistant at once and is for administrators. A second facade on the same side
 is added on the integration page.
+
+**After an update** and the restart of Home Assistant, a window that stayed open
+loads the new version by itself, also on a tablet on the wall. While somebody
+uses it or has unsaved changes, a line with a button says so instead.
 
 **If a panel is not where it belongs**, open the visual editor. Drag it to its
 place, or tap it and then the place. Drag the name of a surface to move the
@@ -276,7 +281,8 @@ facades: true          # false hides all facades
 numbers: true          # false hides the numbers on the panels
 rotate: 0              # turn the house clockwise: 90, 180 or 270
 surfaces:
-  South roof:          # the name of the surface in Bright Side
+  South roof:          # name or ID of the surface; the visual editor writes the
+                       # ID, which stays when you rename the surface
     columns: 5         # panels per row
     mirror: true       # column 1 is on the right
     from_ridge: true   # row 1 is at the ridge
@@ -292,7 +298,7 @@ obstacles:
     column: 2
     width: 2           # in panels, halves are possible
     height: 1
-hidden_facades:        # single facades to leave out, by name
+hidden_facades:        # single facades to leave out, by name or ID
   - North windows
 ```
 
@@ -305,7 +311,7 @@ Card and page follow the light or dark theme by themselves. A theme can set its 
 
 | Property | Colours | Default |
 |---|---|---|
-| `bright-side-panel-color` | Panels, in lighter tones all that rests, and on the page all that can be used | `#44739E` |
+| `bright-side-panel-color` | Panels, in lighter tones all that rests, and on the page all that can be used | `#44739E`, dark `#84D1FD` for what can be used |
 | `bright-side-panel-text-color` | Numbers on the panels | `#FFFFFF` |
 | `bright-side-yield-color` | Bar in a panel | `#FFD700` |
 | `bright-side-light-color` | Day so far, measured energy, facades in the sun | `#FF9800`, dark `#FFB300` |
@@ -325,7 +331,8 @@ only administrators can change something.
 
 - **Today** begins with a verdict: do all panels run well? One that delivered
   clearly less than its neighbours for half an hour, without a known shade, is
-  listed under *Needs you*. At night before sunrise and on dark days there is no
+  listed under *Needs you*, and so is one that does not report although it is
+  light. At night before sunrise and on dark days there is no
   verdict. In the first weeks panels in a shade that is not learned yet show up
   here on sunny days; if that shade is normal, say so. Beside it are the card
   with your house, the yield in numbers and which data is there.

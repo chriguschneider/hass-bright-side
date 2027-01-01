@@ -65,7 +65,7 @@ def _fingerprint() -> str:
 
 
 async def async_register(hass: HomeAssistant) -> None:
-    """Serve the card and answer its command, once per Home Assistant run."""
+    """Serve the card and answer its commands, once per Home Assistant run."""
     folder = f"/{DOMAIN}/{await hass.async_add_executor_job(_fingerprint)}"
     await hass.http.async_register_static_paths(
         [StaticPathConfig(folder, str(FRONTEND), cache_headers=True)]
@@ -209,6 +209,9 @@ def _ws_layout(
         msg["id"],
         {
             "entry_id": entry.entry_id,
+            # Windows that were opened with older files compare it with their
+            # own. Code of every earlier version reads it: never rename it.
+            "frontend": hass.data[CARD_URL].split("/")[2],
             "arrangement": entry.runtime_data.arrangement.current,
             "forecast": {
                 day: ids.get(f"{entry.entry_id}_forecast_energy_{day}")
@@ -247,15 +250,18 @@ def _ws_forecast(
     """Expected power per panel and direct sun per facade until midnight.
 
     Only quarter hours the forecast covers; no times without a forecast.
+    ``complete`` tells whether that is all of the day that is left.
     """
     if (entry := loaded_entry(hass, connection, msg)) is None:
         return
-    quarters = entry.runtime_data.coordinator.rest_of_today()
+    coordinator = entry.runtime_data.coordinator
+    quarters = coordinator.rest_of_today()
     connection.send_result(
         msg["id"],
         {
             "minutes": int(CURVE_STEP.total_seconds() // 60),
             "times": [at.isoformat() for at in quarters],
+            "complete": coordinator.covers_rest_of_today(),
             "panels": [
                 {
                     "surface": surface,

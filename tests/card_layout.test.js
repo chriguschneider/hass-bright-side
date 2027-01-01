@@ -42,7 +42,7 @@ describe('numbering', () => {
 
   it('does not take serial numbers and names for places', () => {
     expect(places(['48213377', '48213391'])).toEqual({ 48213377: [1, 1], 48213391: [1, 2] });
-    expect(places(['7.48213377', '9.1'])).toEqual({ 7.48213377: [1, 1], 9.1: [1, 2] });
+    expect(places(['7.90000001', '9.1'])).toEqual({ 7.90000001: [1, 1], 9.1: [1, 2] });
     expect(places(['left', 'right'])).toEqual({ left: [1, 1], right: [1, 2] });
   });
 

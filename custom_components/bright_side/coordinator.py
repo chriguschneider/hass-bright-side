@@ -3,8 +3,10 @@
 One coordinator per config entry reads the configured sensors, runs the
 calculation core and keeps what must survive a restart: the learned shading,
 today's sunshine, the shading thresholds, the running shading demand, the
-hit rate of the forecast, the clear hours behind the suggested efficiency, the
-hours compared with a weather station and the forecast of the last day.
+watch over weak panels, the hit rate of the forecast, the clear hours behind the
+suggested efficiency, the hours compared with a weather station and the forecast
+of the last day. It also accepts or forgets a learned shade when an administrator
+says so.
 """
 
 from __future__ import annotations
@@ -145,8 +147,8 @@ _KEEP_PAST = timedelta(days=1)
 OUTLOOK_WINDOW = timedelta(hours=3)
 
 STORAGE_VERSION = 1
-# Raised when the light itself is calculated differently. What was learned from
-# the light before is wrong then and starts over (#76: 2, higher beam limit).
+# Raise it when the light itself is calculated differently: a store with another
+# number keeps nothing of what was learned from the light.
 LIGHT_MODEL = 2
 _LEARNED_FROM_LIGHT = ("shading", "monitor", "calibration", "learned_with")
 _SAVE_INTERVAL = timedelta(minutes=15)
@@ -694,15 +696,21 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
                 tomorrow.isoformat(), prediction, today.isoformat()
             )
 
+    def _energy(self, start: datetime, end: datetime) -> Energy | None:
+        config = self.hass.config
+        return energy(self._steps, start, end, config.latitude, config.longitude)
+
+    def _rest_of_today(self, now: datetime) -> Energy | None:
+        """Energy until local midnight; None unless the forecast covers all of it."""
+        today = dt_util.as_local(now).date()
+        return self._energy(now, dt_util.start_of_local_day(today + timedelta(days=1)))
+
     def _forecast_energy(self, now: datetime) -> ForecastEnergy:
         """Energy of today, of the rest of today and of tomorrow, local days."""
         today = dt_util.as_local(now).date()
         midnight = dt_util.start_of_local_day(today + timedelta(days=1))
         after = dt_util.start_of_local_day(today + timedelta(days=2))
         config = self.hass.config
-
-        def between(start: datetime, end: datetime) -> Energy | None:
-            return energy(self._steps, start, end, config.latitude, config.longitude)
 
         def curve(start: datetime, end: datetime) -> dict[datetime, dict[str, float]]:
             return power_curve(
@@ -723,11 +731,11 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
                 values[key] = None if share is None else share * wh
             return values
 
-        whole_day = between(dt_util.start_of_local_day(today), midnight)
-        next_day = between(midnight, after)
+        whole_day = self._energy(dt_util.start_of_local_day(today), midnight)
+        next_day = self._energy(midnight, after)
         return ForecastEnergy(
             today=whole_day,
-            remaining_today=between(now, midnight),
+            remaining_today=self._rest_of_today(now),
             tomorrow=next_day,
             today_cautious=cautious(today, whole_day),
             tomorrow_cautious=cautious(today + timedelta(days=1), next_day),
@@ -775,6 +783,13 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             for part in (lambda s: s.panels, lambda s: s.facades)
         )
         return {at: (power, facades[at]) for at, power in panels.items()}
+
+    def covers_rest_of_today(self) -> bool:
+        """Whether "still to come" can be told, by the rule of its sensor."""
+        now = dt_util.utcnow()
+        if self.forecast is None or self.forecast.age(now) is None:
+            return False
+        return self._rest_of_today(now) is not None
 
     def forecast_hours(self) -> dict[datetime, float] | None:
         """Expected energy of the plant in Wh per hour, None without forecast."""
