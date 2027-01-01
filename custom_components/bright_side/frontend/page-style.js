@@ -143,7 +143,11 @@ export const PAGE_STYLE = `
   .muted + dl { margin-top: 8px; }
   .chart + dl { margin-top: 12px; border-top: 1px solid var(--divider-color); }
 
+  /* Beside states, never instead of them */
+  .quip { color: var(--secondary-text-color); font-weight: 400; }
+
   /* Today */
+  .set { margin-bottom: 8px; }
   .look { flex-wrap: wrap; }
   .look .text { flex: 1 1 200px; }
   .look .buttons { margin: 0; }
@@ -215,6 +219,15 @@ export const PAGE_STYLE = `
   .switch[aria-checked='true'] { border-color: var(--bs-act); background: var(--bs-act); }
   .switch[aria-checked='true']::before { left: 20px; width: 18px; height: 18px; background: var(--bs-on-act); }
   .switch[aria-disabled='true'] { opacity: 0.45; }
+  .joke { flex: none; width: 36px; height: 36px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+  .joke .censored { stroke-width: 2.8; stroke-linecap: butt; stroke-dasharray: 11; stroke-dashoffset: 11; transition: stroke-dashoffset 0.35s; }
+  .joke :is(.grin, .straight) { transition: opacity 0.2s; }
+  .joke .straight, .joke[data-state="locked"] .grin { opacity: 0; }
+  .joke[data-state="locked"] .straight { opacity: 1; }
+  .joke[data-state="locked"] .censored { stroke-dashoffset: 0; }
+  .joke[data-state="laughing"] { animation: laugh 0.11s 7 alternate; }
+  @keyframes laugh { from { transform: rotate(-7deg); } to { transform: rotate(7deg) translateY(-2px); } }
+  @media (prefers-reduced-motion: reduce) { .joke, .joke * { animation: none !important; transition: none !important; } }
   .area-head { display: flex; align-items: center; gap: 8px; margin: 0 0 8px -12px; }
   .arrange > .muted { margin-bottom: 16px; }
   /* Within reach wherever in the editor something was changed. */

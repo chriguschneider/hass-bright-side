@@ -149,6 +149,8 @@ export class BrightSideCard extends Base {
   // Whether it is part of the page, which says what there is to say about all
   // of it, and whose colours the pop-ups take.
   onPage = false;
+  // Said by the page: whether its pop-ups show short references (ADR-0002).
+  _quips = false;
 
   static getStubConfig() {
     return {};
@@ -736,6 +738,14 @@ export class BrightSideCard extends Base {
     };
   }
 
+  /** Of the page only: a card on a dashboard never has any. */
+  setQuips(on) {
+    if (this._quips === on) return;
+    this._quips = on;
+    const model = this._dialog && this._model(this._opened);
+    if (model) this._dialog.update(model);
+  }
+
   /** Draw the plant with an arrangement that has just been stored. */
   arrange(arrangement) {
     this._take({ ...this._plant, arrangement });
@@ -1038,7 +1048,9 @@ export class BrightSideCard extends Base {
       const shade = Math.round(blocked * 100);
       const some = shade >= 10;
       const key = state === 'weak' ? (some ? 'shadeMore' : 'shadeNew') : some ? 'shadeKnown' : 'shadeNone';
-      rows.push([words('rowShade'), words(key, { value: shade })]);
+      // A panel that reports nothing gets none.
+      const dark = this.onPage && this._quips && key === 'shadeKnown' && (watts.get(cell.key) ?? null) !== null;
+      rows.push([words('rowShade'), words(key, { value: shade }), ...(dark ? [words('quipDark')] : [])]);
       if (state === 'weak') notes.push(words('weakNote'));
     }
     if (cell.label && faults.includes(cell.label)) notes.push(words('fault'));

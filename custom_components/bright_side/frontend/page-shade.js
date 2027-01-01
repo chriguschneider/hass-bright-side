@@ -2,7 +2,7 @@
 
 import { button, empty, keep, outcome } from './page-parts.js';
 import { frameOf, lettersOf, mapOf, reachOf, summaryOf } from './page-sky.js';
-import { cellKey, html, svg } from './picture.js';
+import { cellKey, html, quip, svg } from './picture.js';
 
 // A position of the sun in the drawing, and the space between two.
 const CELL = 10;
@@ -31,7 +31,8 @@ export class ShadeTab {
     this.page = page;
     const { words } = page;
     const key = (name, blocked) => html('span', {}, svg('svg', { viewBox: `0 0 ${SQUARE} ${SQUARE}`, 'aria-hidden': 'true' }, ...place(blocked, 0, 0)), words(name));
-    this.empty = empty(words('shadeEmpty'), page.go(page.address('panels'), words('showPanels'), 'panels', 'button main'));
+    this.aside = quip('');
+    this.empty = empty(words('shadeEmpty'), page.go(page.address('panels'), words('showPanels'), 'panels', 'button main'), this.aside);
     this.about = html('section', { className: 'box' },
       html('p', { textContent: words('shadeText') }),
       html('div', { className: 'keys' }, key('keyUnknown', null), key('keyFree', 0), key('keySome', 0.25), key('keyMost', 0.9)));
@@ -46,6 +47,8 @@ export class ShadeTab {
     // Many maps of which none shows anything would say less than one sentence.
     const learned = Boolean(shading?.panels.some((p) => Object.keys(p.blocked).length));
     this.empty.hidden = learned;
+    // Only once it is read: what is missing is not the same as nothing learned.
+    this.aside.textContent = this.page.quips && shading && !learned ? words('quipShade') : '';
     this.about.hidden = this.maps.hidden = !learned && !this.notes.size;
     if (!shading || !Number.isFinite(latitude)) return void keep(this.maps, null, () => []);
     const blocked = new Map(shading.panels.map((p) => [cellKey(p.surface, p.panel), p.blocked]));

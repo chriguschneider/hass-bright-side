@@ -7,7 +7,7 @@ import { mark } from './icons.js';
 import { courseIn, courseModel, isChosen, slotsOf, sumOf } from './page-day.js';
 import { box, button, Chart, failure, keep, lines, outcome, rows, SETTINGS } from './page-parts.js';
 import { verdictOf } from './page-review.js';
-import { html } from './picture.js';
+import { html, quipped } from './picture.js';
 
 // Minutes after which a forecast that is read every hour is late.
 const LATE = 180;
@@ -61,9 +61,11 @@ export class TodayTab {
 
   fillVerdict({ state, title, text }) {
     const { words } = this.page;
-    keep(this.verdict, [state, title, text], () => {
+    const said = this.page.quips && state === 'ok' ? words('quipAll') : null;
+    keep(this.verdict, [state, title, text, said], () => {
       this.verdict.className = `status ${state}`;
-      return [mark(state), html('div', {}, html('h2', { textContent: words(...title) }), html('p', { textContent: words(...text) }))];
+      return [mark(state), html('div', {},
+        quipped(html('h2', { textContent: words(...title) }), said), html('p', { textContent: words(...text) }))];
     });
   }
 
@@ -80,21 +82,23 @@ export class TodayTab {
   }
 
   fillLooks(looks) {
-    const { words, admin, small, card } = this.page;
+    const { words, admin, small, card, quips } = this.page;
     const items = looks.map((look) => ({
-      key: look.cell.key, name: nameOf(look.cell), ...this.say(look), may: Boolean(look.now) && card.mayAccept(look.cell),
+      key: look.cell.key, name: nameOf(look.cell), weak: !look.silent, ...this.say(look), may: Boolean(look.now) && card.mayAccept(look.cell),
     }));
     // Weak, and right now there is nothing to measure its shade with.
     const later = admin && looks.some((l, i) => l.own !== undefined && !items[i].may);
     const few = small ? FEW.small : FEW.wide;
     // One more line is no longer than the button that would show it.
     const shown = this.all || items.length <= few + 1 ? items : items.slice(0, few);
-    keep(this.looks, [items, shown.length, later, admin], () => !items.length ? [] : [box(words('looks'),
+    // One joke is enough: beside the first panel that is weak, not a silent one.
+    const joked = quips ? shown.find((item) => item.weak)?.key : undefined;
+    keep(this.looks, [items, shown.length, later, admin, joked], () => !items.length ? [] : [box(words('looks'),
       ...shown.map(({ key, name, title, text, may }) => {
         const { cell } = looks.find((l) => l.cell.key === key);
         return html('div', { className: 'row look' },
           mark('notice'),
-          lines(title, text),
+          lines(title, text, key === joked ? words('quipWeak') : null),
           html('div', { className: 'buttons' },
             may ? button({
               text: words('acceptShort'), label: words('acceptOf', { panel: name }), focus: `accept ${key}`, sure: card.question('accept', name),
@@ -139,7 +143,10 @@ export class TodayTab {
     ];
     const sum = sumOf(page, 'today');
     const state = [slots.length > 0, insight.settled, Boolean(day)];
-    keep(this.day, [sum, pairs, state], () => [box([words('dayTitle'), sum],
+    const { over } = insight.values;
+    const said = over && page.quips ? words('quipSunSet') : null;
+    keep(this.day, [sum, pairs, state, over, said], () => [box([words('dayTitle'), sum],
+      over ? quipped(html('p', { className: 'muted set', textContent: words('sunHasSet') }), said) : null,
       ...courseIn(page, 'today', slots, this.chart),
       pairs.length ? rows(pairs) : null)]);
     if (slots.length) this.chart.update(courseModel(page, 'today', slots, topOf(slots)));

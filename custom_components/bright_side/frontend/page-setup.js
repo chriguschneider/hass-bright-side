@@ -9,11 +9,35 @@ import { saveOptions } from './flow.js';
 import { icon } from './icons.js';
 import { Arrange, isDrafted } from './page-arrange.js';
 import { arrow, box, keep, lines, rows, SETTINGS, toggle, wayBack } from './page-parts.js';
-import { html } from './picture.js';
+import { html, svg } from './picture.js';
 
 const SOURCES = { open_meteo: 'Open-Meteo', meteoswiss: 'MeteoSwiss' };
 /** The areas in the order of all pages of this family: what it is about first. */
 export const AREAS = { arrange: 'house', surfaces: 'panels', weather: 'weather', station: 'station' };
+
+// How long the sheet laughs before its text is blacked out, in milliseconds.
+const LAUGH = 800;
+
+/** The sheet with the joke beside its switch: open, laughing or locked away. */
+function sheet(locked) {
+  const root = svg('svg', { class: 'joke', viewBox: '0 0 24 24', 'aria-hidden': 'true' },
+    svg('path', { d: 'M4 2.5h11l5 5v14H4zM15 2.5v5h5' }),
+    svg('path', { class: 'grin', d: 'M8.5 11.2l1.3-1.4 1.3 1.4M13 11.2l1.3-1.4 1.3 1.4M8 14.2h8c-.4 2.8-2 4.3-4 4.3s-3.6-1.5-4-4.3z' }),
+    svg('path', { class: 'censored', d: 'M6.5 10.4h11M6.5 14.4h11' }),
+    svg('path', { class: 'straight', d: 'M9 18.7h6' }));
+  let timer = null;
+  const state = (name) => root.setAttribute('data-state', name);
+  state(locked ? 'locked' : 'open');
+  /** `laugh` once more before it is locked away, unless no movement is wanted. */
+  const show = (lock, laugh = false) => {
+    clearTimeout(timer);
+    if (!lock) return void state('open');
+    if (!laugh || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return void state('locked');
+    state('laughing');
+    timer = setTimeout(() => state('locked'), LAUGH);
+  };
+  return { root, show };
+}
 
 export class SetupTab {
   constructor(page) {
@@ -37,8 +61,36 @@ export class SetupTab {
     this.root = html('div', {}, this.overview);
   }
 
+  /** The last switch of this page; there once it is known how it stands. */
+  fillHumour() {
+    const { page } = this;
+    const { words, admin, info } = page;
+    if (!admin || typeof info?.no_humour !== 'boolean') return;
+    if (this.humour) {
+      if (this.humour.set(info.no_humour)) this.joke.show(info.no_humour);
+      return;
+    }
+    this.joke = sheet(info.no_humour);
+    this.humour = toggle({
+      title: words('noHumour'), text: words('noHumourText'), on: info.no_humour, art: this.joke.root,
+      run: async (on) => {
+        await saveOptions(page.hass, page.insight.plant.entry_id, { no_humour: on }, words);
+        // Not only with the next answer: the jokes go at once.
+        page.info = { ...page.info, no_humour: on };
+        page.update();
+      },
+      done: (on) => {
+        this.joke.show(on, true);
+        return words(on ? 'jokeLocked' : 'jokeOpen');
+      },
+      failed: (error) => words('notSaved', { value: error.message }),
+    });
+    this.about.append(this.humour);
+  }
+
   update() {
     const { area, insight } = this.page;
+    this.fillHumour();
     // Built once and kept: a field that is being filled in stays as it is.
     if (area === 'arrange' && !this.arrange) this.arrange = new Arrange(this.page);
     this.arrange?.update();

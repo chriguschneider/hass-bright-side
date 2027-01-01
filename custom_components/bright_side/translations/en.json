@@ -49,7 +49,8 @@
           "station_cadence": "How often the station reports",
           "update_interval": "Update interval",
           "forecast_source": "Weather forecast",
-          "show_in_sidebar": "Show in the sidebar"
+          "show_in_sidebar": "Show in the sidebar",
+          "no_humour": "I have no sense of humour"
         },
         "data_description": {
           "temperature_entity": "Warm panels deliver less. Without a sensor, 20 °C is assumed.",
@@ -62,7 +63,8 @@
           "station_cadence": "Most stations report several times an hour. Choose once an hour only for a sensor whose value is the mean of the past hour.",
           "update_interval": "New panel readings are used at once; this keeps the sun position current in between.",
           "forecast_source": "Off by default. With Open-Meteo, the location of Home Assistant, rounded to about one kilometre, is sent to open-meteo.com once an hour. Weather data by Open-Meteo.com (CC BY 4.0), free for non-commercial use only. MeteoSwiss is read from its integration inside Home Assistant, nothing is sent.",
-          "show_in_sidebar": "Off by default. A page with every panel, the forecast, the learned shade and the arrangement of the house. Everybody who is signed in can open it, only administrators can change something."
+          "show_in_sidebar": "Off by default. A page with every panel, the forecast, the learned shade and the arrangement of the house. Everybody who is signed in can open it, only administrators can change something.",
+          "no_humour": "Plain words only, and no dead birds."
         }
       },
       "meteoswiss": {

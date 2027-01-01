@@ -38,6 +38,7 @@ from .const import (
     CONF_FORECAST_SOURCE,
     CONF_HORIZON,
     CONF_INVERTER_OUTPUT,
+    CONF_NO_HUMOUR,
     CONF_PANEL_ENTITIES,
     CONF_PANELS,
     CONF_PEAK_POWER,
@@ -138,6 +139,7 @@ OPTIONS_SCHEMA = vol.Schema(
             )
         ),
         vol.Required(CONF_SIDEBAR, default=False): BooleanSelector(),
+        vol.Required(CONF_NO_HUMOUR, default=False): BooleanSelector(),
     }
 )
 # Only weather entities of the MeteoSwiss integration (ADR-0007).

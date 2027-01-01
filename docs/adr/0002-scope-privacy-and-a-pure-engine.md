@@ -53,3 +53,11 @@ to be kept and the code carries no migration. The name in the texts of the
 ADRs was changed along with it, nothing else in them. It plays on a song from a
 Monty Python film: a wink in the name only. No pictures, quotes or lyrics, and
 no jokes in states, errors or logs. Decided by: owner.
+
+## Amendment 2027-01-01 (humour on the page)
+
+Short references beside a state are allowed on the page in the sidebar and in
+its pop-ups, always next to the plain statement, and a switch in *Setup* (an
+option of the entry) removes them. Nothing changes for errors, logs and
+entities: no jokes there. No whole lines, no pictures, sounds or song lyrics.
+The card on a dashboard has none. Decided by: owner.

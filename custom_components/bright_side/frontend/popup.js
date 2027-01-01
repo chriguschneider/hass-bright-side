@@ -7,7 +7,7 @@ import { Chart, CHART_STYLE } from './chart.js';
 import { COLORS, DARK_COLORS, PAGE_COLORS, PAGE_DARK_COLORS } from './colors.js';
 import { icon, mark } from './icons.js';
 import { back, button, keep, LOOK, shapes, withdraw } from './look.js';
-import { html } from './picture.js';
+import { html, quipped } from './picture.js';
 
 export const DIALOG_TAG = 'bright-side-dialog';
 
@@ -36,6 +36,7 @@ const STYLE = `
   dt { color: var(--secondary-text-color); }
   dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
   .note { align-items: flex-start; margin: 8px 0 0; }
+  .quip { color: var(--secondary-text-color); font-weight: 400; }
   .inner > .buttons { justify-content: flex-end; margin-top: 16px; }
   [hidden] { display: none !important; }
 
@@ -59,7 +60,7 @@ const Base = globalThis.HTMLElement ?? class {};
  * `showDialog` takes { look, dark, page, words, model, opener, opened, closed };
  * `page` when it was opened from the page and has its colours.
  *
- * A model is what the pop-up shows: { title, chart, rows: [[name, value]],
+ * A model is what the pop-up shows: { title, chart, rows: [[name, value, quip?]],
  * note, mark, buttons: [{ name, text, className, sure, run }] }. The card calls
  * `update` with a new one whenever a value changes.
  */
@@ -139,8 +140,8 @@ export class BrightSideDialog extends Base {
     keep(parts.wait, waiting, () => (waiting ? [shapes(this._params.words, ['100%', '120px'])] : []));
     parts.chart.root.hidden = !chart || waiting;
     if (chart && !waiting) parts.chart.update(chart);
-    keep(parts.rows, rows, () => rows.map(([name, value]) =>
-      html('div', {}, html('dt', { textContent: name }), html('dd', { textContent: value }))));
+    keep(parts.rows, rows, () => rows.map(([name, value, said]) =>
+      html('div', {}, html('dt', { textContent: name }), quipped(html('dd', { textContent: value }), said))));
     keep(parts.note, [note, state], () => (note ? [state ? mark(state) : null, html('span', { textContent: note })] : []));
     // Kept while they are the same: a button that is rebuilt with every new
     // value loses the focus and the click that is just happening.

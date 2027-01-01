@@ -23,6 +23,7 @@ from pytest_homeassistant_custom_component.typing import (
 )
 
 from custom_components.bright_side.const import (
+    CONF_NO_HUMOUR,
     CONF_SIDEBAR,
     CONF_STATION,
     CONF_UPDATE_INTERVAL,
@@ -260,6 +261,7 @@ async def test_inputs_without_forecast_and_station(
         "plants": [{"entry_id": sunny_plant.entry_id, "title": "Bright Side"}],
         "forecast": None,
         "station": None,
+        "no_humour": False,
     }
     assert (await _ask(client, "score"))["result"] == {
         "window": 30,
@@ -267,6 +269,25 @@ async def test_inputs_without_forecast_and_station(
         "error": None,
         "bias": None,
     }
+
+
+async def test_everybody_hears_that_somebody_has_no_humour(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    hass_read_only_access_token: str,
+) -> None:
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    assert (await _ask(client, "page"))["result"]["no_humour"] is False
+
+    flow = await hass.config_entries.options.async_init(sunny_plant.entry_id)
+    await hass.config_entries.options.async_configure(
+        flow["flow_id"], {CONF_UPDATE_INTERVAL: 5, CONF_NO_HUMOUR: True}
+    )
+    await hass.async_block_till_done()
+
+    assert sunny_plant.options[CONF_NO_HUMOUR] is True
+    assert (await _ask(client, "page"))["result"]["no_humour"] is True
 
 
 async def test_inputs_are_named_without_the_place(
