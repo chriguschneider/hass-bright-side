@@ -51,8 +51,8 @@ export class TodayTab {
   update() {
     if (this.until !== null && Date.now() >= this.until) this.leave();
     const { insight, review, lost, clock } = this.page;
-    const { values, settled } = insight;
-    this.fillVerdict(verdictOf(review, values, { settled, offline: lost && clock(lost) }));
+    const { values, settled, day } = insight;
+    this.fillVerdict(verdictOf(review, values, { settled, missing: settled && !day, offline: lost && clock(lost) }));
     this.fillLooks(settled ? review.looks : []);
     this.fillDay();
     this.fillData(values, insight.cells.length);

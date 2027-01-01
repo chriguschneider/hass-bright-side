@@ -50,7 +50,8 @@ export class PanelsTab {
 
   update() {
     this.choice.show(this.period);
-    if (this.period === 'today') return void this.show();
+    // Dashes and stripes would say that nothing was recorded.
+    if (this.period === 'today') return void (this.page.insight.settled ? this.show() : this.wait());
     // States arrive every few seconds. What failed is asked again by its button,
     // or when the page reads everything anew.
     if (this.missed && this.missed.round === this.page.round) return void this.show();

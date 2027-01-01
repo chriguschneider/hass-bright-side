@@ -346,6 +346,30 @@ describe('the day', () => {
     expect(asked.at(-1)).toEqual(['history', 288]);
   });
 
+  it('reads from midnight what it knows nothing of, and takes it from the statistics once they are there', async () => {
+    const begin = Date.UTC(2026, 0, 10);
+    const asked = [];
+    let written = false;
+    const hass = {
+      config: { time_zone: zone },
+      states: {},
+      callWS: async ({ type, start_time: time, statistic_ids: ids }) => {
+        const from = Date.parse(time);
+        asked.push([type.split('/')[0], (from - begin) / 300_000]);
+        return written && ids ? { 'sensor.a': [{ start: from, mean: 7 }] } : {};
+      },
+    };
+    const sensors = { power: ['sensor.a'], irradiance: [] };
+    const early = await loadDay(hass, sensors, new Date(begin + 100 * 300_000));
+    expect(early.series).toEqual({});
+    written = true;
+    asked.length = 0;
+    const next = await loadDay(hass, sensors, new Date(begin + 101 * 300_000), early);
+    expect(asked).toEqual([['recorder', 0]]);
+    expect(next.history).toEqual([]);
+    expect(next.series['sensor.a'][0]).toBe(7);
+  });
+
   it('keeps the statistics when the history is not there', async () => {
     const begin = Date.UTC(2026, 0, 10);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

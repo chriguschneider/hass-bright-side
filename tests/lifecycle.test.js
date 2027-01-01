@@ -22,8 +22,10 @@ const settle = () => vi.advanceTimersByTimeAsync(0);
 /** Home Assistant; `layout` may be a promise somebody settles later. */
 function house(layout = () => PLANT) {
   const asked = [];
-  const callWS = vi.fn(async ({ type }) => {
+  const callWS = vi.fn(async ({ type, statistic_ids: ids, start_time: from }) => {
     asked.push(type);
+    // Every sensor has a value, as on a day that is there.
+    if (ids) return Object.fromEntries(ids.map((id) => [id, [{ start: Date.parse(from), mean: 1 }]]));
     return type === 'bright_side/layout' ? layout() : type === 'bright_side/page' ? { plants: [] } : {};
   });
   return { states: {}, config: { time_zone: 'UTC' }, callWS, count: (what) => asked.filter((type) => type === `bright_side/${what}`).length };
@@ -381,5 +383,107 @@ describe('an arrangement that is not saved', () => {
     page.insight = { plant: { entry_id: 'plant', arrangement: { rotate: 270 } } };
     tab.update();
     expect([held(), tab.save.hidden]).toEqual([false, true]);
+  });
+});
+
+describe('right after a start of Home Assistant', () => {
+  const HOUR = 60 * MINUTE;
+  const DAY = Date.UTC(2026, 5, 15);
+  const power = (card) => card._cells.map((c) => c.power);
+
+  /** `recorder` answers the statistics: (ids, from) -> rows, or a promise of them. */
+  const put = (recorder) => {
+    const asked = [];
+    const hass = {
+      states: {}, config: { time_zone: 'UTC' },
+      callWS: vi.fn(async ({ type, statistic_ids: ids, start_time: from }) => {
+        if (ids) {
+          asked.push((Date.parse(from) - DAY) / HOUR);
+          return recorder(ids);
+        }
+        return type === 'bright_side/layout' ? PLANT : {};
+      }),
+    };
+    const card = Object.assign(new BrightSideCard(), { _render: vi.fn(), isConnected: true });
+    card.hass = hass;
+    card.connectedCallback();
+    return { card, asked };
+  };
+  const all = (ids) => Object.fromEntries(ids.map((id) => [id, [{ start: at(), mean: 5 }]]));
+  const take = (card) => {
+    card.isConnected = false;
+    card.disconnectedCallback();
+    expect(vi.getTimerCount()).toBe(0);
+  };
+  // The day is kept for all cards of a window, so each case has its own.
+  let later = 0;
+  beforeEach(() => vi.setSystemTime(DAY + ++later * 24 * HOUR + 12 * HOUR));
+  const at = () => DAY + later * 24 * HOUR;
+
+  it('does not believe an empty answer, and reads the whole day again soon', async () => {
+    let ready = false;
+    const { card, asked } = put((ids) => (ready ? all(ids) : {}));
+    await settle();
+    expect([card._settled, asked.length]).toEqual([undefined, 1]);
+    ready = true;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(card._settled).toBe(true);
+    expect(card._day.series[power(card)[0]][0]).toBe(5);
+    // Both times from midnight.
+    expect(asked.map((hours) => hours % 24)).toEqual([0, 0]);
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(asked).toHaveLength(2);
+    take(card);
+  });
+
+  it('says what is missing when no answer comes, and asks again', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let answer = () => new Promise(() => {});
+    const { card, asked } = put((ids) => answer(ids));
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(card._settled).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect([card._settled, card._day]).toEqual([true, undefined]);
+    answer = all;
+    // The open question is given up after a minute.
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(asked.length).toBeGreaterThan(1);
+    expect(card._day.series[power(card)[0]][0]).toBe(5);
+    take(card);
+    vi.restoreAllMocks();
+  });
+
+  it('keeps on asking after errors, at least every minute', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { card, asked } = put(() => Promise.reject(new Error('starting')));
+    await vi.advanceTimersByTimeAsync(4 * MINUTE);
+    const before = asked.length;
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(asked.length).toBeGreaterThan(before);
+    take(card);
+    vi.restoreAllMocks();
+  });
+
+  it('stops asking early about a single sensor without a value', async () => {
+    const { card, asked } = put((ids) => all(ids.slice(1)));
+    await settle();
+    expect(card._settled).toBe(true);
+    await vi.advanceTimersByTimeAsync(4 * MINUTE);
+    const tries = asked.length;
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(asked).toHaveLength(tries);
+    take(card);
+  });
+
+  it('reads the whole day again after the connection was lost, and loses nothing', async () => {
+    let rows = all;
+    const { card, asked } = put((ids) => rows(ids));
+    await settle();
+    rows = () => ({});
+    changed();
+    await settle();
+    expect(asked.map((hours) => hours % 24)).toEqual([0, 0]);
+    expect(card._day.series[power(card)[0]][0]).toBe(5);
+    take(card);
   });
 });

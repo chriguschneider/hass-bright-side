@@ -5,7 +5,7 @@ import { placeOf, ticksOf } from './chart.js';
 import { curveOf, numberOf } from './day.js';
 import { clockIn } from './format.js';
 import { courseOf } from './page-course.js';
-import { failure } from './page-parts.js';
+import { failure, shapes } from './page-parts.js';
 import { html } from './picture.js';
 
 /** Whether a source for the forecast is chosen. */
@@ -27,13 +27,14 @@ export function sumOf({ insight, hass, words, number }, name) {
 }
 
 /** What the chart draws. */
-export function courseModel({ hass, words, clock, number }, name, slots, top) {
+export function courseModel({ hass, words, clock, number, insight }, name, slots, top) {
   return {
     slots: slots.map((slot) => ({ ...slot, name: clock(slot.time), note: null })),
     top, unit: 'W', now: placeOf(Date.now(), slots),
+    waiting: name === 'today' && !insight.settled,
     ticks: ticksOf(slots, hass, (time) => clockIn(hass, time, true), slots.length > 12 * 4 ? 3 : 2),
     write: (v) => number(v),
-    names: { measured: words('measured'), expected: words('expected'), compared: words('latestForecast'), unknown: words('noData') },
+    names: { measured: words('measured'), expected: words('expected'), compared: words('latestForecast'), unknown: words('noData'), waiting: words('loading') },
     label: `${words(name)}: ${words('courseLabel')}`,
   };
 }
@@ -41,9 +42,11 @@ export function courseModel({ hass, words, clock, number }, name, slots, top) {
 /** The chart, or why there is none; and a way to try again when today could not be read. */
 export function courseIn({ insight, words, card }, name, slots, chart) {
   const unread = name === 'today' && insight.settled && !insight.day;
+  const waiting = name === 'today' && !insight.settled;
   return [
     unread ? failure(words, { what: words('noDay'), why: words('noDayWhy'), retry: () => card.retry() }) : null,
     slots.length ? chart.root : null,
-    slots.length || unread ? null : html('p', { className: 'muted', textContent: words(name === 'today' ? 'noChart' : 'noCurve') }),
+    waiting && !slots.length ? shapes(words, ['100%', '170px']) : null,
+    slots.length || unread || waiting ? null : html('p', { className: 'muted', textContent: words(name === 'today' ? 'noChart' : 'noCurve') }),
   ];
 }

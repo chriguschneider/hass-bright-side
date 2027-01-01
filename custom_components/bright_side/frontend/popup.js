@@ -6,7 +6,7 @@
 import { Chart, CHART_STYLE } from './chart.js';
 import { COLORS, DARK_COLORS, PAGE_COLORS, PAGE_DARK_COLORS } from './colors.js';
 import { icon, mark } from './icons.js';
-import { back, button, keep, LOOK, withdraw } from './look.js';
+import { back, button, keep, LOOK, shapes, withdraw } from './look.js';
 import { html } from './picture.js';
 
 export const DIALOG_TAG = 'bright-side-dialog';
@@ -22,6 +22,7 @@ const STYLE = `
     overflow: auto; overscroll-behavior: contain; color: var(--primary-text-color);
     background: var(--ha-dialog-surface-background, var(--card-background-color, #fff));
     border-radius: 16px; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+    --bs-paper: var(--ha-dialog-surface-background, var(--card-background-color, #fff));
     font: 400 15px/1.4 var(--ha-font-family-body, Roboto, system-ui, sans-serif); }
   .window::backdrop { background: var(--mdc-dialog-scrim-color, rgba(0, 0, 0, 0.5)); }
   .inner { padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); }
@@ -39,7 +40,8 @@ const STYLE = `
   [hidden] { display: none !important; }
 
   .bubble .window { margin: auto auto 0; border-radius: 32px 32px 0 0;
-    background: var(--ha-card-background, var(--card-background-color, #fff)); }
+    background: var(--ha-card-background, var(--card-background-color, #fff));
+    --bs-paper: var(--ha-card-background, var(--card-background-color, #fff)); }
   .bubble .inner { padding-inline: 24px; }
   /* From below over the full width where there is no room beside it. */
   @media (max-width: 600px) {
@@ -100,6 +102,7 @@ export class BrightSideDialog extends Base {
     const parts = (this._parts = {
       title: html('h2', { id: 'title', tabIndex: -1 }),
       chart: new Chart(),
+      wait: html('div'),
       rows: html('dl'),
       note: html('p', { className: 'note', attributes: { role: 'status' } }),
       buttons: html('div', { className: 'buttons' }),
@@ -107,7 +110,7 @@ export class BrightSideDialog extends Base {
     const dialog = (this._dialog = html('dialog', { className: 'window', attributes: { 'aria-labelledby': 'title' } },
       html('div', { className: 'inner' },
         html('header', {}, parts.title, close),
-        parts.chart.root, parts.rows, parts.note, parts.buttons)));
+        parts.wait, parts.chart.root, parts.rows, parts.note, parts.buttons)));
     // Escape: close the way everything else does, so the history follows.
     dialog.addEventListener('cancel', (event) => {
       event.preventDefault();
@@ -132,8 +135,10 @@ export class BrightSideDialog extends Base {
     const { title, chart, rows, note, mark: state, buttons } = model;
     const parts = this._parts;
     parts.title.textContent = title;
-    parts.chart.root.hidden = !chart;
-    if (chart) parts.chart.update(chart);
+    const waiting = Boolean(chart?.waiting);
+    keep(parts.wait, waiting, () => (waiting ? [shapes(this._params.words, ['100%', '120px'])] : []));
+    parts.chart.root.hidden = !chart || waiting;
+    if (chart && !waiting) parts.chart.update(chart);
     keep(parts.rows, rows, () => rows.map(([name, value]) =>
       html('div', {}, html('dt', { textContent: name }), html('dd', { textContent: value }))));
     keep(parts.note, [note, state], () => (note ? [state ? mark(state) : null, html('span', { textContent: note })] : []));

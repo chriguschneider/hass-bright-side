@@ -14,7 +14,7 @@ import { COLORS, DARK_COLORS, isDark } from './colors.js';
 import { arrangedConfig, validateConfig } from './config.js';
 import {
   ask, atSunrise, barsOf, curveOf, dimmed, drawnAzimuth, energyOf, filled, incidence, isUp, lastStep, numberOf, sharedDay,
-  STEP_MINUTES, sunAt, sunDay,
+  shortOf, staleDays, STEP_MINUTES, sunAt, sunDay, within,
 } from './day.js';
 import { besideSun, boxesOf, edgePoint, endRuns, endsOf, hits, pointAt, timeNear, trackOf } from './edge.js';
 import { clockIn, languageOf, numberIn } from './format.js';
@@ -32,6 +32,10 @@ export const CARD_TAG = 'bright-side-card';
 
 const MINUTE = 60_000;
 const STEP = STEP_MINUTES * MINUTE;
+// After this long without values of today it is said that they are missing.
+export const PATIENT = 15_000;
+// In how many seconds what was not there is asked for again; the last one stays.
+const AGAIN = [5, 10, 20, 30, 60];
 // From this strength a facade is said to be in the sun.
 const LIT = 0.05;
 
@@ -130,6 +134,9 @@ export class BrightSideCard extends Base {
   // The time the sun was dragged to, null for now.
   _at = null;
   _dialog = null;
+  // Pending attempts to read again, and how many there were, by what is read.
+  _timers = {};
+  _tries = {};
   // The plant to show, the first one when nobody says.
   plantId = null;
   // Set by Home Assistant while the dashboard around it is being edited.
@@ -189,6 +196,10 @@ export class BrightSideCard extends Base {
     clearInterval(this._timer);
     window.removeEventListener(PLANT_CHANGED, this._reread);
     clearTimeout(this._clockTimer);
+    clearTimeout(this._patience);
+    this._patience = null;
+    Object.values(this._timers).forEach(clearTimeout);
+    this._tries = {};
     cancelAnimationFrame(this._frame);
     this._at = null;
     this._dialog?.closeDialog();
@@ -223,15 +234,19 @@ export class BrightSideCard extends Base {
 
   /** Somebody changed the plant: an answer that is on its way may be old. */
   _reread = () => {
+    staleDays();
     this._again = Boolean(this._loading);
     return this._refresh();
   };
 
   async _load(hass) {
+    this._wait();
+    let lost = false;
     try {
-      const plant = await ask(hass, 'layout', this.plantId);
+      const plant = await within(ask(hass, 'layout', this.plantId));
       if (JSON.stringify(plant) !== JSON.stringify(this._plant)) this._take(plant);
     } catch (error) {
+      lost = true;
       if (!this._plant) {
         this._error = ['not_found', 'unknown_command'].includes(error?.code) ? 'missing' : reasonOf(error, textFor(languageOf(hass)));
         this._drawn = null;
@@ -240,20 +255,58 @@ export class BrightSideCard extends Base {
     this._freshen();
     this._render();
     if (this._plant) {
-      await Promise.all([this._loadShading(), this._loadOutlook()]);
-      try {
-        this._day = await sharedDay(hass, {
-          power: this._cells.map((c) => c.power).filter(Boolean),
-          irradiance: this._plant.facades.map((f) => f.irradiance).filter(Boolean),
-          forecast: [this._forecast.today, this._forecast.remaining_today].filter(Boolean),
-        });
-      } catch (error) {
-        // Without the recorder the card still shows what is measured now.
-        console.warn(`${CARD_TAG}: no values of today`, error);
-      }
-      this._settled = true;
+      const [shading, outlook] = await Promise.all([this._loadShading(), this._loadOutlook(), this._loadDay(hass)]);
+      lost ||= !shading || !outlook;
       this._render();
     }
+    this._readAgain('plant', () => this._refresh(), lost, true);
+  }
+
+  /** The values of today. What was there stays when no better answer comes. */
+  async _loadDay(hass = this._hass) {
+    const power = this._cells.map((c) => c.power).filter(Boolean);
+    const irradiance = this._plant.facades.map((f) => f.irradiance).filter(Boolean);
+    let day = null;
+    try {
+      day = await sharedDay(hass, {
+        power, irradiance, forecast: [this._forecast.today, this._forecast.remaining_today].filter(Boolean),
+      });
+      this._day = day;
+    } catch (error) {
+      // Without the recorder the card still shows what is measured now.
+      console.warn(`${CARD_TAG}: no values of today`, error);
+    }
+    const short = day ? shortOf(day, [...power, ...irradiance]) : { empty: true, holes: true };
+    // An answer with nothing in it is not believed at once: Home Assistant may
+    // still be starting.
+    if (!short.empty) {
+      this._settled = true;
+      clearTimeout(this._patience);
+      this._patience = null;
+    }
+    // A single sensor without a value may have none all day; all of them, or
+    // an error, are worth asking about for longer.
+    this._readAgain('day', () => this._loadDay(), short.holes, short.empty);
+    this._render();
+  }
+
+  /** Nobody waits for ever: after a while what is missing is said. */
+  _wait() {
+    if (this._settled || this._patience || !this.isConnected) return;
+    this._patience = setTimeout(() => {
+      this._settled = true;
+      this._render();
+    }, PATIENT);
+  }
+
+  /** Read once more before the next regular time; `on` also after many tries. */
+  _readAgain(what, run, wanted, on) {
+    clearTimeout(this._timers[what]);
+    if (!wanted) return void (this._tries[what] = 0);
+    const tries = this._tries[what] ?? 0;
+    if (!this.isConnected || (!on && tries >= AGAIN.length)) return;
+    this._tries[what] = tries + 1;
+    this._timers[what] = setTimeout(run, AGAIN[Math.min(tries, AGAIN.length - 1)] * 1000);
   }
 
   /** After an update this window still has the old code. */
@@ -293,21 +346,26 @@ export class BrightSideCard extends Base {
     this._drawn = null;
   }
 
+  /** False when there was no answer; what was known before stays. */
   async _loadShading() {
     try {
-      this._shading = await ask(this._hass, 'shading', this.plantId);
+      this._shading = await within(ask(this._hass, 'shading', this.plantId));
+      return true;
     } catch {
-      // Then every shade counts as unknown, and nothing can be corrected.
-      this._shading = null;
+      // Without any, every shade counts as unknown, and nothing can be corrected.
+      this._shading ??= null;
+      return false;
     }
   }
 
   async _loadOutlook() {
     try {
-      this._outlook = this._forecast.today ? outlookOf(await ask(this._hass, 'forecast', this.plantId)) : null;
+      this._outlook = this._forecast.today ? outlookOf(await within(ask(this._hass, 'forecast', this.plantId))) : null;
+      return true;
     } catch {
-      // Then the sun stops at the present.
-      this._outlook = null;
+      // Without any, the sun stops at the present.
+      this._outlook ??= null;
+      return false;
     }
   }
 
@@ -617,6 +675,8 @@ export class BrightSideCard extends Base {
       this._day = null;
       this._at = null;
       this._settled = false;
+      clearTimeout(this._patience);
+      this._patience = null;
       // Also when an answer about yesterday is still on its way.
       this._reread();
     }
@@ -1044,7 +1104,10 @@ export class BrightSideCard extends Base {
   _chart(ids, unit, forecast) {
     const { _day: day, _sun: sun, _words: words } = this;
     const sensors = ids.filter(Boolean);
-    if (!day || !sensors.length) return null;
+    if (!sensors.length) return null;
+    // Still being read: neither a hole nor nothing.
+    if (!this._settled && !sensors.some((id) => day?.series[id]?.some((v) => v !== null))) return { waiting: true };
+    if (!day) return null;
     const from = Math.max(sun?.from ?? day.start, day.start);
     const to = Math.min(sun?.to ?? day.end, day.end);
     const now = Date.now();

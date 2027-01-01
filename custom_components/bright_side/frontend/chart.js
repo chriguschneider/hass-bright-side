@@ -1,6 +1,7 @@
 // The chart of page and pop-ups. What was measured is filled, what is expected
 // is pale, a comparison is a dashed line, and what nobody knows is hatched:
-// never empty, never zero. "Now" is a red line with a dot.
+// never empty, never zero. While it is still being read, it is a calm grey
+// field instead. "Now" is a red line with a dot.
 
 import { isPlain, keep } from './look.js';
 import { html, svg } from './picture.js';
@@ -26,12 +27,16 @@ export const CHART_STYLE = `
   .plot .out { fill: var(--secondary-text-color); opacity: 0.35; }
   .plot .compared { fill: none; stroke: var(--bs-moon); stroke-width: 2; stroke-dasharray: 6 4; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
   .plot .nobody { position: absolute; top: 0; bottom: 0; background: ${HATCH}; }
+  .plot .waiting { position: absolute; top: 0; bottom: 0; border-radius: 8px; background: var(--bs-soft);
+    animation: bs-appear 0.2s 1s backwards, bs-breathe 1.6s 1.2s ease-in-out infinite alternate; }
   .plot .now { position: absolute; top: -4px; bottom: 0; width: 2px; margin-left: -1px; background: var(--bs-now);
     box-shadow: 0 0 0 1px var(--card-background-color, #fff); pointer-events: none; }
   .plot .now::before { content: ''; position: absolute; top: -5px; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--bs-now); }
   .plot .chosen { position: absolute; top: 0; bottom: 0; background: var(--bs-soft-strong); pointer-events: none; }
   .plot .most { position: absolute; padding-bottom: 2px; color: var(--primary-text-color); font-size: 12px; font-weight: 600; line-height: 1.2;
-    white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
+    white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none;
+    /* A rim in the colour behind the chart keeps it readable on the dashed line. */
+    -webkit-text-stroke: 4px var(--bs-paper, var(--card-background-color, #fff)); paint-order: stroke fill; }
   .ticks { position: relative; height: 18px; margin-top: 4px; color: var(--secondary-text-color); font-size: 12px; font-variant-numeric: tabular-nums; }
   .ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
   .ticks span.first { transform: none; }
@@ -86,7 +91,8 @@ export function ticksOf(slots, hass, write, each = 3) {
 
 /**
  * `update` takes { slots: [{ name, measured, expected, compared, unknown,
- * note }], top, unit, ticks: [[slot, text]], now, write, names, label, pairs }.
+ * note }], top, unit, ticks: [[slot, text]], now, write, names, label, pairs,
+ * waiting }. While `waiting` what is unknown is still being read.
  *
  * `top` is the value at the upper edge, `now` a place in slots or null. With
  * `pairs` the expected bar stands behind the measured one. Point at a slot, or
@@ -130,25 +136,26 @@ export class Chart {
 
   update(model) {
     this.model = model;
-    keep(this.plot, [model.slots, model.top, model.label, model.pairs, model.now], () => this.draw());
+    keep(this.plot, [model.slots, model.top, model.label, model.pairs, model.now, model.waiting], () => this.draw());
     keep(this.ticks, model.ticks, () => model.ticks.map(([slot, textContent]) => {
       const tick = html('span', { textContent, className: slot ? '' : 'first' });
       tick.style.left = `${(slot / model.slots.length) * 100}%`;
       return tick;
     }));
-    this.plot.setAttribute('aria-label', model.label);
+    const label = model.waiting ? `${model.label}, ${model.names.waiting}` : model.label;
+    this.plot.setAttribute('aria-label', label);
     this.plot.setAttribute('aria-valuemin', 0);
     this.plot.setAttribute('aria-valuemax', model.slots.length - 1);
     for (const [name, { root, name: words }] of Object.entries(this.keys)) {
       words.textContent = model.names[name] ?? '';
       // Only what is in the picture is explained.
-      root.hidden = !model.slots.some((slot) => (name === 'unknown' ? slot.unknown : isKnown(slot[name])));
+      root.hidden = !model.slots.some((slot) => (name === 'unknown' ? slot.unknown && !model.waiting : isKnown(slot[name])));
     }
     this.choose(this.at !== null && this.at < model.slots.length ? this.at : null);
   }
 
   draw() {
-    const { slots, pairs, unit, write, now = null } = this.model;
+    const { slots, pairs, unit, write, now = null, waiting } = this.model;
     const top = this.model.top || 1;
     const wide = WIDTH / slots.length;
     const high = (value) => HEIGHT - (value / top) * HEIGHT;
@@ -185,7 +192,7 @@ export class Chart {
     this.mark = html('div', { className: 'chosen', hidden: true });
     return [
       picture,
-      ...holes.map(({ from, count }) => at(html('div', { className: 'nobody' }), from, count)),
+      ...holes.map(({ from, count }) => at(html('div', { className: waiting ? 'waiting' : 'nobody' }), from, count)),
       this.mark,
       now === null ? null : at(html('div', { className: 'now' }), now),
       this.most(slots, top, unit, write),
@@ -221,7 +228,7 @@ export class Chart {
       this.mark.style.left = `${(at / slots.length) * 100}%`;
       this.mark.style.width = `${100 / slots.length}%`;
     }
-    this.when.textContent = slot ? [slot.name, slot.note ?? (slot.unknown ? names.unknown : null)].filter(Boolean).join(': ') : '';
+    this.when.textContent = slot ? [slot.name, slot.note ?? (slot.unknown ? names[this.model.waiting ? 'waiting' : 'unknown'] : null)].filter(Boolean).join(': ') : '';
     const said = slot ? VALUES.map((name) => [name, say(name)]).filter(([, value]) => value !== null) : [];
     for (const name of VALUES) this.keys[name].value.textContent = slot ? say(name) ?? '–' : '';
     this.plot.setAttribute('aria-valuenow', at ?? 0);

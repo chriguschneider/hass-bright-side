@@ -90,82 +90,134 @@ export const ask = (hass, what, plantId) =>
 // after a restart of Home Assistant later still.
 const OVERLAP = 12;
 
+const isKnown = (v) => v !== null && v !== undefined;
+const seenIn = (day, id) => Boolean(day?.series[id]?.some(isKnown));
+
+/**
+ * What an answer is still short of: `empty` when none of the sensors has a value
+ * although the day has begun, `holes` when one of them has none or the history
+ * could not be read. Right after a start of Home Assistant both happen.
+ */
+export function shortOf(day, ids) {
+  const without = day.steps > 0 ? ids.filter((id) => !seenIn(day, id)) : [];
+  return { empty: ids.length > 0 && without.length === ids.length, holes: Boolean(day.failed) || without.length > 0 };
+}
+
+/** The promise, or an error when nothing came in time: a question must not be open for ever. */
+export function within(promise, time = 60_000) {
+  let timer;
+  const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error('no answer')), time)));
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
 /**
  * Load today: { start, end, steps, series: { entity_id: [value per step] } }.
  *
  * With the `previous` answer only the last hour is read again. A sensor
  * without statistics would otherwise deliver every change of the whole day
- * every five minutes.
+ * every five minutes. A sensor nothing is known of is read from midnight, and
+ * so is everything with `whole`: an early answer must not stay for the day.
+ * Then a value that was there is not lost to an answer without it.
  */
-export async function loadDay(hass, { power, irradiance, forecast = [] }, now = new Date(), previous = null) {
+export async function loadDay(
+  hass, { power, irradiance, forecast = [] }, now = new Date(), previous = null, { whole = false } = {},
+) {
   const zone = hass.config?.time_zone;
   const start = midnight(now, zone);
   const steps = Math.floor((now.getTime() - start) / STEP_MS);
   const before = previous?.start === start ? previous : null;
-  const from = before ? Math.max(0, before.steps - OVERLAP) : 0;
+  const recent = before ? Math.max(0, before.steps - OVERLAP) : 0;
+  const continued = (id) => !whole && seenIn(before, id);
+  const fromOf = (id) => (continued(id) ? recent : 0);
   const day = {
     start,
     // Midday tomorrow lies in the next day whatever the clocks do.
     end: midnight(new Date(start + 36 * 3_600_000), zone),
     steps,
     series: {},
-    history: before?.history ?? null,
+    history: [],
   };
   if (steps < 1) return day;
-  const begin = start + from * STEP_MS;
-  const startTime = new Date(begin).toISOString();
+  const startOf = (from) => new Date(start + from * STEP_MS).toISOString();
   const keep = (id, values) => {
-    day.series[id] = [...(before?.series[id] ?? new Array(from).fill(null)).slice(0, from), ...values];
+    const old = before?.series[id] ?? [];
+    const from = fromOf(id);
+    day.series[id] = [
+      ...Array.from({ length: from }, (_, i) => old[i] ?? null),
+      ...values.map((value, i) => (whole ? value ?? old[from + i] ?? null : value)),
+    ];
   };
+  /** One question per time from which sensors are read. */
+  const perStart = (ids, read) => Promise.all([...new Set(ids.map(fromOf))].map((from) =>
+    read(from, ids.filter((id) => fromOf(id) === from))));
   const measured = [...power, ...irradiance];
-  const statistics = measured.length
-    ? await hass.callWS({
-        type: 'recorder/statistics_during_period',
-        start_time: startTime,
-        statistic_ids: measured,
-        period: '5minute',
-        types: ['mean'],
-        units: { power: 'W' },
-      })
-    : {};
-  day.history ??= [...measured.filter((id) => !statistics[id]?.length), ...forecast];
-  for (const id of measured) {
-    if (!day.history.includes(id)) keep(id, fromStatistics(statistics[id] ?? [], begin, steps - from));
-  }
-  if (!day.history.length) return day;
-  try {
-    const history = await hass.callWS({
-      type: 'history/history_during_period',
-      start_time: startTime,
-      entity_ids: day.history,
-      minimal_response: true,
-      no_attributes: true,
-      significant_changes_only: false,
+  const known = new Set(before?.history.filter(continued));
+  const fallback = [];
+  await perStart(measured.filter((id) => !known.has(id)), async (from, ids) => {
+    const statistics = await hass.callWS({
+      type: 'recorder/statistics_during_period',
+      start_time: startOf(from),
+      statistic_ids: ids,
+      period: '5minute',
+      types: ['mean'],
+      units: { power: 'W' },
     });
-    for (const id of day.history) {
-      const unit = hass.states[id]?.attributes?.unit_of_measurement;
-      if (history[id]?.length || before?.series[id]) {
-        keep(id, resample(history[id] ?? [], begin, steps - from, UNITS[unit] ?? 1));
+    for (const id of ids) {
+      if (!statistics[id]?.length && !continued(id)) fallback.push(id);
+      else keep(id, fromStatistics(statistics[id] ?? [], start + from * STEP_MS, steps - from));
+    }
+  });
+  day.history = [...measured.filter((id) => known.has(id) || fallback.includes(id)), ...forecast];
+  await perStart(day.history, async (from, ids) => {
+    try {
+      const history = await hass.callWS({
+        type: 'history/history_during_period',
+        start_time: startOf(from),
+        entity_ids: ids,
+        minimal_response: true,
+        no_attributes: true,
+        significant_changes_only: false,
+      });
+      for (const id of ids) {
+        const unit = hass.states[id]?.attributes?.unit_of_measurement;
+        if (history[id]?.length || before?.series[id]) {
+          keep(id, resample(history[id] ?? [], start + from * STEP_MS, steps - from, UNITS[unit] ?? 1));
+        }
+      }
+    } catch (error) {
+      // The history can be switched off while the statistics are there.
+      console.warn('bright-side-card: no history', error);
+      day.failed = true;
+      for (const id of ids) {
+        if (before?.series[id]) day.series[id] = Array.from({ length: steps }, (_, i) => before.series[id][i] ?? null);
       }
     }
-  } catch (error) {
-    // The history can be switched off while the statistics are there.
-    console.warn('bright-side-card: no history', error);
-  }
+  });
   return day;
 }
 
 const shared = new Map();
+// How long an answer with something missing is good for.
+const SHORT = 4000;
+
+/** What was read may be old: after a lost connection, or a change of the plant. */
+export function staleDays() {
+  for (const entry of shared.values()) Object.assign(entry, { at: 0, whole: true });
+}
 
 /** The day once for all cards of a page that show the same plant. */
 export function sharedDay(hass, sensors) {
   const key = JSON.stringify(sensors);
   const known = shared.get(key);
   const start = midnight(new Date(), hass.config?.time_zone);
-  if (known?.start === start && Date.now() - known.at < STEP_MS / 2) return known.promise;
-  const entry = { at: Date.now(), start, day: known?.day };
-  entry.promise = loadDay(hass, sensors, new Date(), known?.day).then(
-    (day) => (entry.day = day),
+  if (known?.start === start && Date.now() - known.at < known.good) return known.promise;
+  const entry = { at: Date.now(), start, day: known?.day, whole: known?.whole, good: STEP_MS / 2 };
+  entry.promise = within(loadDay(hass, sensors, new Date(), known?.day, { whole: entry.whole })).then(
+    (day) => {
+      if (shortOf(day, [...sensors.power, ...sensors.irradiance]).holes) entry.good = SHORT;
+      entry.whole = false;
+      return (entry.day = day);
+    },
     (error) => {
       entry.at = 0;
       throw error;
@@ -174,8 +226,6 @@ export function sharedDay(hass, sensors) {
   shared.set(key, entry);
   return entry.promise;
 }
-
-const isKnown = (v) => v !== null && v !== undefined;
 
 /**
  * The values with their gaps closed by a straight line. After a restart of

@@ -35,6 +35,8 @@ const EN = {
   noValuesText: 'None of their sensors reports anything, although it is light.',
   checking: 'One moment …',
   checkingText: 'The values of today are being read.',
+  noAnswer: 'Today’s values are missing',
+  noAnswerText: 'Home Assistant does not deliver them yet. Trying again.',
   offlineTitle: 'No data since {time}',
   offlineText: 'No connection to Home Assistant. What you see is from then.',
   // Needs you
@@ -199,6 +201,8 @@ const DE = {
   noValuesText: 'Keiner ihrer Sensoren meldet etwas, obwohl es hell ist.',
   checking: 'Einen Moment …',
   checkingText: 'Die Werte von heute werden gelesen.',
+  noAnswer: 'Die Werte von heute fehlen',
+  noAnswerText: 'Home Assistant liefert sie noch nicht. Neuer Versuch läuft.',
   offlineTitle: 'Keine Daten seit {time}',
   offlineText: 'Keine Verbindung zu Home Assistant. Was du siehst, ist von da.',
   looks: 'Braucht dich',
