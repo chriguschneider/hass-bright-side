@@ -53,7 +53,8 @@ class _Bin:
         return median(days[-KEEP_DAYS:]) if len(days) >= MIN_DAYS else None
 
 
-def _key(sun: Sun) -> str:
+def bin_key(sun: Sun) -> str:
+    """The bin of the sky a sun position falls into, as ``blocked`` names it."""
     return f"{int(sun.azimuth // BIN_AZIMUTH)}/{int(sun.elevation // BIN_ELEVATION)}"
 
 
@@ -65,7 +66,7 @@ class ShadingMap:
 
     def learn(self, sun: Sun, day: str, beam_share: float) -> None:
         """Add one observation; ``day`` is the local date."""
-        self._bins.setdefault(_key(sun), _Bin()).add(
+        self._bins.setdefault(bin_key(sun), _Bin()).add(
             day, min(max(beam_share, 0.0), 1.5)
         )
 
@@ -84,7 +85,7 @@ class ShadingMap:
 
     def transmission(self, sun: Sun) -> float | None:
         """Share of the beam that arrives (0..1), None where nothing is known."""
-        known = self._bins.get(_key(sun))
+        known = self._bins.get(bin_key(sun))
         value = known.value() if known else None
         return None if value is None else min(value / self.gain, 1.0)
 
@@ -96,7 +97,7 @@ class ShadingMap:
         needed, in place of the ones before; the days that follow outvote it
         like any other. False when nothing was measured here today.
         """
-        known = self._bins.get(_key(sun))
+        known = self._bins.get(bin_key(sun))
         if known is None or known.day != day or not known.count:
             return False
         known.history = [known.total / known.count] * MIN_DAYS
