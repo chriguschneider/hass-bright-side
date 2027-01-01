@@ -13,8 +13,13 @@ release notes.
 
 - The page in the sidebar and its pop-ups now wink at you: a short film reference stands beside a few states, always next to the plain words, and *Today* says when the sun has set. Not your thing? An administrator switches it off under *Setup → I have no sense of humour*. The card on a dashboard stays plain.
 
+### Changed
+
+- *Today* on the page: the panels named under *Needs you* are now easy to find on the house. Every panel shows its number and every surface its name, the house has more room on a wide screen, the orange corner stays after sunset, and pointing at, focusing or tapping a row lights up its panel and the other way round. The card on a dashboard stays as it was.
+
 ### Fixed
 
+- The times of sunrise and sunset on the edge of the card no longer bend around a corner; they always stand on a straight side.
 - The page in the sidebar no longer stops working in a window that was open during an update. It goes on and says that the window has to be reloaded.
 - A number and its unit (W, kWh, %, min) no longer break apart at the end of a line on the card, in its pop-ups and on the page.
 - Shortly before sunset the card no longer says "about 0.0 kWh to come"; the statement is left out once less than 0.05 kWh is expected.

@@ -78,8 +78,8 @@ export const PAGE_STYLE = `
   .update p { flex: 1 1 200px; }
   .update .buttons { margin: 0; }
   main { box-sizing: border-box; width: 100%; padding: 8px ${SIDES_END} 24px ${SIDES}; }
-  /* The house on the right beside all the rest; on a phone it comes before the numbers. */
-  main.with-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: var(--bs-gap);
+  /* The house on the right beside all the rest, half as wide again; on a phone it comes before the numbers. */
+  main.with-card { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); grid-template-rows: auto auto 1fr; gap: var(--bs-gap);
     align-items: start; }
   .with-card :is(.before, .content) { display: contents; }
   .with-card .status { grid-column: 1 / -1; }
@@ -151,10 +151,14 @@ export const PAGE_STYLE = `
   .look { flex-wrap: wrap; }
   .look .text { flex: 1 1 200px; }
   .look .buttons { margin: 0; }
-  :host(.small) .look { align-items: flex-start; padding: 12px 0; }
+  :host(.small) .look { align-items: flex-start; padding: 12px 8px; }
   :host(.small) .look .text { flex-basis: calc(100% - 32px); }
   :host(.small) .look .buttons { padding-inline-start: 32px; }
   .later { margin-top: 8px; }
+  /* The row of the panel that is lit: tinted, and framed for who sees no tint. */
+  .look { margin-inline: -8px; padding-inline: 8px; width: calc(100% + 16px); }
+  .look.spot { background: var(--bs-soft); box-shadow: inset 0 0 0 2px var(--bs-notice); border-radius: 8px; }
+  @media (hover: none) { .look { cursor: pointer; } }
 
   /* Panels */
   .bar-above { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }

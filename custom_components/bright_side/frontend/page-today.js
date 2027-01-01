@@ -27,6 +27,11 @@ export class TodayTab {
   all = false;
   // Until when `note` is true enough to be there.
   until = null;
+  // The panel that is lit: under the mouse, with the focus of the keyboard, or
+  // tapped. Its key and that of its row are the same.
+  pointed = { hover: null, focus: null, tap: null };
+  // The rows of "Needs you" by the key of their panel.
+  listed = new Map();
 
   constructor(page) {
     this.page = page;
@@ -44,6 +49,8 @@ export class TodayTab {
 
   /** Somebody goes to another tab. */
   leave() {
+    this.pointed = { hover: null, focus: null, tap: null };
+    this.light();
     this.until = null;
     this.note.replaceChildren();
   }
@@ -54,6 +61,11 @@ export class TodayTab {
     const { values, settled, day } = insight;
     this.fillVerdict(verdictOf(review, values, { settled, missing: settled && !day, offline: lost && clock(lost) }));
     this.fillLooks(settled ? review.looks : []);
+    // A panel that left the list is not lit any more.
+    for (const [by, key] of Object.entries(this.pointed)) {
+      if (key && !this.listed.has(key)) this.pointed[by] = null;
+    }
+    this.light();
     this.fillDay();
     this.fillData(values, insight.cells.length);
     this.needs.hidden = !this.note.textContent && !this.looks.childElementCount;
@@ -81,6 +93,51 @@ export class TodayTab {
     return { title: words(title, { panel: nameOf(cell) }), text: said.join(' ') };
   }
 
+  /** From a row or from the card: which panel `by` is on, null for none. */
+  point({ by, key }) {
+    const own = this.listed.has(key) ? key : null;
+    if (this.pointed[by] === own) return;
+    this.pointed[by] = own;
+    this.light();
+  }
+
+  /** A tap on a row lights its panel and brings it into view, a second one ends that. */
+  tap(key) {
+    const on = this.pointed.tap !== key;
+    this.pointed.tap = on ? key : null;
+    // The browser may report a hover for the finger; that is not a mouse.
+    this.pointed.hover = null;
+    this.light(on);
+  }
+
+  light(reveal = false) {
+    const { hover, focus, tap } = this.pointed;
+    const key = hover ?? focus ?? tap;
+    for (const [own, row] of this.listed) row.classList.toggle('spot', own === key);
+    this.page.card.highlight?.(key, { reveal });
+  }
+
+  /** What makes a row belong to its panel. */
+  link(row, key) {
+    const over = (own) => (event) => {
+      if (event.pointerType === 'mouse') this.point({ by: 'hover', key: own });
+    };
+    row.addEventListener('pointerenter', over(key));
+    row.addEventListener('pointerleave', over(null));
+    row.addEventListener('focusin', (event) => {
+      if (event.target.matches?.(':focus-visible') ?? true) this.point({ by: 'focus', key });
+    });
+    row.addEventListener('focusout', () => this.point({ by: 'focus', key: null }));
+    // A mouse is on the row already; the buttons keep what they do.
+    let finger = false;
+    row.addEventListener('pointerdown', (event) => (finger = event.pointerType !== 'mouse'));
+    row.addEventListener('click', (event) => {
+      if (finger && !event.target.closest?.('button, a')) this.tap(key);
+    });
+    this.listed.set(key, row);
+    return row;
+  }
+
   fillLooks(looks) {
     const { words, admin, small, card, quips } = this.page;
     const items = looks.map((look) => ({
@@ -93,10 +150,12 @@ export class TodayTab {
     const shown = this.all || items.length <= few + 1 ? items : items.slice(0, few);
     // One joke is enough: beside the first panel that is weak, not a silent one.
     const joked = quips ? shown.find((item) => item.weak)?.key : undefined;
-    keep(this.looks, [items, shown.length, later, admin, joked], () => !items.length ? [] : [box(words('looks'),
+    keep(this.looks, [items, shown.length, later, admin, joked], () => {
+      this.listed = new Map();
+      return !items.length ? [] : [box(words('looks'),
       ...shown.map(({ key, name, title, text, may }) => {
         const { cell } = looks.find((l) => l.cell.key === key);
-        return html('div', { className: 'row look' },
+        return this.link(html('div', { className: 'row look' },
           mark('notice'),
           lines(title, text, key === joked ? words('quipWeak') : null),
           html('div', { className: 'buttons' },
@@ -107,13 +166,14 @@ export class TodayTab {
             button({
               text: words('show'), label: words('showPanel', { panel: name }), className: items.length === 1 ? 'main' : '', focus: `show ${key}`,
               run: (from) => card.openCell(key, from),
-            })));
+            }))), key);
       }),
       shown.length < items.length ? html('div', { className: 'buttons' }, button({
         text: words('showAll', { count: items.length }), className: 'plain', focus: 'all', run: () => this.showAll(items[few].key),
       })) : null,
       later ? html('p', { className: 'small muted later', textContent: words('acceptLater') }) : null,
-    )]);
+    )];
+    });
   }
 
   showAll(next) {

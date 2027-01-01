@@ -28,7 +28,7 @@ export const PAGE_TAG = 'bright-side-page';
 // Methods of the card that 0.1.0-beta.2 did not have. A window that was open
 // during an update can still hold the element of that version, as an element is
 // defined only once: every call to one of these has to do without it.
-export const NEWER = ['setQuips'];
+export const NEWER = ['setQuips', 'setWeak', 'highlight'];
 
 const REFRESH = 5 * 60_000;
 // After an answer that did not come, as right after a start of Home Assistant.
@@ -189,6 +189,7 @@ export class BrightSidePage extends Base {
     this.card = Object.assign(document.createElement(CARD_TAG), { plantId: this.plantId, onPage: true });
     this.card.setConfig({ look: 'bubble' });
     this.card.addEventListener('bright-side-update', () => this.update());
+    this.card.addEventListener('bright-side-spot', (event) => this.tabs.get(this.tab)?.point?.(event.detail));
     this.before = html('div', { className: 'before' });
     this.place = html('div', { className: 'card parked' }, this.card);
     this.content = html('div', { className: 'content' });
@@ -329,6 +330,8 @@ export class BrightSidePage extends Base {
     this.count = insight?.settled ? this.review.looks.length : 0;
     this.quips = Boolean(insight) && mayQuip(this.info, this.review, insight.values, { settled: insight.settled, offline: this.lost });
     this.card.setQuips?.(this.quips);
+    // What "Needs you" names as weak; a panel that is silent has its own sign.
+    this.card.setWeak?.(insight?.settled ? this.review.looks.filter((look) => !look.silent).map((look) => look.cell.key) : []);
     this.showTabs();
     if (!insight) return void this.showTrouble(trouble);
     if (!this.tabs.has(this.tab)) this.tabs.set(this.tab, new TABS[this.tab](this));

@@ -64,7 +64,7 @@
           "update_interval": "Neue Messwerte der Panels werden sofort verwendet; dieser Takt hält dazwischen den Sonnenstand aktuell.",
           "forecast_source": "Standardmässig aus. Mit Open-Meteo wird der Standort von Home Assistant, auf etwa einen Kilometer gerundet, einmal pro Stunde an open-meteo.com gesendet. Wetterdaten von Open-Meteo.com (CC BY 4.0), nur für nicht-kommerzielle Nutzung kostenlos. MeteoSchweiz wird aus seiner Integration in Home Assistant gelesen, es wird nichts gesendet.",
           "show_in_sidebar": "Standardmässig aus. Eine Seite mit allen Panels, der Prognose, dem gelernten Schatten und der Anordnung des Hauses. Öffnen können sie alle, die angemeldet sind, ändern nur Administratoren.",
-          "no_humour": "Nur klare Worte, und keine toten Vögel."
+          "no_humour": "Nur klare Worte. Ich möchte nicht auf die helle Seite schauen."
         }
       },
       "meteoswiss": {

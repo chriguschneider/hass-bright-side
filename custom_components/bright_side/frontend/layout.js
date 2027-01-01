@@ -16,6 +16,11 @@ const HEADER = 17;
 // About the width of a letter of the header; the drawing cannot be measured
 // before it is on the screen.
 const LETTER = 6.2;
+// On the page the names are larger, and a panel has its number above the value.
+// A name longer than this is cut when it is written.
+const TITLE_LETTER = 8.2;
+const TITLE_LETTERS = 22;
+const NUMBERED = { w: WIDE.w, h: 44 };
 const BAR = 9;
 // In the editor a bar holds the name of its facade, and a finger has to hit it.
 const NAMED_BAR = 26;
@@ -192,10 +197,10 @@ export function placesOf(surface, changes = {}) {
 }
 
 /** One surface as a block with its own origin. */
-function blockOf(surface, kind, config, turn, names) {
+function blockOf(surface, kind, config, turn, names, numbered) {
   const changes = changesOf(config, surface);
   const side = kind === 'flat' ? BOTTOM : sideOf(surface.azimuth, turn);
-  const cell = changes.upright ? UPRIGHT : WIDE;
+  const cell = changes.upright ? UPRIGHT : numbered ? NUMBERED : WIDE;
   const places = placesOf(surface, changes);
   const obstacles = obstaclesOf(config, surface);
   const single = !surface.panels.length;
@@ -237,8 +242,10 @@ function blockOf(surface, kind, config, turn, names) {
 
   const pitch = { x: cell.w + GAP, y: cell.h + GAP };
   const inner = { w: across * pitch.x - GAP, h: down * pitch.y - GAP };
-  const top = names ? HEADER : PAD;
-  const w = Math.max(inner.w, names ? surface.name.length * LETTER : 0) + 2 * PAD;
+  const top = names || numbered ? HEADER : PAD;
+  const named = numbered ? Math.min(surface.name.length, TITLE_LETTERS) * TITLE_LETTER
+    : names ? surface.name.length * LETTER : 0;
+  const w = Math.max(inner.w, named) + 2 * PAD;
   const h = inner.h + top + PAD;
   const origin = { x: (w - inner.w) / 2, y: top };
   const rect = (grid) => ({
@@ -330,11 +337,14 @@ const lies = (sides) => (b) => sides.includes(b.side);
  * and facades, and keeps hidden facades in the picture, so that they can be
  * shown again. `spots` adds a place on every side of the house that has no
  * facade. `around` is the space left free around every surface.
+ *
+ * `numbered` is for the page: room for the name of every surface and for the
+ * number above the value of every panel.
  */
-export function layoutOf(plant, config = {}, { latitude, names = false, spots: wanted = false, around: free = 0 } = {}) {
+export function layoutOf(plant, config = {}, { latitude, names = false, numbered = false, spots: wanted = false, around: free = 0 } = {}) {
   const turn = turnOf(plant.surfaces, latitude, config.rotate);
   const kinds = kindsOf(plant.surfaces);
-  const blocks = plant.surfaces.map((s, i) => blockOf(s, kinds[i], config, turn, names));
+  const blocks = plant.surfaces.map((s, i) => blockOf(s, kinds[i], config, turn, names, numbered));
   const roofs = blocks.filter((b) => b.kind === 'roof');
   const walls = blocks.filter((b) => b.kind === 'wall');
   const flats = blocks.filter((b) => b.kind === 'flat');
@@ -404,7 +414,8 @@ export function layoutOf(plant, config = {}, { latitude, names = false, spots: w
 
   for (const b of blocks) {
     b.x += b.move[0] * STEP.x;
-    b.y += b.move[1] * STEP.y;
+    // Moved by rows of panels, which are higher where they are numbered.
+    b.y += b.move[1] * (numbered ? NUMBERED.h + GAP : STEP.y);
     box = include(box, { x: b.x - free, y: b.y - free, w: b.w + 2 * free, h: b.h + 2 * free });
   }
   return { turn, blocks, bars, spots, house, box: box ?? { x: 0, y: 0, w: 100, h: 60 } };
