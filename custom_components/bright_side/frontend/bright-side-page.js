@@ -90,6 +90,8 @@ export class BrightSidePage extends Base {
 
   connectedCallback() {
     this.timer = setInterval(() => this.refresh(), REFRESH);
+    // Home Assistant builds the page first and shows it then.
+    requestAnimationFrame(() => this.showCurrent());
     if (this._hass) this.refresh();
   }
 
@@ -159,10 +161,15 @@ export class BrightSidePage extends Base {
     const focus = this.shadowRoot.activeElement?.dataset?.focus;
     this.nav.replaceChildren(...links);
     links.find((l) => l.dataset.focus === focus)?.focus({ preventScroll: true });
-    links.find((l) => l.hasAttribute('aria-current'))?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    this.showCurrent();
     this.main.className = this.tab === 'today' ? 'with-card' : '';
     this.place.classList.toggle('parked', this.tab !== 'today');
     this.content.replaceChildren();
+  }
+
+  /** On a phone the tabs are wider than the screen. */
+  showCurrent() {
+    this.nav?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   }
 
   // --- Values -----------------------------------------------------------------

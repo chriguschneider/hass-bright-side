@@ -35,6 +35,10 @@ export function energiesOf(rows, ids, { from, to }) {
   return { from, to, days: lit.size, energy };
 }
 
+// kWh of the best panel from which a share says something: at dawn a single
+// watt more would be worth 30 %.
+const COMPARABLE = 0.05;
+
 const known = new Map();
 
 /** The days before today do not change, so each period is read once a day. */
@@ -60,7 +64,7 @@ export function loadPeriod(hass, ids, days, now = Date.now()) {
 /**
  * Rows of the panels by surface: [{ surface, total, rows: [{ cell, kwh,
  * share }] }]. `share` is that of the best panel of the surface, null where
- * there is nothing to compare.
+ * there is nothing to compare, or too little of it.
  */
 export function tableOf(cells, kwh) {
   const groups = new Map();
@@ -73,7 +77,7 @@ export function tableOf(cells, kwh) {
   }
   for (const { rows } of groups.values()) {
     const best = Math.max(...rows.map((r) => r.kwh ?? 0));
-    for (const row of rows) row.share = row.kwh === null || best <= 0 || rows.length < 2 ? null : row.kwh / best;
+    for (const row of rows) row.share = row.kwh === null || best < COMPARABLE || rows.length < 2 ? null : row.kwh / best;
     rows.sort((a, b) => String(a.cell.label).localeCompare(String(b.cell.label), 'en', { numeric: true }));
   }
   return [...groups.values()];

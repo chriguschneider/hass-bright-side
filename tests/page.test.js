@@ -150,6 +150,8 @@ describe('the periods', () => {
     const north = tableOf(cells, kwh).find((g) => g.surface.id === 'north_roof');
     expect(north.total).toBe(3);
     expect(north.rows.map((r) => r.share)).toEqual([0.5, 1]);
+    const dawn = new Map([...kwh].map(([k, v]) => [k, v / 100]));
+    expect(tableOf(cells, dawn).find((g) => g.surface.id === 'north_roof').rows.map((r) => r.share)).toEqual([null, null]);
     const [whole] = tableOf(cellsOf(STRINGS), new Map(cellsOf(STRINGS).map((c) => [c.key, 5])));
     expect(whole.rows[0].share).toBeNull();
   });
