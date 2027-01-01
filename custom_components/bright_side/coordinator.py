@@ -18,7 +18,7 @@ import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.config_entries import ConfigEntry
@@ -128,6 +128,9 @@ from .sources import (
     meteoswiss,
     open_meteo,
 )
+
+if TYPE_CHECKING:
+    from .history import PlantHistory
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -475,6 +478,7 @@ class IntegrationData:
 
     coordinator: IntegrationCoordinator
     arrangement: Arrangement
+    history: PlantHistory
 
 
 type IntegrationConfigEntry = ConfigEntry[IntegrationData]
@@ -540,7 +544,12 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
 
     config_entry: IntegrationConfigEntry
 
-    def __init__(self, hass: HomeAssistant, entry: IntegrationConfigEntry) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: IntegrationConfigEntry,
+        history: PlantHistory,
+    ) -> None:
         minutes = entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL)
         super().__init__(
             hass,
@@ -558,6 +567,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             THRESHOLD_WINTER: DEFAULT_THRESHOLD_WINTER,
         }
         self._store = storage(hass, entry.entry_id)
+        self._history = history
         self._demand: dict[str, bool] = {}
         self._sunshine = False
         self._sunshine_today = timedelta()
@@ -695,6 +705,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             self.scorecard.predict(
                 tomorrow.isoformat(), prediction, today.isoformat()
             )
+        self._history.async_predict(self._forecast_steps, today)
 
     def _energy(self, start: datetime, end: datetime) -> Energy | None:
         config = self.hass.config
