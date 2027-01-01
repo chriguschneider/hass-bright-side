@@ -1,11 +1,11 @@
 // The card in Node: configuration, the values of the day and version sync.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BrightSideCard, CARD_TAG, CARD_VERSION } from '../custom_components/bright_side/frontend/bright-side-card.js';
 import { validateConfig } from '../custom_components/bright_side/frontend/config.js';
 import {
   atSunrise, barsOf, drawnAzimuth, energyOf, filled, fromStatistics, incidence, lastStep, loadDay, midnight, numberOf, resample,
-  sunAt, sunDay,
+  sharedDay, sunAt, sunDay,
 } from '../custom_components/bright_side/frontend/day.js';
 import { LANGUAGES, textFor } from '../custom_components/bright_side/frontend/text.js';
 import { isDark } from '../custom_components/bright_side/frontend/colors.js';
@@ -438,6 +438,47 @@ describe('the edge of the tile', () => {
   });
 });
 
+describe('the night', () => {
+  const HOUR = 3_600_000;
+  const start = Date.UTC(2026, 5, 15);
+  const cardAt = (time) => {
+    vi.useFakeTimers({ now: time });
+    const card = new BrightSideCard();
+    Object.assign(card, { _config: {}, _words: textFor('en'), _hass: { states: {}, config: { latitude: 51.5, longitude: 0, time_zone: 'UTC' } } });
+    card._take(GABLE);
+    return card;
+  };
+  afterEach(() => vi.useRealTimers());
+
+  it.each([['before the day', 1, 0], ['after the day', 23, 0], ['in the light', 12, 11]])('misses nothing while the day is not there: %s', (_, hour, missing) => {
+    const card = cardAt(start + hour * HOUR);
+    let cells;
+    card._parts = { picture: { root: { classList: { toggle: vi.fn() } }, setCells: (values) => (cells = values), setBar: vi.fn() } };
+    card._renderHouse(card._values());
+    expect([...cells.values()].filter((c) => c.state === 'unknown')).toHaveLength(missing);
+  });
+
+  it('asks for the new day at midnight, also while an answer is on its way', () => {
+    const card = cardAt(start + 24 * HOUR + 50);
+    for (const name of ['_renderStale', '_renderHead', '_renderHouse', '_renderRim', 'dispatchEvent']) card[name] = vi.fn();
+    Object.assign(card, { _build: () => true, _day: { start, end: start + 24 * HOUR, steps: 288, series: {} }, _loading: true });
+    card._render();
+    expect([card._day, card._again]).toEqual([null, true]);
+  });
+
+  it('does not take the day that is over for the new one', async () => {
+    vi.useFakeTimers({ now: start + 24 * HOUR - 30_000 });
+    const hass = { states: {}, config: { time_zone: 'UTC' }, callWS: vi.fn(async () => ({})) };
+    const sensors = { power: ['sensor.midnight'], irradiance: [] };
+    expect((await sharedDay(hass, sensors)).start).toBe(start);
+    const { length } = hass.callWS.mock.calls;
+    await sharedDay(hass, sensors);
+    expect(hass.callWS.mock.calls).toHaveLength(length);
+    vi.setSystemTime(start + 24 * HOUR + 50);
+    expect((await sharedDay(hass, sensors)).start).toBe(start + 24 * HOUR);
+  });
+});
+
 describe('reading anew', () => {
   it('goes on after something went wrong', async () => {
     const card = new BrightSideCard();
@@ -496,7 +537,9 @@ describe('pop-ups', () => {
     expect(model.chart.label).toMatch(/^Course of the day, highest value 2,060 W/);
     // What nobody measured or expects is unknown, and never zero.
     const { slots, now } = model.chart;
-    expect(slots.every((s) => s.measured !== null || s.unknown)).toBe(true);
+    const low = (s) => sunAt(s.time + 450_000, 51.5, 0).elevation < 5;
+    expect(slots.every((s) => s.measured !== null || s.unknown !== low(s))).toBe(true);
+    expect(slots.filter((s) => s.measured === null && low(s)).length).toBeGreaterThan(0);
     expect(now === null).toBe(hour === 23);
     vi.useRealTimers();
   });
@@ -530,6 +573,7 @@ describe('pop-ups', () => {
     vi.useFakeTimers({ now: start + 13 * HOUR });
     const card = cardWith();
     const { key, surface, label } = card._cells[1];
+    card._opened = { cell: key };
     const [, forget, accept] = card._model({ cell: key }).buttons;
     await accept.run();
     expect(card._hass.callWS).toHaveBeenCalledWith({
@@ -600,6 +644,37 @@ describe('pop-ups', () => {
     card._setRange(Date.now());
     expect(card._range.to).toBe(card._range.home);
     vi.useRealTimers();
+  });
+
+  it('tell what came of a correction only where it was asked for', async () => {
+    vi.useFakeTimers({ now: start + 13 * HOUR });
+    const card = cardWith();
+    const [first, second] = card._cells;
+    card._opened = { cell: second.key };
+    const done = card._model({ cell: second.key }).buttons.find((b) => b.name === 'accept').run();
+    card._opened = { cell: first.key };
+    await done;
+    expect(card._model({ cell: first.key })).toMatchObject({ note: '', mark: null });
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['facade', { facade: 'south' }, { facades: [] }],
+    ['panel', { cell: JSON.stringify(['south_roof', '1.1']) }, { surfaces: GABLE.surfaces.slice(1) }],
+    ['last surface', { cell: JSON.stringify(['south_roof', '1.1']) }, { surfaces: [] }],
+  ])('close when their %s is removed', (_, what, less) => {
+    const card = cardWith();
+    delete card._render;
+    for (const name of ['_renderStale', '_renderHead', '_renderHouse', '_renderRim', '_setRange', 'dispatchEvent']) card[name] = vi.fn();
+    card._build = () => card.trouble === null;
+    const dialog = { update: vi.fn(), closeDialog: vi.fn(() => (card._dialog = null)) };
+    Object.assign(card, { _opened: what, _dialog: dialog });
+    card._render();
+    expect([dialog.update.mock.calls.length, dialog.closeDialog.mock.calls.length]).toEqual([1, 0]);
+    card._take({ ...plant, ...less });
+    card._render();
+    card._render();
+    expect([dialog.update.mock.calls.length, dialog.closeDialog.mock.calls.length]).toEqual([1, 1]);
   });
 
   it('tell about a facade', () => {

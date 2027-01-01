@@ -13,13 +13,14 @@ import { placeOf, slotOf, ticksOf, topOf } from './chart.js';
 import { COLORS, DARK_COLORS, isDark } from './colors.js';
 import { arrangedConfig, validateConfig } from './config.js';
 import {
-  ask, atSunrise, barsOf, drawnAzimuth, energyOf, filled, incidence, lastStep, numberOf, sharedDay, STEP_MINUTES, sunAt, sunDay,
+  ask, atSunrise, barsOf, curveOf, dimmed, drawnAzimuth, energyOf, filled, incidence, isUp, lastStep, numberOf, sharedDay,
+  STEP_MINUTES, sunAt, sunDay,
 } from './day.js';
 import { besideSun, boxesOf, edgePoint, endRuns, endsOf, hits, pointAt, timeNear, trackOf } from './edge.js';
 import { clockIn, languageOf, numberIn } from './format.js';
 import { freshen, freshenNow, watchHands } from './fresh.js';
 import { layoutOf } from './layout.js';
-import { button, failure, LOOK, shapes } from './look.js';
+import { button, failure, isPlain, LOOK, shapes } from './look.js';
 import { barsAhead, energyBetween, expectedAt, outlookOf } from './outlook.js';
 import { html, Picture, PICTURE_STYLE, svg, text } from './picture.js';
 import { openDialog } from './popup.js';
@@ -450,7 +451,7 @@ export class BrightSideCard extends Base {
 
   /** Arrow keys follow the picture: towards sunset is later. */
   _key(event) {
-    if (!this._range) return;
+    if (!this._range || !isPlain(event)) return;
     if (event.key === 'Escape' && this._at !== null) {
       event.stopPropagation();
       return void this._release();
@@ -520,6 +521,12 @@ export class BrightSideCard extends Base {
     return this._sunNow;
   }
 
+  /** Whether the sun is up, known also while there is no day. */
+  _isUp(time) {
+    const { latitude, longitude } = this._hass.config ?? {};
+    return !Number.isFinite(latitude) || !Number.isFinite(longitude) || isUp(time, latitude, longitude);
+  }
+
   _state(id) {
     return id ? numberOf(this._hass.states[id]) : null;
   }
@@ -538,10 +545,11 @@ export class BrightSideCard extends Base {
     const read = (id) => (step === null ? this._state(id) : filled(day.series[id] ?? [])[step] ?? null);
     const watts = new Map(cells.map((c) => [c.key, read(c.power)]));
     const kwh = new Map(cells.map((c) => [c.key, energyOf(day, c.power, step === null ? undefined : step + 1)]));
-    const up = at !== null || !sun || sun.up;
+    const up = at !== null || (sun?.up ?? this._isUp(time));
     const noon = day ? (day.start + day.end) / 2 : 0;
-    // After sunset the day is over; before sunrise it has not begun.
-    const over = !up && time > (sun.set ?? noon);
+    // After sunset the day is over; before sunrise it has not begun. While the
+    // day is not there, nothing can be said about it.
+    const over = Boolean(day) && !up && time > (sun?.set ?? noon);
     let delivered = sumOf(kwh.values());
     if (delivered === null && day && !up && !over) delivered = 0;
     return {
@@ -600,7 +608,8 @@ export class BrightSideCard extends Base {
       this._drawn = this._build() ? 'plant' : 'message';
       if (this._drawn === 'message') this.dispatchEvent(new CustomEvent('bright-side-update'));
     }
-    if (this._drawn !== 'plant') return;
+    // The last surface is gone, and with it what a pop-up was about.
+    if (this._drawn !== 'plant') return void this._dialog?.closeDialog();
     // A tablet on the wall is never reloaded; without a connection at
     // midnight it would show yesterday as today.
     const now = Date.now();
@@ -608,7 +617,8 @@ export class BrightSideCard extends Base {
       this._day = null;
       this._at = null;
       this._settled = false;
-      this._refresh();
+      // Also when an answer about yesterday is still on its way.
+      this._reread();
     }
     this._sun = this._sunDay(now);
     this._setRange(now);
@@ -617,7 +627,11 @@ export class BrightSideCard extends Base {
     this._renderHead(values);
     this._renderHouse(values);
     this._renderRim();
-    this._dialog?.update(this._model(this._opened));
+    if (this._dialog) {
+      const model = this._model(this._opened);
+      if (model) this._dialog.update(model);
+      else this._dialog.closeDialog();
+    }
     // For the page around this card; while the sun is dragged nothing is new.
     if (this._at === null) this.dispatchEvent(new CustomEvent('bright-side-update'));
   }
@@ -876,6 +890,8 @@ export class BrightSideCard extends Base {
 
   /** `what` is { today }, { cell: key } or { facade: id }. */
   _open(what, opener) {
+    const model = this._model(what);
+    if (!model) return;
     this._opened = what;
     this._note = null;
     openDialog(this, {
@@ -883,19 +899,21 @@ export class BrightSideCard extends Base {
       dark: this._dark,
       page: this.onPage,
       words: this._words,
-      model: this._model(what),
+      model,
       opener,
       opened: (dialog) => (this._dialog = dialog),
       closed: () => (this._dialog = null),
     });
   }
 
-  /** What a pop-up shows: always the present, and the course of the day. */
+  /** What a pop-up shows: always the present, and the course of the day. Null when it is about something that is gone. */
   _model(what) {
     const values = this._values();
     if (what.today) return this._todayModel(values);
-    if (what.facade) return this._facadeModel(this._plant.facades.find((f) => f.id === what.facade), values);
-    return this._cellModel(this._cells.find((c) => c.key === what.cell), values);
+    const facade = what.facade && this._plant.facades.find((f) => f.id === what.facade);
+    if (facade) return this._facadeModel(facade, values);
+    const cell = what.cell && this._cells.find((c) => c.key === what.cell);
+    return cell ? this._cellModel(cell, values) : null;
   }
 
   _todayModel({ delivered, remaining, tomorrow, over }) {
@@ -968,7 +986,9 @@ export class BrightSideCard extends Base {
     const words = this._words;
     if (!this._hass.user?.is_admin || !this._shading) return [];
     const send = (action) => async () => {
-      this._note = await this.correct(cell, action);
+      const said = await this.correct(cell, action);
+      // Somebody may have gone on to another panel meanwhile.
+      if (this._opened?.cell === cell.key) this._note = said;
       this._render();
     };
     const name = this._title(cell);
@@ -980,8 +1000,9 @@ export class BrightSideCard extends Base {
   }
 
   /**
-   * What is asked before a correction. Neither can be taken back: what was
-   * learned until then is gone.
+   * What is asked before a correction. Neither has an undo: "normal" holds until
+   * later sunny days say otherwise (ADR-0004), and learning again deletes
+   * everything that was learned about the panel.
    */
   question(action, name) {
     const words = this._words;
@@ -1027,8 +1048,9 @@ export class BrightSideCard extends Base {
     const from = Math.max(sun?.from ?? day.start, day.start);
     const to = Math.min(sun?.to ?? day.end, day.end);
     const now = Date.now();
+    const dim = dimmed(this._hass.config, curveOf(forecast));
     const slots = barsOf(day, sensors, from, to, forecast ?? {}).map(({ time, value, ahead }) => ({
-      ...slotOf({ time, measured: ahead ? null : value, forecast: ahead ? value : null }, now, Boolean(forecast)),
+      ...slotOf({ time, measured: ahead ? null : value, forecast: ahead ? value : null, dim: dim(time) }, now, Boolean(forecast)),
       name: this._clock(time), compared: null, note: null,
     }));
     const best = slots.reduce((a, b) => ((b.measured ?? -1) > (a?.measured ?? -1) ? b : a), null);

@@ -6,7 +6,7 @@
 import { Chart, CHART_STYLE } from './chart.js';
 import { COLORS, DARK_COLORS, PAGE_COLORS, PAGE_DARK_COLORS } from './colors.js';
 import { icon, mark } from './icons.js';
-import { button, keep, LOOK } from './look.js';
+import { back, button, keep, LOOK, withdraw } from './look.js';
 import { html } from './picture.js';
 
 export const DIALOG_TAG = 'bright-side-dialog';
@@ -65,6 +65,8 @@ export class BrightSideDialog extends Base {
   showDialog(params) {
     if (this._dialog?.open) this.closeDialog();
     this._params = params;
+    // Asked now: what is rebuilt meanwhile is in no document any more.
+    this._around = params.opener?.getRootNode?.();
     // Newer versions of Home Assistant add the element after this call.
     if (this.isConnected) this._show();
   }
@@ -82,9 +84,10 @@ export class BrightSideDialog extends Base {
     const params = this._params;
     if (!params) return true;
     this._params = null;
+    withdraw();
     this._dialog?.close();
     params.closed();
-    params.opener?.focus?.({ preventScroll: true });
+    back(params.opener, this._around)?.focus?.({ preventScroll: true });
     this.dispatchEvent(new CustomEvent('dialog-closed', { bubbles: true, composed: true, detail: { dialog: DIALOG_TAG } }));
     return true;
   }

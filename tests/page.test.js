@@ -4,8 +4,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { placeOf as addressOf } from '../custom_components/bright_side/frontend/bright-side-page.js';
 import { placeOf, slotOf, topOf } from '../custom_components/bright_side/frontend/chart.js';
-import { arrangedConfig, isArranged, withoutArrangement } from '../custom_components/bright_side/frontend/config.js';
-import { courseOf, curveOf, hitsOf } from '../custom_components/bright_side/frontend/page-course.js';
+import { curveOf } from '../custom_components/bright_side/frontend/day.js';
+import { arrangedConfig, isArranged, withoutArrangement, withoutGone } from '../custom_components/bright_side/frontend/config.js';
+import { courseOf, hitsOf } from '../custom_components/bright_side/frontend/page-course.js';
 import { energiesOf, loadPeriod, spanOf, tableOf } from '../custom_components/bright_side/frontend/page-periods.js';
 import { reviewOf, verdictOf } from '../custom_components/bright_side/frontend/page-review.js';
 import { frameOf, lettersOf, mapOf, reachOf, summaryOf } from '../custom_components/bright_side/frontend/page-sky.js';
@@ -193,6 +194,18 @@ describe('the charts', () => {
     expect(courseOf(new Map())).toEqual([]);
   });
 
+  it('miss nothing at the edges of the day, where inverters sleep', () => {
+    const at = (h) => START + h * 60 * MINUTE;
+    // In mid June the sun is 5 degrees high at 4:30 and at 19:35.
+    const curve = curveOf(Object.fromEntries(Array.from({ length: 96 }, (_, i) => [new Date(at(i / 4)).toISOString(), i < 16 || i >= 81 ? 0 : i < 22 ? 10 : 2000])));
+    const day = { start: START, steps: 22 * 12, series: { a: Array.from({ length: 22 * 12 }, (_, i) => (i >= 72 && i < 144 ? 900 : i >= 156 && i < 216 ? 900 : null)) } };
+    const hours = (place) => courseOf(curve, { day, ids: ['a'], now: at(22), place }).filter((s) => s.unknown).map((s) => (s.time - START) / MINUTE / 60);
+    // Left are the hole at noon and the evening while the sun is still high.
+    expect(hours(PLACE)).toEqual([5.5, 5.75, 12, 12.25, 12.5, 12.75, 18, 18.25, 18.5, 18.75, 19, 19.25]);
+    // Without a place only what is expected tells.
+    expect(hours()).toEqual([5.5, 5.75, 12, 12.25, 12.5, 12.75, 18, 18.25, 18.5, 18.75, 19, 19.25, 19.5, 19.75, 20]);
+  });
+
   it('say how the forecast leans', () => {
     const days = [{ left_out: null }, { left_out: 'curtailed' }, { left_out: 'missing' }, { left_out: null }];
     expect(hitsOf({ window: 30, days, error: 0.1, bias: 0.05 })).toMatchObject({ counted: 2, throttled: 1, incomplete: 1, leans: 'high' });
@@ -255,6 +268,22 @@ describe('the map of the shade', () => {
     expect(summaryOf({ '18/5': 0.05 }, south, grid).strongest).toBeNull();
     expect(lettersOf(225)).toEqual(['south', 'west']);
     expect(lettersOf(359)).toEqual(['north']);
+  });
+});
+
+describe('an arrangement of a plant that has lost something', () => {
+  it('keeps the rest, in the same order', () => {
+    const config = {
+      rotate: 90,
+      surfaces: { south_roof: { mirror: true, panels: { 1.1: [2, 1], 9.9: [3, 1] } }, garage: { panels: { 7: [1, 1] } }, shed: { columns: 2 } },
+      obstacles: [{ type: 'chimney', surface: 'shed' }, { type: 'window', surface: 'garage' }],
+      hidden_facades: ['south', 'gone'],
+    };
+    expect(JSON.stringify(withoutGone(config, GABLE))).toBe(JSON.stringify({
+      rotate: 90, surfaces: { south_roof: { mirror: true, panels: { 1.1: [2, 1] } } }, obstacles: [{ type: 'window', surface: 'garage' }],
+      hidden_facades: ['south'],
+    }));
+    expect(withoutGone({ surfaces: { shed: {} }, obstacles: [], hidden_facades: ['gone'] }, GABLE)).toEqual({});
   });
 });
 

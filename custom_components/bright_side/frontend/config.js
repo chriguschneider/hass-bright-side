@@ -117,6 +117,28 @@ export function byId(config, surfaces) {
   return next;
 }
 
+/**
+ * An arrangement without what the plant no longer has, in the order in which the
+ * integration returns it (`current` in arrangement.py).
+ */
+export function withoutGone(config, { surfaces, facades = [] }) {
+  const named = (key, all) => all.filter(({ id, name }) => id === key || name === key);
+  const next = { ...config };
+  if (config.surfaces) {
+    next.surfaces = Object.fromEntries(Object.entries(config.surfaces).flatMap(([key, { panels = {}, ...changes }]) => {
+      const meant = named(key, surfaces);
+      const places = Object.entries(panels).filter(([label]) => meant.some((s) => s.panels.some((p) => p.label === label)));
+      if (places.length) changes.panels = Object.fromEntries(places);
+      return meant.length && !isEmpty(changes) ? [[key, changes]] : [];
+    }));
+    if (isEmpty(next.surfaces)) delete next.surfaces;
+  }
+  if (config.obstacles) next.obstacles = config.obstacles.filter((o) => named(o.surface, surfaces).length);
+  if (config.hidden_facades) next.hidden_facades = config.hidden_facades.filter((key) => named(key, facades).length);
+  for (const key of ['obstacles', 'hidden_facades']) if (!next[key]?.length) delete next[key];
+  return next;
+}
+
 const DEFAULTS = (value) =>
   value === undefined || value === null || value === false || value === '' ||
   (Array.isArray(value) && value.every((v) => v === 0)) ||

@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from http import HTTPStatus
+from types import MappingProxyType
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 from homeassistant.components import frontend
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigEntryState, ConfigSubentry
 from homeassistant.const import EVENT_PANELS_UPDATED
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
@@ -399,6 +400,41 @@ async def test_nonsense_is_not_stored(
     reply = await _store(client, sunny_plant, arrangement)
     assert reply["error"]["code"] == "invalid_format"
     assert await _stored(client) == {}
+
+
+async def test_a_draft_may_still_have_what_is_gone(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """Somebody removed a surface while another window was arranging it."""
+    surface = next(s for s in SUBENTRIES if s["subentry_id"] == "back")
+    shed = ConfigSubentry(
+        data=MappingProxyType(dict(surface["data"])),
+        subentry_type=surface["subentry_type"],
+        title="Shed",
+        unique_id=None,
+    )
+    hass.config_entries.async_add_subentry(sunny_plant, shed)
+    await hass.async_block_till_done()
+    hass.config_entries.async_remove_subentry(sunny_plant, shed.subentry_id)
+    await hass.async_block_till_done()
+
+    client = await hass_ws_client(hass)
+    reply = await _store(
+        client,
+        sunny_plant,
+        {
+            "surfaces": {shed.subentry_id: {"columns": 2}, "roof": {"mirror": True}},
+            "obstacles": [{**CHIMNEY, "surface": shed.subentry_id}, CHIMNEY],
+        },
+    )
+    expected = {
+        "surfaces": {"roof": {"mirror": True}},
+        "obstacles": [{**CHIMNEY, "surface": "back"}],
+    }
+    assert reply["result"] == expected
+    assert await _stored(client) == expected
 
 
 async def test_an_unknown_surface_is_refused(

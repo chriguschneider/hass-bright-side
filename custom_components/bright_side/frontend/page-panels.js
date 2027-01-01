@@ -11,6 +11,8 @@ export class PanelsTab {
   period = 'today';
   // Of a period before today: { from, to, days, energy }, or an error.
   past = null;
+  // When the chosen period could not be read: { round }, that of the page.
+  missed = null;
 
   constructor(page) {
     this.page = page;
@@ -26,18 +28,20 @@ export class PanelsTab {
 
   choose(period) {
     this.period = period;
+    this.missed = null;
     this.update();
   }
 
   /** Ask for a period once; the values shown stay until the answer is there. */
   async load(period) {
-    const { insight, hass } = this.page;
+    const { insight, hass, round } = this.page;
     const ids = insight.cells.map((c) => c.power).filter(Boolean);
     try {
       const past = await loadPeriod(hass, ids, PERIODS[period]);
-      if (this.period === period) this.past = { period, ...past };
+      if (this.period === period) Object.assign(this, { past: { period, ...past }, missed: null });
     } catch (error) {
       console.warn('bright-side-page: no values of past days', error);
+      if (this.period === period) this.missed = { round };
       // What was read before is still true.
       if (this.period === period && !(this.past?.period === period && !this.past.failed)) this.past = { period, failed: true, energy: new Map() };
     }
@@ -47,6 +51,9 @@ export class PanelsTab {
   update() {
     this.choice.show(this.period);
     if (this.period === 'today') return void this.show();
+    // States arrive every few seconds. What failed is asked again by its button,
+    // or when the page reads everything anew.
+    if (this.missed && this.missed.round === this.page.round) return void this.show();
     // Not the values of another period under the name of this one.
     if (this.past?.period !== this.period) this.wait();
     this.load(this.period);

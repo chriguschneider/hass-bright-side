@@ -49,8 +49,9 @@ what they mean here:
   tabs are at the bottom; up to 940 px they leave out their symbols. The width is
   that of the page, not of the window: the sidebar may take a third of it.
 - *Today* begins with one sentence about how things are, then *Needs you* when
-  there is something, then the rest. On a phone *Needs you* lists two panels and
-  a button for more, so that the house is not pushed out of reach. Their number
+  there is something, then the rest. On a phone *Needs you* lists two entries
+  and a button for more, so that the house is not pushed out of reach; exactly
+  three are all shown, as the third takes no more room than the button. Their number
   is on the tab *Today*, whichever tab is open.
 - Light blue with a check is fine, orange with an exclamation mark is a notice,
   red with a cross is a problem: no panel reports although it is light. A question
@@ -99,7 +100,8 @@ ADR-0011, where the configuration of a card was the only place:
 - Only what differs from the automatic layout is stored, as in a card. An
   empty arrangement is the automatic one.
 - The server checks it with the rules of the card, and stores surfaces by their
-  ID. What belongs to a surface or panel that is gone is left out.
+  ID. What belongs to a surface or panel that is gone is left out, also of what
+  another window still has in its draft. A name nobody has is refused.
 - What is saved is checked strictly, what is read from the store is not: a part that
   this version does not know or cannot read is left out, and everything beside it
   stays. The file keeps it until somebody saves, so going back a version and forward
@@ -124,7 +126,9 @@ would have been a second way to write the same thing.
   `page.py`). Home Assistant leaves a page that is gone for a moment.
 - **An arrangement that is not saved yet outlives the page and its areas** (`page-arrange.js`). Home
   Assistant builds the page anew when somebody comes back to it. A reload of the
-  browser loses it. *Discard* works at once and can be undone.
+  browser loses it. *Discard* works at once and can be undone. When somebody else
+  saves another arrangement meanwhile, the page says so, and *Save* asks before it
+  takes the place of that one.
 
 **The verdict looks at the whole day** (`page-review.js`). The card marks a
 panel that is weak at this moment, which a cloud can do. The page asks for half

@@ -16,7 +16,7 @@ import { languageOf } from './format.js';
 import { holdWhile } from './fresh.js';
 import { icon } from './icons.js';
 import { isHidden, layoutOf, STEP } from './layout.js';
-import { button, failure, gently, LOOK, outcome, shapes } from './look.js';
+import { button, failure, gently, isPlain, LOOK, outcome, shapes, withdraw } from './look.js';
 import { cellKey, html, Picture, PICTURE_STYLE, svg } from './picture.js';
 import { textFor } from './text.js';
 
@@ -138,6 +138,7 @@ export class BrightSideCardEditor extends Base {
 
   disconnectedCallback() {
     this._letGo?.();
+    withdraw();
     window.removeEventListener(PLANT_CHANGED, this._reread);
   }
 
@@ -586,7 +587,7 @@ export class BrightSideCardEditor extends Base {
       event.preventDefault();
       return void this._tap(item, true);
     }
-    const arrow = ARROWS[event.key];
+    const arrow = isPlain(event) && ARROWS[event.key];
     // Only what was chosen moves; otherwise the keys keep scrolling the page.
     if (!arrow || FIXED.includes(item.kind) || JSON.stringify(item) !== JSON.stringify(this._chosen)) return;
     event.preventDefault();

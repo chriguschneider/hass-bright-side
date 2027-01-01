@@ -2,6 +2,7 @@
 // chart, the tabs, and the areas of the setup.
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BrightSideCard } from '../custom_components/bright_side/frontend/bright-side-card.js';
 import { BrightSideCardEditor } from '../custom_components/bright_side/frontend/bright-side-card-editor.js';
 import { BrightSidePage } from '../custom_components/bright_side/frontend/bright-side-page.js';
 import { Chart } from '../custom_components/bright_side/frontend/chart.js';
@@ -10,6 +11,8 @@ import { button, keep, neighbour } from '../custom_components/bright_side/fronte
 import { choice, toggle } from '../custom_components/bright_side/frontend/page-parts.js';
 import { AREAS, SetupTab } from '../custom_components/bright_side/frontend/page-setup.js';
 import { PAGE_LANGUAGES, pageTextFor } from '../custom_components/bright_side/frontend/page-text.js';
+import { TodayTab } from '../custom_components/bright_side/frontend/page-today.js';
+import { BrightSideDialog } from '../custom_components/bright_side/frontend/popup.js';
 import { LANGUAGES, textFor } from '../custom_components/bright_side/frontend/text.js';
 import { GABLE } from './card_plants.js';
 import { fakeDom, FakeElement } from './fake_dom.js';
@@ -67,6 +70,145 @@ describe('a button', () => {
     FakeElement.asked.close();
     await settle();
     expect(run).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a question', () => {
+  const sure = { question: 'Delete it?', text: 'It is gone.', no: 'No', yes: 'Yes' };
+  const model = (buttons = []) => ({ title: 'Panel', chart: null, rows: [], note: '', mark: null, buttons });
+  const popup = (params) => {
+    const element = Object.assign(new BrightSideDialog(), { shadowRoot: new FakeElement('root'), isConnected: true, dispatchEvent: vi.fn() });
+    element.showDialog({ words: textFor('en'), opened: vi.fn(), closed: vi.fn(), model: model(), ...params });
+    return element;
+  };
+
+  it('goes with its pop-up, as a no', async () => {
+    const run = vi.fn();
+    const element = popup({ model: model([{ name: 'forget', text: 'Forget', sure, run }]) });
+    element._parts.buttons.press('Forget');
+    const { asked } = FakeElement;
+    element.closeDialog();
+    asked.press('Yes');
+    await settle();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['another tab', (page) => page.start()],
+    ['another page', (page) => page.disconnectedCallback()],
+  ])('goes with its tab, as a no: %s', async (_, go) => {
+    const page = Object.assign(new BrightSidePage(), {
+      _hass: { user: { is_admin: true } }, _route: { path: '/today' }, tab: 'shade', plantId: null, card: {}, size: { disconnect: vi.fn() },
+      showTabs: vi.fn(), update: vi.fn(), scrollIntoView: vi.fn(),
+    });
+    const run = vi.fn();
+    button({ text: 'Forget', sure, run }).click();
+    const { asked } = FakeElement;
+    go(page);
+    asked.press('Yes');
+    await settle();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('goes with the editor, as a no', async () => {
+    const run = vi.fn();
+    button({ text: 'Remove', sure, run }).click();
+    const { asked } = FakeElement;
+    new BrightSideCardEditor().disconnectedCallback();
+    asked.press('Yes');
+    await settle();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('is asked only when there is something to ask', async () => {
+    const run = vi.fn();
+    let ask = null;
+    const save = button({ text: 'Save', sure: () => ask, run });
+    save.click();
+    await settle();
+    expect([run.mock.calls.length, FakeElement.asked]).toEqual([1, null]);
+    ask = sure;
+    save.click();
+    await settle();
+    expect(run).toHaveBeenCalledTimes(1);
+    FakeElement.asked.press('Yes');
+    await settle();
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it('and a pop-up give the focus to the row that took the place of the one they came from', () => {
+    const row = new FakeElement('button');
+    row.dataset.focus = 'panel';
+    const now = new FakeElement('button');
+    const root = Object.assign(new FakeElement('root'), { querySelector: (what) => (what === '[data-focus="panel"]' ? now : null) });
+    row.getRootNode = () => (row.isConnected ? root : row);
+    const element = popup({ opener: row });
+    row.isConnected = false;
+    element.closeDialog();
+    expect(FakeElement.focused).toBe(now);
+  });
+});
+
+describe('a key with Alt, Ctrl or Meta', () => {
+  it.each(['altKey', 'ctrlKey', 'metaKey'])('belongs to browser and system: %s', (held) => {
+    const event = (root, target) => {
+      const key = Object.assign(new Event('keydown', { cancelable: true }), { key: 'ArrowLeft', [held]: true });
+      Object.defineProperty(key, 'target', { value: target });
+      root.dispatchEvent(key);
+      return key.defaultPrevented;
+    };
+    const run = vi.fn();
+    const group = choice({ label: 'Period', options: [['today', 'Today'], ['week', '7 days']], run });
+    const chart = new Chart();
+    chart.update({ slots: [{ name: '8:00', measured: 1 }], top: 1, unit: 'W', ticks: [], write: String, label: '', names: {} });
+    expect([event(group.root, group.root.children[0]), event(chart.plot, chart.plot), run.mock.calls.length, chart.at]).toEqual([false, false, 0, null]);
+
+    const page = Object.assign(new BrightSidePage(), { nav: new FakeElement('div'), navigate: vi.fn() });
+    const links = [new FakeElement('a'), new FakeElement('a')];
+    page.nav.append(...links);
+    for (const link of links) link.closest = () => link;
+    const preventDefault = vi.fn();
+    page.key({ key: 'ArrowLeft', [held]: true, target: links[1], preventDefault });
+    const card = Object.assign(new BrightSideCard(), { _range: { from: 0, home: 1e7, to: 2e7 }, _track: [{ x: 0 }, { x: 1 }], _sun: { up: true }, _show: vi.fn() });
+    card._key({ key: 'ArrowLeft', [held]: true, preventDefault, stopPropagation: vi.fn() });
+    const editor = Object.assign(new BrightSideCardEditor(), { _itemAt: () => ({ kind: 'surface' }), _chosen: { kind: 'surface' }, _find: () => ({}), _shift: vi.fn() });
+    editor._key({ key: 'ArrowLeft', [held]: true, preventDefault });
+    expect([page.navigate, card._show, editor._shift, preventDefault].map((f) => f.mock.calls.length)).toEqual([0, 0, 0, 0]);
+  });
+});
+
+describe('what came of a button on the first tab', () => {
+  const tabWith = () => {
+    vi.useFakeTimers({ now: 0 });
+    const cell = { key: 'a', label: '1.1', surface: { name: 'Roof' } };
+    const page = { words: textFor('en'), update: vi.fn(), card: { correct: async () => ({ ok: true, text: 'Stored.' }) } };
+    const tab = new TodayTab(page);
+    for (const name of ['fillVerdict', 'fillLooks', 'fillDay', 'fillData']) tab[name] = vi.fn();
+    Object.assign(page, { insight: { values: {}, cells: [] }, review: { looks: [] } });
+    return { tab, cell };
+  };
+  afterEach(() => vi.useRealTimers());
+
+  it('is gone after a few minutes', async () => {
+    const { tab, cell } = tabWith();
+    await tab.accept(cell);
+    vi.setSystemTime(60_000);
+    tab.update();
+    expect(tab.note.said).toMatch(/Roof 1.1: Stored/);
+    vi.setSystemTime(4 * 60_000);
+    tab.update();
+    expect(tab.note.said).toBe('');
+  });
+
+  it('is gone with the tab', async () => {
+    const { tab, cell } = tabWith();
+    await tab.accept(cell);
+    const page = Object.assign(new BrightSidePage(), {
+      _hass: { user: {} }, _route: { path: '/panels' }, tab: 'today', plantId: null, card: {}, showTabs: vi.fn(), update: vi.fn(), scrollIntoView: vi.fn(),
+    });
+    page.tabs.set('today', tab);
+    page.start();
+    expect(tab.note.said).toBe('');
   });
 });
 

@@ -8,7 +8,7 @@ import { PLANT_CHANGED } from '../custom_components/bright_side/frontend/changes
 import { Arrange } from '../custom_components/bright_side/frontend/page-arrange.js';
 import { PanelsTab } from '../custom_components/bright_side/frontend/page-panels.js';
 import { cellsOf } from '../custom_components/bright_side/frontend/values.js';
-import { GABLE } from './card_plants.js';
+import { GABLE, STRINGS } from './card_plants.js';
 import { fakeDom, FakeElement } from './fake_dom.js';
 
 const MINUTE = 60_000;
@@ -234,7 +234,111 @@ describe('a period of the past', () => {
   });
 });
 
+describe('a period that cannot be read', () => {
+  it('is asked for again by its button and with everything else, not with every state', async () => {
+    const callWS = vi.fn().mockRejectedValue(new Error('broken'));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const page = {
+      words: (key) => key, number: String, round: 1, hass: { callWS, config: { time_zone: 'UTC' }, locale: { language: 'en' } },
+      insight: { cells: cellsOf(STRINGS), settled: true, day: {}, values: { kwh: new Map() } }, review: { looks: [] },
+    };
+    const tab = new PanelsTab(page);
+    const asked = async (what) => {
+      callWS.mockClear();
+      what();
+      await settle();
+      return callWS.mock.calls.length;
+    };
+    expect(await asked(() => tab.choose('week'))).toBe(1);
+    expect(await asked(() => tab.update())).toBe(0);
+    expect(tab.instead.said).toMatch(/noPastError/);
+    expect(await asked(() => tab.instead.press('again'))).toBe(1);
+    expect(await asked(() => tab.update())).toBe(0);
+    page.round++;
+    expect(await asked(() => tab.update())).toBe(1);
+    expect(await asked(() => tab.update())).toBe(0);
+    expect(await asked(() => tab.choose('yesterday'))).toBe(1);
+    callWS.mockResolvedValue({});
+    expect(await asked(() => tab.instead.press('again'))).toBe(1);
+    expect(tab.instead.said).toBe('');
+    vi.restoreAllMocks();
+  });
+});
+
 describe('an arrangement that is not saved', () => {
+  const tabWith = (arrangement) => {
+    vi.stubGlobal('CSS', { escape: String });
+    vi.stubGlobal('document', { ...document, createElement: (name) => Object.assign(new FakeElement(name), { setConfig: vi.fn() }) });
+    const page = {
+      words: (key) => key, card: { arrange: vi.fn() }, insight: { plant: { ...PLANT, arrangement } },
+      hass: { callWS: vi.fn(async ({ arrangement: sent }) => sent) },
+    };
+    const tab = new Arrange(page);
+    return {
+      page, tab,
+      change: (config) => tab.editor.dispatchEvent(Object.assign(new Event('config-changed'), { detail: { config } })),
+      becomes: (plant) => {
+        page.insight = { plant: { ...page.insight.plant, ...plant } };
+        tab.update();
+      },
+    };
+  };
+
+  it('loses what the plant has lost, and keeps the rest', async () => {
+    const garage = { garage: { columns: 2 } };
+    const { page, tab, change, becomes } = tabWith({ surfaces: garage });
+    change({ surfaces: { ...garage, south_roof: { mirror: true } } });
+    becomes({ surfaces: GABLE.surfaces.filter((s) => s.id !== 'garage'), arrangement: {} });
+    expect(tab.draft).toEqual({ surfaces: { south_roof: { mirror: true } } });
+    expect(tab.editor.setConfig).toHaveBeenLastCalledWith(tab.draft);
+    // Nobody saved anything, so there is nothing to ask.
+    expect(tab.note.said).toBe('unsaved');
+    tab.save.click();
+    await settle();
+    expect(page.hass.callWS).toHaveBeenCalledWith(expect.objectContaining({ arrangement: { surfaces: { south_roof: { mirror: true } } } }));
+  });
+
+  it('says when another one was saved meanwhile, and asks before it replaces it', async () => {
+    const { page, tab, change, becomes } = tabWith({});
+    change({ rotate: 90 });
+    expect(tab.note.said).toBe('unsaved');
+    becomes({ arrangement: { rotate: 180 } });
+    expect(tab.note.said).toMatch(/unsavedOther/);
+    // Also after something else was changed, and on a page that was built anew.
+    change({ rotate: 270 });
+    expect(tab.note.said).toMatch(/unsavedOther/);
+    expect(new Arrange(page).note.said).toMatch(/unsavedOther/);
+
+    tab.save.click();
+    FakeElement.asked.press('replaceNo');
+    await settle();
+    expect(page.hass.callWS).not.toHaveBeenCalled();
+    tab.save.click();
+    FakeElement.asked.press('replaceYes');
+    await settle();
+    expect(page.hass.callWS).toHaveBeenCalledTimes(1);
+    expect([tab.note.children.at(-1).textContent, tab.stored]).toEqual(['saved', { rotate: 270 }]);
+
+    // What comes back from one's own saving is not somebody else.
+    change({ rotate: 90 });
+    becomes({ arrangement: { rotate: 270 } });
+    FakeElement.asked = null;
+    tab.save.click();
+    await settle();
+    expect([FakeElement.asked, page.hass.callWS.mock.calls.length]).toEqual([null, 2]);
+  });
+
+  it('shows the other one after it was discarded', () => {
+    const { tab, change, becomes } = tabWith({});
+    change({ rotate: 90 });
+    becomes({ arrangement: { rotate: 180 } });
+    tab.discard.click();
+    expect(tab.editor.setConfig).toHaveBeenLastCalledWith({ rotate: 180 });
+    tab.undo.click();
+    expect(tab.note.said).toMatch(/unsavedOther/);
+    tab.discard.click();
+  });
+
   it('keeps the window open until it is saved, discarded or changed back', async () => {
     const holders = globalThis[Symbol.for('bright-side-holders')];
     const held = () => [...holders].some((reason) => reason());

@@ -2,9 +2,9 @@
 // today and tomorrow on the one of the forecast.
 
 import { placeOf, ticksOf } from './chart.js';
-import { numberOf } from './day.js';
+import { curveOf, numberOf } from './day.js';
 import { clockIn } from './format.js';
-import { courseOf, curveOf } from './page-course.js';
+import { courseOf } from './page-course.js';
 import { failure } from './page-parts.js';
 import { html } from './picture.js';
 
@@ -14,8 +14,9 @@ export const isChosen = ({ info, insight }) => Boolean(info?.forecast ?? insight
 /** The quarters of today or tomorrow. */
 export function slotsOf({ insight, hass }, name) {
   const curve = curveOf(hass.states[insight.plant.forecast[name]]?.attributes?.watts);
-  if (name !== 'today') return courseOf(curve);
-  return courseOf(curve, { day: insight.day, ids: insight.cells.map((c) => c.power).filter(Boolean) });
+  const place = hass.config;
+  if (name !== 'today') return courseOf(curve, { place });
+  return courseOf(curve, { day: insight.day, ids: insight.cells.map((c) => c.power).filter(Boolean), place });
 }
 
 /** "about 12.3 kWh" for a whole day, or nothing. */

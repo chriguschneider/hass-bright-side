@@ -14,6 +14,8 @@ const LATE = 180;
 // How many panels are listed at once. On a phone the house comes below them
 // and has to stay within reach.
 const FEW = { small: 2, wide: 4 };
+// How long it stays there what came of a button, in milliseconds.
+const TOLD = 3 * 60_000;
 
 const SOURCES = { open_meteo: 'Open-Meteo', meteoswiss: 'MeteoSwiss' };
 
@@ -23,6 +25,8 @@ const nameOf = ({ surface, label }) => (label ? `${surface.name} ${label}` : sur
 export class TodayTab {
   // Whether all panels that need a look are listed.
   all = false;
+  // Until when `note` is true enough to be there.
+  until = null;
 
   constructor(page) {
     this.page = page;
@@ -38,7 +42,14 @@ export class TodayTab {
     this.root = html('div', { className: 'side' }, this.day, this.data);
   }
 
+  /** Somebody goes to another tab. */
+  leave() {
+    this.until = null;
+    this.note.replaceChildren();
+  }
+
   update() {
+    if (this.until !== null && Date.now() >= this.until) this.leave();
     const { insight, review, lost, clock } = this.page;
     const { values, settled } = insight;
     this.fillVerdict(verdictOf(review, values, { settled, offline: lost && clock(lost) }));
@@ -111,6 +122,7 @@ export class TodayTab {
     const { ok, text } = await this.page.card.correct(cell, 'accept');
     // Outside of the box: the panel it is about may just have left it.
     this.note.replaceChildren(...outcome({ ok, text: `${nameOf(cell)}: ${text}` }));
+    this.until = Date.now() + TOLD;
     this.page.update();
   }
 

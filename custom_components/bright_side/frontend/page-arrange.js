@@ -3,14 +3,16 @@
 
 import { EDITOR_TAG } from './bright-side-card-editor.js';
 import { reasonOf } from './changes.js';
+import { withoutGone } from './config.js';
 import { holdWhile } from './fresh.js';
 import { icon, mark } from './icons.js';
 import { FORM_TAG } from './page-form.js';
 import { button } from './page-parts.js';
 import { html } from './picture.js';
 
-// What is not saved yet, by plant. Home Assistant builds the page anew when
-// somebody comes back to it, and the work should still be there.
+// What is not saved yet, by plant: { config, base }, `base` being what was stored
+// when it was begun. Home Assistant builds the page anew when somebody comes back
+// to it, and the work should still be there.
 const drafts = new Map();
 holdWhile(() => drafts.size > 0);
 
@@ -20,7 +22,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export const isDrafted = (plantId) => drafts.has(plantId);
 
 export class Arrange {
-  // What was discarded last, for as long as it can be brought back.
+  // The draft that was discarded last, for as long as it can be brought back.
   dropped = null;
 
   constructor(page) {
@@ -34,17 +36,23 @@ export class Arrange {
       createForm: () => document.createElement(FORM_TAG),
     });
     this.plantId = plantId;
-    this.stored = page.insight.plant.arrangement ?? {};
+    this.plant = page.insight.plant;
+    this.stored = this.plant.arrangement ?? {};
+    this.tidy();
     this.editor.setConfig(this.draft ?? this.stored);
     this.editor.hass = page.hass;
     this.editor.addEventListener('config-changed', (event) => {
       // Not for an editor of Home Assistant around this page.
       event.stopPropagation();
       this.dropped = null;
-      drafts.set(plantId, event.detail.config);
+      const base = drafts.get(plantId)?.base ?? this.stored;
+      drafts.set(plantId, { config: event.detail.config, base });
       this.show('unsaved');
     });
-    this.save = button({ text: words('save'), busy: words('saving'), className: 'main', run: () => this.store() });
+    this.save = button({
+      text: words('save'), busy: words('saving'), className: 'main', run: () => this.store(),
+      sure: () => this.overtaken && { question: words('replaceAsk'), text: words('replaceThen'), no: words('replaceNo'), yes: words('replaceYes') },
+    });
     this.discard = button({ text: words('discard'), run: () => this.drop() });
     this.undo = button({ text: words('undo'), className: 'plain', run: () => this.restore() });
     this.note = html('p', { className: 'note', tabIndex: -1, attributes: { role: 'status' } });
@@ -55,18 +63,37 @@ export class Arrange {
   }
 
   get draft() {
-    return drafts.get(this.plantId);
+    return drafts.get(this.plantId)?.config;
   }
 
   get changed() {
     return this.draft !== undefined && !same(this.draft, this.stored);
   }
 
+  /** Whether something else was stored since the draft was begun. */
+  get overtaken() {
+    return this.changed && !same(drafts.get(this.plantId).base, this.stored);
+  }
+
+  /** Take out of the draft what the plant no longer has. Whether there was any. */
+  tidy() {
+    const draft = drafts.get(this.plantId);
+    if (!draft) return false;
+    const [config, base] = [draft.config, draft.base].map((a) => withoutGone(a, this.plant));
+    drafts.set(this.plantId, { config, base });
+    return !same(config, draft.config);
+  }
+
   update() {
     this.editor.hass = this.page.hass;
+    const { plant } = this.page.insight;
+    if (plant === this.plant) return;
+    this.plant = plant;
+    const less = this.tidy();
+    if (less) this.editor.setConfig(this.draft);
     // Saved in another window: followed, unless something is being changed here.
-    const stored = this.page.insight.plant.arrangement ?? {};
-    if (same(stored, this.stored)) return;
+    const stored = plant.arrangement ?? {};
+    if (same(stored, this.stored)) return void (less && this.show('unsaved'));
     this.dropped = null;
     if (!this.changed) return void this.take(stored, null);
     this.stored = stored;
@@ -80,8 +107,9 @@ export class Arrange {
     const { changed } = this;
     this.save.hidden = this.discard.hidden = !changed;
     this.undo.hidden = !this.dropped;
-    const text = said === 'unsaved' && !changed ? '' : said ? this.page.words(said, values) : '';
-    const sign = { saved: () => icon('ok'), notSaved: () => mark('problem') }[said];
+    if (said === 'unsaved') said = !changed ? null : this.overtaken ? 'unsavedOther' : said;
+    const text = said ? this.page.words(said, values) : '';
+    const sign = { saved: () => icon('ok'), unsavedOther: () => mark('notice'), notSaved: () => mark('problem') }[said];
     this.note.replaceChildren(...(text ? [...(sign ? [sign()] : []), html('span', { textContent: text })] : []));
     this.bar.classList.toggle('nothing', !changed && !text);
   }
@@ -97,15 +125,15 @@ export class Arrange {
   }
 
   drop() {
-    this.dropped = this.draft;
+    this.dropped = drafts.get(this.plantId);
     this.take(this.stored, 'discarded');
   }
 
   restore() {
-    const draft = this.dropped;
+    drafts.set(this.plantId, this.dropped);
     this.dropped = null;
-    drafts.set(this.plantId, draft);
-    this.editor.setConfig(draft);
+    this.tidy();
+    this.editor.setConfig(this.draft);
     this.show('unsaved');
     this.save.focus({ preventScroll: true });
   }
@@ -120,6 +148,7 @@ export class Arrange {
       else {
         // Somebody went on while it was being saved.
         this.stored = stored;
+        if (this.draft) drafts.set(this.plantId, { config: this.draft, base: stored });
         this.show('unsaved');
       }
       this.page.card.arrange(stored);

@@ -159,6 +159,11 @@ const EN = {
   discard: 'Discard',
   discarded: 'Discarded.',
   unsaved: 'Not saved yet.',
+  unsavedOther: 'Not saved yet. Meanwhile somebody saved another arrangement.',
+  replaceAsk: 'Replace the arrangement saved meanwhile?',
+  replaceThen: 'Somebody saved another arrangement while you changed yours. Yours takes its place. “Discard” shows the other one.',
+  replaceNo: 'Cancel',
+  replaceYes: 'Replace it',
   saved: 'Saved.',
   notSaved: 'Not saved: {value}',
 };
@@ -311,6 +316,11 @@ const DE = {
   discard: 'Verwerfen',
   discarded: 'Verworfen.',
   unsaved: 'Noch nicht gespeichert.',
+  unsavedOther: 'Noch nicht gespeichert. Inzwischen hat jemand eine andere Anordnung gespeichert.',
+  replaceAsk: 'Die inzwischen gespeicherte Anordnung ersetzen?',
+  replaceThen: 'Jemand hat eine andere Anordnung gespeichert, während du deine geändert hast. Deine tritt an ihre Stelle. «Verwerfen» zeigt die andere.',
+  replaceNo: 'Abbrechen',
+  replaceYes: 'Ersetzen',
   saved: 'Gespeichert.',
   notSaved: 'Nicht gespeichert: {value}',
 };

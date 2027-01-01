@@ -10,7 +10,7 @@ import { PLANT_CHANGED, reasonOf } from './changes.js';
 import { ask } from './day.js';
 import { clockIn, languageOf, numberIn } from './format.js';
 import { icon, logo, mark } from './icons.js';
-import { neighbour } from './look.js';
+import { isPlain, neighbour, withdraw } from './look.js';
 import { ForecastTab } from './page-forecast.js';
 import { PanelsTab } from './page-panels.js';
 import { button, empty, failure, keep, SETTINGS, shapes } from './page-parts.js';
@@ -59,6 +59,8 @@ export class BrightSidePage extends Base {
   lost = null;
   // How many entries "Needs you" has.
   count = 0;
+  // How often everything was read anew: what failed is asked for again then.
+  round = 0;
   number = (value, digits) => numberIn(this.hass, value, digits);
   clock = (time) => clockIn(this.hass, time);
   /** A link inside Home Assistant that does not load everything anew. */
@@ -129,6 +131,7 @@ export class BrightSidePage extends Base {
     clearInterval(this.timer);
     window.removeEventListener(PLANT_CHANGED, this.refresh);
     this.size.disconnect();
+    withdraw();
   }
 
   // --- Building ---------------------------------------------------------------
@@ -136,6 +139,8 @@ export class BrightSidePage extends Base {
   start() {
     if (!this._hass || !this._route) return;
     const { tab, area, plantId } = placeOf(this._route.path, this.admin);
+    if (tab !== this.tab || area !== this.area || plantId !== this.plantId) withdraw();
+    if (tab !== this.tab) this.tabs.get(this.tab)?.leave?.();
     if (!this.card || plantId !== this.plantId) {
       this.plantId = plantId;
       this.build();
@@ -237,6 +242,7 @@ export class BrightSidePage extends Base {
 
   /** Arrow keys, Home and End go through the tabs and open them. */
   key(event) {
+    if (!isPlain(event)) return;
     const links = [...this.nav.children];
     const next = neighbour(event.key, links, event.target.closest('[role=tab]'));
     if (next) next.focus();
@@ -269,6 +275,7 @@ export class BrightSidePage extends Base {
       if (info.value) this.showPlants(info.value.plants);
     }
     if (this.again || plantId !== this.plantId) return void this.refresh();
+    this.round++;
     this.update();
   };
 

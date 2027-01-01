@@ -43,7 +43,7 @@ export const LOOK = `
   .answer .symbol { width: 16px; height: 16px; }
   .answer:has(i.mark.problem) { padding: 8px 12px; border-radius: 8px; background: var(--bs-problem-soft); color: inherit; }
 
-  .failure { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px; border-radius: var(--bs-failure-corner, 8px); background: var(--bs-problem-soft); }
+  .failure { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px; border-radius: 8px; background: var(--bs-problem-soft); }
   .failure > span { flex: 1 1 180px; min-width: 0; }
   .failure small { display: block; font-size: 13px; }
   .shapes { display: grid; gap: 12px; animation: bs-appear 0.2s ${PATIENCE} backwards; }
@@ -84,8 +84,8 @@ export function keep(host, says, build) {
 
 /**
  * A button. While `run` is at work it turns, says `busy` and cannot be pressed
- * again. One with `sure` ({ question, text, no, yes }) asks before it does
- * anything; that is for what cannot be undone. `focus` names it, so that it
+ * again. One with `sure` ({ question, text, no, yes }, or a function that returns
+ * it or null) asks before it does anything; that is for what cannot be undone. `focus` names it, so that it
  * keeps the focus when its box is filled anew.
  */
 export function button({ text, label = text, symbol, sure, focus, busy = text, run, className = '' }) {
@@ -102,7 +102,8 @@ export function button({ text, label = text, symbol, sure, focus, busy = text, r
   };
   element.addEventListener('click', async () => {
     if (element.classList.contains('busy')) return;
-    if (sure && !(await ask(element, sure))) return;
+    const question = typeof sure === 'function' ? sure() : sure;
+    if (question && !(await ask(element, question))) return;
     const done = run(element);
     if (typeof done?.then !== 'function') return;
     work(true);
@@ -114,6 +115,15 @@ export function button({ text, label = text, symbol, sure, focus, busy = text, r
   });
   return element;
 }
+
+// How to take back the questions that are open.
+const asked = new Set();
+
+/**
+ * Close what is being asked, as a no: what it was asked from is going away. A
+ * question lies above everything and would outlive it.
+ */
+export const withdraw = () => [...asked].forEach((end) => end());
 
 /**
  * Ask before something that cannot be undone. Resolves to whether it may be
@@ -141,21 +151,28 @@ export function ask(opener, { question, text, no, yes, harmless = false }) {
         if (name === 'click' && event.target === dialog && beside(dialog, event)) dialog.close();
       });
     }
+    const end = () => {
+      asked.delete(end);
+      dialog.remove();
+      resolve(may);
+    };
     dialog.addEventListener('close', (event) => {
       event.stopPropagation();
-      dialog.remove();
+      // It was taken back, and the focus is somewhere else by now.
+      if (!asked.has(end)) return;
+      end();
       back(opener, inside)?.focus({ preventScroll: true });
-      resolve(may);
     });
+    asked.add(end);
     (inside.body ?? inside).append(dialog);
     dialog.showModal();
     keepIt.focus();
   });
 }
 
-/** The button a question came from, or the one that took its place meanwhile. */
-function back(opener, inside) {
-  if (opener.isConnected) return opener;
+/** What a question or a pop-up was opened from, or what took its place inside of `inside` meanwhile. */
+export function back(opener, inside) {
+  if (!opener || opener.isConnected) return opener;
   const { focus } = opener.dataset;
   return focus ? inside.querySelector(`[data-focus="${CSS.escape(focus)}"]`) : null;
 }
@@ -184,6 +201,9 @@ export function shapes(words, ...sizes) {
 
 /** What came of something, in its place. `said`: { ok, text }, or null for nothing. */
 export const outcome = (said) => (said?.text ? [said.ok ? icon('ok') : mark('problem'), html('span', { textContent: said.text })] : []);
+
+/** Whether a key is meant for the page: with one of these Alt goes back, and Ctrl or Meta belong to browser and system. */
+export const isPlain = ({ altKey, ctrlKey, metaKey }) => !(altKey || ctrlKey || metaKey);
 
 /**
  * The item a key moves to in a group where only one can be reached with Tab;

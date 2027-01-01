@@ -86,7 +86,7 @@ letter of the compass gives way to them.
 **The colour of a facade says how strongly the sun hits it** (`glow` in
 `values.js`): nothing up to 15° above the plane of the wall, all of it from
 60° on, times the direct light, which counts in full from 240 W/m² across the
-beam. The light of the sky is not in it: under clouds a wall is grey, however
+beam. The light of the sky is not in it: under clouds a wall is pale, however
 bright it is. The angle is the true one in space, so a high summer sun colours
 a south wall only faintly. The pop-up gives the W/m².
 
@@ -101,10 +101,12 @@ the back gesture its meaning.
 is a red line with a dot. So hatching is not free for anything else:
 
 - A panel in a **known shade** is darker and has a small shade symbol.
-- A **weak** panel keeps its colour and gets an orange corner. It has no frame: a
-  frame would say that it was chosen.
+- A **weak** panel keeps its colour and gets a small orange triangle in its top
+  corner. It has no frame: a frame would say that it was chosen.
 - A panel or facade whose sensor reports nothing in the light is hatched. At
-  night nothing is missing.
+  night nothing is missing, and neither in a quarter of an hour with the sun below
+  5° or with next to nothing expected: inverters sleep then, and the chart stays
+  blank.
 
 **What cannot be undone asks first, what can be undone happens at once**
 (`look.js`). Calling a shade normal and learning it again both overwrite what was

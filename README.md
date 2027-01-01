@@ -232,11 +232,12 @@ of your panels, with the sunny side of the house at the bottom.
   ends before the evening, nothing is said about what is still to come.
 - **Every panel** shows its power, after sunset its energy of the day.
 - **The bars around the house** are your facades: the stronger the orange, the
-  more directly the sun shines on them. Under clouds they stay grey.
+  more directly the sun shines on them. Under clouds they stay pale.
 - **Darker, with a small shade symbol** is a panel in a shade that Bright Side
-  has learned. An **orange corner** marks one that delivers less than two thirds
-  of the best panel of its surface without a known reason. **Hatched** always
-  means that nobody knows: a sensor that reports nothing, a gap in a chart.
+  has learned. A **small orange triangle** in its top corner marks one that
+  delivers less than two thirds of the best panel of its surface without a known
+  reason. **Hatched** always means that nobody knows: a sensor that reports
+  nothing, a gap in a chart.
 - **Tap** the numbers at the top, a panel or a facade for its course of the day
   and the details. What was measured is in full colour, what is expected is pale.
 
@@ -350,11 +351,11 @@ only administrators can change something.
 - **Shade** is what Bright Side has learned about every panel: from left to right
   the direction of the sun, upwards its height. The larger the square, the more
   sun is blocked. Hatched is not learned yet.
-- **Setup** lists what can be set and says how it is. *Arrange the house* puts
-  panels, dormers and chimneys in their place and adds facades, for the page and
-  for every card that has no arrangement of its own. Surfaces, forecast and
-  weather station lead to the settings of the integration. Beside it you can take
-  the page out of the sidebar again.
+- **Setup** is there for administrators only. It lists what can be set and says
+  how it is. *Arrange the house* puts panels, dormers and chimneys in their place
+  and adds facades, for the page and for every card that has no arrangement of its
+  own. Surfaces, forecast and weather station lead to the settings of the
+  integration. Beside it you can take the page out of the sidebar again.
 
 ### Closing a blind
 

@@ -1,7 +1,7 @@
 // Building blocks of the page: boxes, rows, and one of a few.
 
 import { icon, logo } from './icons.js';
-import { ask, button, neighbour, outcome } from './look.js';
+import { ask, button, isPlain, neighbour, outcome } from './look.js';
 import { html } from './picture.js';
 
 export { Chart, topOf } from './chart.js';
@@ -44,7 +44,7 @@ export function choice({ label, options, run }) {
   });
   const root = html('div', { className: 'choice', attributes: { role: 'radiogroup', 'aria-label': label } }, ...items);
   root.addEventListener('keydown', (event) => {
-    const next = neighbour(event.key, items, event.target);
+    const next = isPlain(event) && neighbour(event.key, items, event.target);
     if (!next) return;
     event.preventDefault();
     next.focus();

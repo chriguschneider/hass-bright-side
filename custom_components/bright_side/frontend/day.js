@@ -161,8 +161,9 @@ const shared = new Map();
 export function sharedDay(hass, sensors) {
   const key = JSON.stringify(sensors);
   const known = shared.get(key);
-  if (known && Date.now() - known.at < STEP_MS / 2) return known.promise;
-  const entry = { at: Date.now(), day: known?.day };
+  const start = midnight(new Date(), hass.config?.time_zone);
+  if (known?.start === start && Date.now() - known.at < STEP_MS / 2) return known.promise;
+  const entry = { at: Date.now(), start, day: known?.day };
   entry.promise = loadDay(hass, sensors, new Date(), known?.day).then(
     (day) => (entry.day = day),
     (error) => {
@@ -222,6 +223,27 @@ export function atSunrise(day, id, rise) {
 }
 
 const QUARTER = 3;
+// Inverters fall asleep in little light: with the sun below this many degrees,
+// where the engine does not trust the light either, and below this share of the
+// best expected quarter.
+const LOW_SUN = 5;
+const LITTLE = 0.02;
+
+/**
+ * A function that says whether a quarter of an hour has too little light to miss
+ * a value in it. `expected` is a Map time -> value.
+ */
+export function dimmed({ latitude, longitude } = {}, expected = new Map()) {
+  const little = LITTLE * Math.max(0, ...expected.values());
+  return (time) => {
+    if ((expected.get(time) ?? Infinity) <= little) return true;
+    return Number.isFinite(latitude) && Number.isFinite(longitude)
+      && sunAt(time + (QUARTER * STEP_MS) / 2, latitude, longitude).elevation < LOW_SUN;
+  };
+}
+
+/** A forecast { ISO time: value } as Map time -> value. */
+export const curveOf = (values) => new Map(Object.entries(values ?? {}).map(([at, value]) => [Date.parse(at), value]));
 
 /**
  * Bars of a quarter of an hour from `from` to `to`: { time, value, ahead }.
@@ -231,7 +253,7 @@ const QUARTER = 3;
  */
 export function barsOf(day, ids, from, to, forecast = {}) {
   const length = QUARTER * STEP_MS;
-  const ahead = new Map(Object.entries(forecast).map(([at, value]) => [Date.parse(at), value]));
+  const ahead = curveOf(forecast);
   const series = ids.map((id) => day.series[id] ?? []).map((raw) => ({ raw, whole: filled(raw) }));
   const bars = [];
   for (let time = day.start + Math.floor((from - day.start) / length) * length; time < to; time += length) {
@@ -283,6 +305,10 @@ export function incidence({ azimuth, elevation }, plane, tilt = 90) {
 
 // The upper edge of the sun is on the horizon, refraction included.
 const HORIZON = -0.833;
+
+/** Whether the sun is up. */
+export const isUp = (time, latitude, longitude) => sunAt(time, latitude, longitude).elevation >= HORIZON;
+
 // A sun that passes closer to the zenith than this is drawn as if the house
 // stood this many degrees away from it.
 const ZENITH = 10;

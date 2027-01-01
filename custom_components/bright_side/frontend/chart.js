@@ -2,7 +2,7 @@
 // is pale, a comparison is a dashed line, and what nobody knows is hatched:
 // never empty, never zero. "Now" is a red line with a dot.
 
-import { keep } from './look.js';
+import { isPlain, keep } from './look.js';
 import { html, svg } from './picture.js';
 
 const WIDTH = 1000;
@@ -56,15 +56,16 @@ const KEYS_OF = [...VALUES, 'unknown', 'note'];
  *
  * What is over is measured or unknown, what lies ahead expected or unknown.
  * `compared` is the forecast for what is over. Without any forecast nothing is
- * said about what lies ahead: that is not a hole in something known.
+ * said about what lies ahead: that is not a hole in something known. `dim` is
+ * whether there is too little light for a value; then none is missing.
  */
-export function slotOf({ time, measured = null, forecast = null }, now, hasForecast) {
+export function slotOf({ time, measured = null, forecast = null, dim = false }, now, hasForecast) {
   const over = time + QUARTER <= now - LATE;
   const value = measured === null && !over ? forecast : null;
   return {
     time, measured, expected: value,
     compared: time + QUARTER <= now ? forecast : null,
-    unknown: measured === null && value === null && (over || hasForecast),
+    unknown: !dim && measured === null && value === null && (over || hasForecast),
   };
 }
 
@@ -119,7 +120,7 @@ export class Chart {
     this.plot.addEventListener('blur', () => this.choose(null));
     this.plot.addEventListener('keydown', (event) => {
       const by = KEYS[event.key];
-      if (!by) return;
+      if (!by || !isPlain(event)) return;
       event.preventDefault();
       const last = this.model.slots.length - 1;
       const from = this.at ?? (by > 0 ? -1 : last + 1);
