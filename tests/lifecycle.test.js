@@ -162,7 +162,7 @@ describe('the editor', () => {
 
 describe('the page', () => {
   const put = (hass) => {
-    const page = Object.assign(new BrightSidePage(), { _hass: hass, picker: {}, update: vi.fn() });
+    const page = Object.assign(new BrightSidePage(), { _hass: hass, picker: {}, update: vi.fn(), classList: { toggle: vi.fn() } });
     page.connectedCallback();
     return page;
   };

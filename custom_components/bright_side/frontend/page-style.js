@@ -9,18 +9,29 @@ import { CHART_STYLE } from './chart.js';
 import { COLORS, DARK_COLORS, PAGE_COLORS, PAGE_DARK_COLORS } from './colors.js';
 import { LOOK } from './look.js';
 
-// The apps of Home Assistant tell the page what the phone covers.
+// What the phone covers (notch, bar at the bottom). Home Assistant 2026.8 and
+// newer keeps it free around a page, as a padding of the element the page is in;
+// the page must not add it again. Older ones do not, and the page is `bare`.
 const covered = (side) => `var(--safe-area-inset-${side}, env(safe-area-inset-${side}, 0px))`;
-const SIDES = `max(var(--bs-side), (100% - 1240px) / 2, ${covered('left')})`;
-const SIDES_END = `max(var(--bs-side), (100% - 1240px) / 2, ${covered('right')})`;
+const SIDES = 'max(var(--bs-side), (100% - 1240px) / 2, var(--bs-own-left))';
+const SIDES_END = 'max(var(--bs-side), (100% - 1240px) / 2, var(--bs-own-right))';
 const UNKNOWN = 'repeating-linear-gradient(135deg, var(--bs-soft-strong) 0 2px, transparent 2px 7px)';
 
 export const PAGE_STYLE = `
-  :host { display: flex; flex-direction: column; box-sizing: border-box; min-height: 100vh; min-height: 100dvh;
+  /* --bs-own-*: the edges the page keeps free itself. --bs-edge-*: those kept free
+     around it. The document scrolls, so what sticks has to stay clear of them. */
+  :host { display: flex; flex-direction: column; box-sizing: border-box; --bs-screen: 100vh;
+    --bs-own-top: 0px; --bs-own-bottom: 0px; --bs-own-left: 0px; --bs-own-right: 0px;
+    --bs-edge-top: var(--safe-area-inset-top, 0px); --bs-edge-bottom: var(--safe-area-inset-bottom, 0px);
+    min-height: calc(var(--bs-screen) - var(--bs-edge-top) - var(--bs-edge-bottom)); scroll-margin-top: var(--bs-edge-top);
     background: var(--primary-background-color); color: var(--primary-text-color);
     font-family: var(--ha-font-family-body, Roboto, system-ui, sans-serif); font-size: 15px; line-height: 1.4;
     -webkit-tap-highlight-color: transparent;${COLORS}${PAGE_COLORS}
-    --bs-below: 0px; --bs-side: 16px; --bs-gap: 16px; }
+    --bs-below: var(--bs-edge-bottom); --bs-side: 16px; --bs-gap: 16px; }
+  /* A second height with var() in it would not fall back. */
+  @supports (height: 100dvh) { :host { --bs-screen: 100dvh; } }
+  :host(.bare) { --bs-edge-top: 0px; --bs-edge-bottom: 0px; --bs-own-top: ${covered('top')}; --bs-own-bottom: ${covered('bottom')};
+    --bs-own-left: ${covered('left')}; --bs-own-right: ${covered('right')}; }
   :host(.dark) {${DARK_COLORS}${PAGE_DARK_COLORS} color-scheme: dark; }
   :host(.small) { --bs-gap: 12px; --bs-side: 12px; }
   :host(.below) { --bs-below: calc(65px + ${covered('bottom')}); }
@@ -34,8 +45,8 @@ export const PAGE_STYLE = `
   .muted, small { color: var(--secondary-text-color); }
 
   /* Around the tabs */
-  header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
-    padding: calc(8px + ${covered('top')}) ${SIDES_END} 8px ${SIDES}; background: var(--primary-background-color); }
+  header { position: sticky; top: var(--bs-edge-top); box-shadow: 0 calc(-1 * var(--bs-edge-top)) var(--primary-background-color); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+    padding: calc(8px + var(--bs-own-top)) ${SIDES_END} 8px ${SIDES}; background: var(--primary-background-color); }
   .menu { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: 0 -8px; padding: 0; border: 0;
     border-radius: 50%; background: none; color: inherit; cursor: pointer; }
   .menu .symbol { width: 24px; height: 24px; }
@@ -51,9 +62,10 @@ export const PAGE_STYLE = `
   select { font: inherit; color: inherit; min-height: 44px; min-width: 0; max-width: 260px; padding: 0 12px; border-radius: 8px;
     border: 1px solid var(--bs-field); background: var(--card-background-color); }
   header select { margin-inline-start: auto; }
-  :host(.below) .tabs { position: sticky; bottom: 0; z-index: 2; justify-content: center; gap: 0; margin-top: auto;
-    padding: 4px ${covered('right')} calc(4px + ${covered('bottom')}) ${covered('left')}; border-top: 1px solid var(--divider-color);
-    border-radius: 0; background: var(--card-background-color); }
+  /* The shadow colours the edge of the phone below the bar. */
+  :host(.below) .tabs { position: sticky; bottom: var(--bs-edge-bottom); z-index: 2; justify-content: center; gap: 0; margin-top: auto;
+    padding: 4px var(--bs-own-right) calc(4px + var(--bs-own-bottom)) var(--bs-own-left); border-top: 1px solid var(--divider-color);
+    border-radius: 0; background: var(--card-background-color); box-shadow: 0 var(--bs-edge-bottom) var(--card-background-color); }
   :host(.below) .tabs a { position: relative; flex: 1 1 0; min-width: 0; max-width: 168px; min-height: 56px; display: grid; align-content: center;
     justify-items: center; gap: 2px; padding: 0; border-radius: 16px; color: var(--secondary-text-color); font-size: 12px; line-height: 1.2; }
   :host(.below) .tabs .symbol { box-sizing: content-box; width: 22px; height: 22px; padding: 4px 15px; border-radius: 15px; }
@@ -97,7 +109,7 @@ export const PAGE_STYLE = `
   .menu:active, .panel-row:active, a.row:active { background: var(--bs-soft-strong); }
   .tabs a:focus-visible, .panel-row:focus-visible, a.row:focus-visible { outline-offset: -2px; }
   /* Not under the header, nor under the tabs at the bottom. */
-  main :is(a, button, select, .plot, .note) { scroll-margin: 72px 0 calc(8px + var(--bs-below)); }
+  main :is(a, button, select, .plot, .note) { scroll-margin: calc(72px + ${covered('top')}) 0 calc(8px + var(--bs-below)); }
   .needs > .note { padding: 0 4px; }
 
   /* Mark, two lines, and a value, a button or an arrow */

@@ -2,7 +2,7 @@
 // maps of the shade, its texts, and whose arrangement is drawn.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { placeOf as addressOf } from '../custom_components/bright_side/frontend/bright-side-page.js';
+import { isPadded, placeOf as addressOf } from '../custom_components/bright_side/frontend/bright-side-page.js';
 import { placeOf, slotOf, topOf } from '../custom_components/bright_side/frontend/chart.js';
 import { curveOf } from '../custom_components/bright_side/frontend/day.js';
 import { arrangedConfig, isArranged, withoutArrangement, withoutGone } from '../custom_components/bright_side/frontend/config.js';
@@ -353,6 +353,28 @@ describe('the page', () => {
     expect([...new Set(weights)].sort()).toEqual(['400', '600']);
     expect(PAGE_STYLE).toContain('--primary-color: var(--ha-family-accent, #44739e)');
     expect(PAGE_STYLE).toContain('prefers-reduced-motion');
+  });
+
+  it('counts the edges of a phone once', () => {
+    // Home Assistant pads the element around a page; only an older one does not.
+    expect(isPadded({ style: { paddingTop: 'var(--safe-area-inset-top)' } })).toBe(true);
+    expect(isPadded({ style: { paddingTop: '' } })).toBe(false);
+    expect(isPadded(null)).toBe(false);
+
+    const rules = [...PAGE_STYLE.matchAll(/([^{};]+)\{((?:[^{}]|\$\{[^}]*\})*)\}/g)].map(([, name, body]) => [name.trim(), body]);
+    const rule = (name) => rules.filter(([found]) => found.endsWith(name)).map(([, body]) => body).join(' ');
+    // Only a bare page keeps them free itself.
+    expect(rule(':host')).toContain('--bs-own-top: 0px; --bs-own-bottom: 0px; --bs-own-left: 0px; --bs-own-right: 0px;');
+    expect(rule(':host')).toContain('min-height: calc(var(--bs-screen) - var(--bs-edge-top) - var(--bs-edge-bottom))');
+    expect(rule(':host(.bare)')).toContain('--bs-edge-top: 0px; --bs-edge-bottom: 0px;');
+    // Head, sides and tabs never ask the phone directly, which would count an edge twice.
+    for (const name of ['header', '.update:not(:empty)', 'main', ':host(.below) .tabs']) {
+      expect(rule(name), name).not.toContain('safe-area');
+    }
+    // What sticks stays clear of the edges while the document scrolls.
+    expect(rule('header')).toContain('top: var(--bs-edge-top)');
+    expect(rule(':host(.below) .tabs')).toContain('bottom: var(--bs-edge-bottom)');
+    expect(PAGE_STYLE).toContain(':host(.below) { --bs-below: calc(65px + var(--safe-area-inset-bottom');
   });
 
   it('is not loaded by a dashboard', () => {
