@@ -182,6 +182,7 @@ describe('when there is no expression at all', () => {
     ['before it is known how the switch stands', undefined, fine, { settled: true }],
     ['with the switch on', { no_humour: true }, fine, { settled: true }],
     ['while the values are read', info, fine, { settled: false }],
+    ['when the values of today are missing', info, fine, { settled: true, missing: true }],
     ['out of reach of Home Assistant', info, fine, { settled: true, offline: START }],
     ['when no sensor reports', info, { ...fine, mute: true }, { settled: true }],
   ])('%s', (_, said, review, state) => {
@@ -191,7 +192,7 @@ describe('when there is no expression at all', () => {
   it('is there otherwise, and the page tells its card', () => {
     expect(mayQuip(info, fine, up, { settled: true })).toBe(true);
     const page = new BrightSidePage();
-    const card = { insight: { settled: true, values: up, plant: {} }, trouble: null, setQuips: vi.fn(), stale: null };
+    const card = { insight: { settled: true, day: {}, values: up, plant: {} }, trouble: null, setQuips: vi.fn(), stale: null };
     Object.assign(page, {
       card, tab: 'today', info, words: pageTextFor('en'), notice: new FakeElement('div'), main: new FakeElement('main'),
       place: new FakeElement('div'), content: new FakeElement('div'), before: new FakeElement('div'), classList: { toggle: vi.fn() },
@@ -204,6 +205,30 @@ describe('when there is no expression at all', () => {
     page.update();
     expect([page.quips, card.setQuips.mock.lastCall[0]]).toEqual([false, false]);
   });
+});
+
+it('leaves page and card without one when the values of today are missing', () => {
+  const words = pageTextFor('en');
+  const card = new BrightSideCard();
+  card._take({ ...GABLE, entry_id: 'plant', arrangement: {}, forecast: {} });
+  // Live values with one weak panel, and no day: Home Assistant did not deliver it.
+  const states = Object.fromEntries(card._cells.map((c, i) => [c.power, { state: i ? '200' : '40' }]));
+  Object.assign(card, {
+    _drawn: 'plant', _render: vi.fn(), setWeak: vi.fn(), highlight: vi.fn(), _words: textFor('en'), _settled: true,
+    _hass: { states, user: {}, config: { latitude: 51.5, longitude: 0, time_zone: 'UTC' }, locale: { language: 'en' } },
+  });
+  const page = new BrightSidePage();
+  Object.assign(page, {
+    card, tab: 'today', info: { no_humour: false }, words, clock: () => '12:00', number: String, notice: new FakeElement('div'),
+    main: new FakeElement('main'), place: new FakeElement('div'), content: new FakeElement('div'), before: new FakeElement('div'),
+    classList: { toggle: vi.fn() }, _hass: card._hass, showTabs: vi.fn(),
+  });
+  page.update();
+  const tab = page.tabs.get('today');
+  expect(tab.verdict.said).toContain(words('noAnswer'));
+  expect(tab.looks.said).toContain(words('looksWeak', { panel: `${first.surface.name} ${first.label}` }));
+  expect([page.quips, card._quips]).toEqual([false, false]);
+  expect(quipsIn(tab.looks)).toEqual([]);
 });
 
 describe.each(['en', 'de'])('the switch in %s', (language) => {

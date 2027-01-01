@@ -143,7 +143,8 @@ function readable(run, clockwise) {
  * on its inner side.
  *
  * `widths` are the lengths of the two texts, `inner` the inset beside the
- * line, `sun` the ring or the moon as a box: a text makes way for it.
+ * line, `sun` the ring or the moon as a box: a text makes way for it, except
+ * beside the line when there is no other room.
  */
 export function endRuns(frame, { inset, inner, ends, widths, sun }) {
   const { sense, rise, set, free } = ends;

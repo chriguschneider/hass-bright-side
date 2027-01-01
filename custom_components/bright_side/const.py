@@ -22,7 +22,8 @@ CONF_STATION = "station_entity"
 CONF_STATION_CADENCE = "station_cadence"
 # The page of its own (ADR-0012).
 CONF_SIDEBAR = "show_in_sidebar"
-# Removes the short references beside states on the page (ADR-0002).
+# Removes the short references beside states on the page and in its pop-ups
+# (ADR-0002).
 CONF_NO_HUMOUR = "no_humour"
 
 # How often the weather station reports (ADR-0010).

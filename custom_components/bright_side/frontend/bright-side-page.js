@@ -328,7 +328,9 @@ export class BrightSidePage extends Base {
     this.review = insight && this.judge(insight);
     // Before the day is there the present alone would be judged.
     this.count = insight?.settled ? this.review.looks.length : 0;
-    this.quips = Boolean(insight) && mayQuip(this.info, this.review, insight.values, { settled: insight.settled, offline: this.lost });
+    this.quips = Boolean(insight) && mayQuip(this.info, this.review, insight.values, {
+      settled: insight.settled, missing: !insight.day, offline: this.lost,
+    });
     this.card.setQuips?.(this.quips);
     // What "Needs you" names as weak; a panel that is silent has its own sign.
     this.card.setWeak?.(insight?.settled ? this.review.looks.filter((look) => !look.silent).map((look) => look.cell.key) : []);

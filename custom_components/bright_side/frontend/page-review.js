@@ -122,10 +122,11 @@ export function reviewOf({ cells, day, shading, values, blocked }, faults, place
 
 /**
  * Whether a short reference may stand beside a state: the switch is known to be
- * off, Home Assistant is in reach, the day was read and nothing is broken.
+ * off, Home Assistant is in reach and has delivered the values of today, and
+ * nothing is broken.
  */
-export const mayQuip = (info, review, values, { settled, offline = null }) =>
-  info?.no_humour === false && !offline && Boolean(settled) && verdictOf(review, values).state !== 'problem';
+export const mayQuip = (info, review, values, { settled, missing = false, offline = null }) =>
+  info?.no_humour === false && !offline && Boolean(settled) && !missing && verdictOf(review, values).state !== 'problem';
 
 /**
  * The verdict: { state, title, text }, the texts as keys of the text module.

@@ -17,7 +17,8 @@ const HEADER = 17;
 // before it is on the screen.
 const LETTER = 6.2;
 // On the page the names are larger, and a panel has its number above the value.
-// A name longer than this is cut when it is written.
+// Room is reserved for this many letters of a name at the most; when it is
+// written, it is cut to the room its block really has.
 const TITLE_LETTER = 8.2;
 const TITLE_LETTERS = 22;
 const NUMBERED = { w: WIDE.w, h: 44 };
