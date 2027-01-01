@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BrightSideCardEditor } from '../custom_components/bright_side/frontend/bright-side-card-editor.js';
 import { nameFor, plantWhen, removeFacade, saveFacade } from '../custom_components/bright_side/frontend/facades.js';
+import { saveOptions } from '../custom_components/bright_side/frontend/flow.js';
 import { textFor } from '../custom_components/bright_side/frontend/text.js';
 import { GABLE } from './card_plants.js';
 
@@ -67,6 +68,30 @@ describe('a facade', () => {
     await removeFacade({ callWS }, 'E', 'F1');
     expect(callWS).toHaveBeenCalledWith({ type: 'config_entries/subentries/delete', entry_id: 'E', subentry_id: 'F1' });
     await expect(removeFacade({ callWS: async () => { throw { code: 'not_found', message: 'Gone' }; } }, 'E', 'F1')).rejects.toThrow('Gone');
+  });
+});
+
+describe('the options of a plant', () => {
+  const OPTIONS = 'config/config_entries/options/flow';
+
+  it('keep what was not asked, also in the second step', async () => {
+    const hass = answering(
+      { ...form([{ name: 'show_in_sidebar', default: true }, { name: 'forecast_source', default: 'meteoswiss' }]), step_id: 'init' },
+      { ...form([{ name: 'weather_entity', default: 'weather.home' }]), step_id: 'meteoswiss', errors: {} },
+      { type: 'create_entry' },
+    );
+    await saveOptions(hass, 'E', { show_in_sidebar: false });
+    expect(hass.callApi.mock.calls).toEqual([
+      ['POST', OPTIONS, { handler: 'E' }],
+      ['POST', `${OPTIONS}/f1`, { show_in_sidebar: false, forecast_source: 'meteoswiss' }],
+      ['POST', `${OPTIONS}/f1`, { weather_entity: 'weather.home' }],
+    ]);
+  });
+
+  it('say which field was wrong, and leave no open flow', async () => {
+    const hass = answering({ ...form(), step_id: 'init' }, { ...form(), step_id: 'init', errors: { base: 'incomplete' } }, {});
+    await expect(saveOptions(hass, 'E', {})).rejects.toMatchObject({ message: 'base: incomplete', fields: { base: 'incomplete' } });
+    expect(hass.callApi).toHaveBeenLastCalledWith('DELETE', `${OPTIONS}/f1`);
   });
 });
 

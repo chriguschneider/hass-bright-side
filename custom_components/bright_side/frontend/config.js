@@ -77,6 +77,16 @@ export const arrangedConfig = (config, stored) => (isArranged(config) ? config :
 export const withoutArrangement = (config) =>
   Object.fromEntries(Object.entries(config).filter(([key]) => !ARRANGEMENT.includes(key)));
 
+// What the editor of a card sets; anything else in it belongs to somebody else.
+const OWN = ['title', 'look', 'numbers', 'facades', ...ARRANGEMENT];
+
+/** Whether anything of a card was set. */
+export const isSet = (config) => OWN.some((key) => config[key] !== undefined);
+
+/** A card as it was added; what Home Assistant keeps in it stays. */
+export const withoutSettings = (config) =>
+  Object.fromEntries(Object.entries(config).filter(([key]) => !OWN.includes(key)));
+
 const same = (a, b) => a[0] === b[0] && a[1] === b[1];
 const isEmpty = (o) => !Object.keys(o).length;
 

@@ -634,3 +634,39 @@ async def test_only_administrators_change_facades(
     )
     assert (await client.receive_json())["error"]["code"] == "unauthorized"
     assert "south" in sunny_plant.subentries
+
+
+# --- The switch on the page, with the requests of flow.js ---------------------
+
+OPTIONS = "/api/config/config_entries/options/flow"
+
+
+async def test_the_page_takes_itself_out_of_the_sidebar(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_client: ClientSessionGenerator,
+    hass_read_only_access_token: str,
+) -> None:
+    """It sends back what the form was opened with, so nothing else changes."""
+    await _switch(hass, sunny_plant, True)
+    before = dict(sunny_plant.options)
+    start = {"handler": sunny_plant.entry_id}
+    reader = await hass_client(hass_read_only_access_token)
+    assert (await reader.post(OPTIONS, json=start)).status == HTTPStatus.UNAUTHORIZED
+
+    http = await hass_client()
+    form = await (await http.post(OPTIONS, json=start)).json()
+    given = {}
+    for field in form["data_schema"]:
+        suggested = (field.get("description") or {}).get("suggested_value")
+        value = suggested if suggested is not None else field.get("default")
+        if value is not None:
+            given[field["name"]] = value
+    assert given[CONF_SIDEBAR] is True
+    response = await http.post(
+        f"{OPTIONS}/{form['flow_id']}", json={**given, CONF_SIDEBAR: False}
+    )
+    assert (await response.json())["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert sunny_plant.options == {**before, CONF_SIDEBAR: False}
+    assert _panel(hass) is None

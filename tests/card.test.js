@@ -120,7 +120,9 @@ describe('the sun on a facade', () => {
     expect(glow(1, 600)).toBe(1);
     // A beam across the wall is weak on it, and full sun all the same.
     expect(glow(0.9, 0.9 * 240)).toBeCloseTo(1);
-    expect(glow(1, null)).toBe(0);
+    // Nobody knows, and the back of a wall is in the shade all the same.
+    expect(glow(1, null)).toBeNull();
+    expect(glow(0, null)).toBe(0);
   });
 });
 
@@ -492,6 +494,10 @@ describe('pop-ups', () => {
       'Estimated this morning': '33.0 kWh', Tomorrow: 'about 25.0 kWh',
     });
     expect(model.chart.label).toMatch(/^Course of the day, highest value 2,060 W/);
+    // What nobody measured or expects is unknown, and never zero.
+    const { slots, now } = model.chart;
+    expect(slots.every((s) => s.measured !== null || s.unknown)).toBe(true);
+    expect(now === null).toBe(hour === 23);
     vi.useRealTimers();
   });
 
@@ -506,7 +512,7 @@ describe('pop-ups', () => {
     const weak = card._model({ cell: second.key });
     expect(rows(weak).Shade).toBe('not known yet');
     expect(weak.note).toMatch(/clearly less/);
-    expect(weak.buttons.map((b) => b.name)).toEqual(['accept', 'forget', 'more']);
+    expect(weak.buttons.map((b) => b.name)).toEqual(['more', 'forget', 'accept']);
 
     const { azimuth, elevation } = sunAt(Date.now(), 51.5, 0);
     const bin = `${Math.floor(azimuth / 10)}/${Math.floor(elevation / 6)}`;
@@ -524,17 +530,21 @@ describe('pop-ups', () => {
     vi.useFakeTimers({ now: start + 13 * HOUR });
     const card = cardWith();
     const { key, surface, label } = card._cells[1];
-    const [accept, forget] = card._model({ cell: key }).buttons;
+    const [, forget, accept] = card._model({ cell: key }).buttons;
     await accept.run();
     expect(card._hass.callWS).toHaveBeenCalledWith({
       type: 'bright_side/shading/accept', entry_id: 'plant', surface: surface.id, panel: label,
     });
-    expect(card._note).toMatch(/^Stored/);
+    expect(card._note).toMatchObject({ ok: true, text: expect.stringMatching(/^Stored/) });
     card._hass.callWS.mockRejectedValue({ code: 'no_value' });
     card._shading = {};
     await accept.run();
-    expect(card._note).toMatch(/^Not possible/);
-    expect(forget.sure).toBeTruthy();
+    expect(card._note).toMatchObject({ ok: false, text: expect.stringMatching(/^Not possible/) });
+    card._shading = { azimuth: 10, elevation: 6, panels: [] };
+    expect(card._model({ cell: key }).mark).toBe('problem');
+    // Neither can be taken back, so both ask, and only one of them deletes.
+    expect(forget.sure).toMatchObject({ question: 'Learn the shade of South roof 1.2 again?', yes: 'Delete and learn again', harmless: false });
+    expect(accept.sure).toMatchObject({ question: 'Is this shade of South roof 1.2 normal?', harmless: true });
     expect(cardWith({}, false)._model({ cell: key }).buttons.map((b) => b.name)).toEqual(['more']);
     vi.useRealTimers();
   });
@@ -561,7 +571,7 @@ describe('pop-ups', () => {
   it('offer nothing to accept without the sun', () => {
     vi.useFakeTimers({ now: start + 23 * HOUR });
     const card = cardWith();
-    expect(card._model({ cell: card._cells[1].key }).buttons.map((b) => b.name)).toEqual(['forget', 'more']);
+    expect(card._model({ cell: card._cells[1].key }).buttons.map((b) => b.name)).toEqual(['more', 'forget']);
     vi.useRealTimers();
   });
 

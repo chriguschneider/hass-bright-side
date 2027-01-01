@@ -68,8 +68,8 @@ content have their own distance from the edge, so they cannot collide at any
 size of the tile. The part of the day that is over is orange. The sun is the
 slider: back as far as sunrise with what was measured, ahead as far as sunset
 with what is expected, and it glides back to the present when it is let go.
-What is only expected looks like it: "about" in front of the energy, paler
-colours. Without a forecast the present is the last stop. Two exceptions to
+What is only expected looks like it: "about" in front of the energy, 38 % of the
+colour. Without a forecast the present is the last stop. Two exceptions to
 the true direction:
 
 - When the sun passes within 10° of the zenith, its direction stands still for
@@ -96,12 +96,33 @@ Home Assistant, because its own dialog elements are not public and change. It
 is opened through Home Assistant's dialog manager (`show-dialog`), which gives
 the back gesture its meaning.
 
+**Certain, expected and unknown look different everywhere** (`chart.js`,
+`picture.js`): measured is filled, expected is pale, unknown is hatched, and now
+is a red line with a dot. So hatching is not free for anything else:
+
+- A panel in a **known shade** is darker and has a small shade symbol.
+- A **weak** panel keeps its colour and gets an orange corner. It has no frame: a
+  frame would say that it was chosen.
+- A panel or facade whose sensor reports nothing in the light is hatched. At
+  night nothing is missing.
+
+**What cannot be undone asks first, what can be undone happens at once**
+(`look.js`). Calling a shade normal and learning it again both overwrite what was
+learned, so both ask, with what will happen and two buttons that say what they do.
+Taking something out of the arrangement offers *Undo*.
+
 **Two looks, one structure.** `look` changes corners, frames and the way the
-pop-up opens, nothing else.
+pop-up opens, nothing else. On a narrow screen it comes from below in both.
+
+**The editor has the areas of all cards of this family**: *What it shows*, *How it
+looks*, *What is on it*. What is closed says in one line what is set.
 
 **The colours are those of the icon** (`colors.js`): blue for panels and
-everything at rest, gold and orange for the sun and what it gives. Each is a
-CSS custom property with a default, so a theme can change it. Text has the
+everything at rest, orange for what the sun gives, yellow for the sun itself and
+nothing else. Each is a
+CSS custom property with a default, so a theme can change it. What can be pressed
+has the primary colour of Home Assistant on a dashboard, because cards of others
+stand beside it. Text has the
 colour of the theme and is never yellow or orange, which would be hard to read
 on white. Whether the card is light or dark is decided from the background it
 really has, then from Home Assistant, not from the operating system. What
@@ -109,7 +130,7 @@ matters is never told by colour alone.
 
 **No number is invented.** Without a forecast there is no bar and nothing
 "to come", and neither when the forecast ends before the day does. A gap in the recorded values is bridged for the energy of the day,
-but stays a gap in the chart. The estimate of the morning is the one the
+but is hatched in the chart. The estimate of the morning is the one the
 recorder holds for sunrise, or is left out.
 
 **Values come from states, the past from the recorder** through Home

@@ -38,32 +38,47 @@ chooses them, and once a day at most.
 a reload and a bookmark work. With more than one plant the address also names
 the plant, and a picker appears.
 
-**The page looks like its sisters.** The integrations of this family share the
-frame of their pages, so that one who knows one finds the way in all of them:
+**The page looks like its sisters.** The integrations of this family share their
+looks, so that one who knows one finds the way in all of them. The rules are in
+[repo-standard](https://github.com/chriguschneider/repo-standard/blob/master/docs/home-assistant-design/README.md);
+what they mean here:
 
 - A header with the coloured icon, the name and round tabs with a symbol each,
   at most five. *Today* is the first, *Setup* with the cogwheel the last. Where
-  Home Assistant hides its sidebar, or the page is narrower than 860 px, the
-  tabs are at the bottom. The width is that of the page, not of the window:
-  the sidebar may take a third of it.
+  Home Assistant hides its sidebar, or the page is narrower than 760 px, the
+  tabs are at the bottom; up to 940 px they leave out their symbols. The width is
+  that of the page, not of the window: the sidebar may take a third of it.
 - *Today* begins with one sentence about how things are, then *Needs you* when
   there is something, then the rest. On a phone *Needs you* lists two panels and
-  a button for more, so that the house is not pushed out of reach.
-- Light blue with a check is fine, orange with an exclamation mark is a hint,
-  red with a cross is a problem: no panel reports although it is light, or Home
-  Assistant is out of reach. Grey with a stroke is for nothing to say. The sign
-  says the same as the colour. Yellow belongs to the sun.
-- What can be used has the blue of the icon (`bright-side-panel-color`). The page
-  sets `--primary-color` to it for everything inside. On a dashboard the card and
-  its editor keep the colour of Home Assistant.
-- Text of 13, 15 and 18 px, spaces of 4, 8, 16 and 24 px, corners of 16 px, round
-  buttons at least 44 px high, content of at most 1240 px. What a phone covers is
-  kept free.
+  a button for more, so that the house is not pushed out of reach. Their number
+  is on the tab *Today*, whichever tab is open.
+- Light blue with a check is fine, orange with an exclamation mark is a notice,
+  red with a cross is a problem: no panel reports although it is light. A question
+  mark with a dashed edge is for nothing to say, also when Home Assistant is out of
+  reach; then the page says since when. The sign says the same as the colour.
+- What can be used is blue (`--ha-family-accent`, which a theme can set for all of
+  them). The page sets `--primary-color` to it for everything inside, and hands it
+  to the pop-ups, which live outside of it. On a dashboard the card and its editor
+  keep the colour of Home Assistant.
 - A tab without anything to show has the icon, a sentence and, for who may use
-  it, a button.
+  it, a button. What failed says why and can be tried again, in its own box.
 
-The tabs are links in a `nav`, not a `tablist`: each has an address, and can be
-opened in a new window.
+The tabs are links in a `tablist`: each has an address and can be opened in a new
+window, and the arrow keys, *Home* and *End* go through them.
+
+**The morning's forecast is a number, not a line.** The forecast sensors hold the
+latest forecast only, and their curves are not recorded. So the dashed line over
+the hours that are gone is called *Latest forecast*, and *Estimated this morning*
+is the one value the recorder has for sunrise. Recording the curves every day for
+one line was not worth it.
+
+**The setup is a list of areas** (`page-setup.js`), each with its address
+(`/bright-side/setup/arrange`), what is set in one line, and a way back. Only the
+house is arranged here. Surfaces, forecast and station show what is set and lead
+to the settings of Home Assistant, which check and store it. There is no area for
+shade: nothing can be set. Beside the list is the one switch that concerns the
+page. Turning it off asks, because the page is gone with it. It sends what the
+options dialog sends, with everything else as it was (`flow.js`).
 
 **Open cards follow the plant.** `bright_side/changes` tells everybody who listens
 that the plant, its arrangement or a learned shade was changed, and not what: the
@@ -93,7 +108,7 @@ ADR-0011, where the configuration of a card was the only place:
 **Facades are added in the picture, through the config flow.** Every side of the
 house without one offers a place, and its direction is known from the turn of the
 house (`azimuthOf` in `layout.js`). The editor sends what the dialog of Home
-Assistant sends (`facades.js`): `config/config_entries/subentries/flow` to add
+Assistant sends (`facades.js`, `flow.js`): `config/config_entries/subentries/flow` to add
 and change, `config_entries/subentries/delete` to remove. So there is one way to
 write a facade, with one check, for administrators only. The requests were read in
 the source of Home Assistant 2026.2 and 2026.12. Opening that dialog itself from
@@ -107,9 +122,9 @@ would have been a second way to write the same thing.
   change, then an event of the window lets every card on the screen read it again.
 - **The page stays in the sidebar while its entry reloads** (`kept` in
   `page.py`). Home Assistant leaves a page that is gone for a moment.
-- **An arrangement that is not saved yet outlives the page** (`page-setup.js`). Home
+- **An arrangement that is not saved yet outlives the page and its areas** (`page-arrange.js`). Home
   Assistant builds the page anew when somebody comes back to it. A reload of the
-  browser loses it.
+  browser loses it. *Discard* works at once and can be undone.
 
 **The verdict looks at the whole day** (`page-review.js`). The card marks a
 panel that is weak at this moment, which a cloud can do. The page asks for half

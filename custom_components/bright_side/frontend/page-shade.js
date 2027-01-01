@@ -1,6 +1,6 @@
 // The fourth tab: what was learned about the shade of every panel.
 
-import { button, empty, keep } from './page-parts.js';
+import { button, empty, keep, outcome } from './page-parts.js';
 import { frameOf, lettersOf, mapOf, reachOf, summaryOf } from './page-sky.js';
 import { cellKey, html, svg } from './picture.js';
 
@@ -9,9 +9,14 @@ const CELL = 10;
 const GAP = 1;
 const SQUARE = CELL - GAP;
 
-/** One position: a dot, an empty field, or a square as large as the shade. */
+// Stripes over a position nobody has learned yet, in half of the square.
+const STRIPES = [[0, 3, 3, 0], [0, 6, 6, 0], [0, 9, 9, 0], [3, 9, 9, 3], [6, 9, 9, 6]];
+
+/** One position: stripes, an empty field, or a square as large as the shade. */
 function place(blocked, x, y) {
-  if (blocked === null) return [svg('circle', { class: 'unknown', cx: x + SQUARE / 2, cy: y + SQUARE / 2, r: 1.1 })];
+  if (blocked === null) {
+    return [svg('path', { class: 'nobody', d: STRIPES.map(([a, b, c, d]) => `M${x + a} ${y + b}L${x + c} ${y + d}`).join('') })];
+  }
   const field = svg('rect', { class: 'free', x, y, width: SQUARE, height: SQUARE, rx: 1.5 });
   if (blocked < 0.1) return [field];
   const side = SQUARE * Math.sqrt(blocked);
@@ -26,7 +31,7 @@ export class ShadeTab {
     this.page = page;
     const { words } = page;
     const key = (name, blocked) => html('span', {}, svg('svg', { viewBox: `0 0 ${SQUARE} ${SQUARE}`, 'aria-hidden': 'true' }, ...place(blocked, 0, 0)), words(name));
-    this.empty = empty(words('shadeEmpty'));
+    this.empty = empty(words('shadeEmpty'), page.go(page.address('panels'), words('showPanels'), 'panels', 'button main'));
     this.about = html('section', { className: 'box' },
       html('p', { textContent: words('shadeText') }),
       html('div', { className: 'keys' }, key('keyUnknown', null), key('keyFree', 0), key('keySome', 0.25), key('keyMost', 0.9)));
@@ -52,7 +57,7 @@ export class ShadeTab {
       this.reach = new Map(surfaces.map((s) => [s.id, reachOf(s, latitude, shading)]));
       this.frame = frameOf([...this.reach.values()], latitude, shading);
     }
-    const shown = cells.map((c) => [c.key, blocked.get(c.key) ?? {}, this.notes.get(c.key) ?? '', this.page.card.mayAccept(c)]);
+    const shown = cells.map((c) => [c.key, blocked.get(c.key) ?? {}, this.notes.get(c.key) ?? null, this.page.card.mayAccept(c)]);
     keep(this.maps, [shown, admin, places], () => cells.map((cell, i) => this.map(cell, ...shown[i].slice(1))));
   }
 
@@ -87,15 +92,16 @@ export class ShadeTab {
       html('h2', { textContent: name }),
       picture,
       ...said.map((textContent) => html('p', { textContent })),
-      note ? html('p', { className: 'note', textContent: note, attributes: { role: 'status' } }) : null,
       mayAccept || (admin && known) ? html('div', { className: 'buttons' },
         mayAccept ? button({
-          text: words('accept'), label: words('acceptOf', { panel: name }), focus: `accept ${cell.key}`, run: () => this.correct(cell, 'accept'),
+          text: words('accept'), label: words('acceptOf', { panel: name }), focus: `accept ${cell.key}`, sure: this.page.card.question('accept', name),
+          run: () => this.correct(cell, 'accept'),
         }) : null,
         admin && known ? button({
-          text: words('forget'), label: words('forgetOf', { panel: name }), sure: words('forgetSure'), focus: `forget ${cell.key}`,
+          text: words('forget'), label: words('forgetOf', { panel: name }), focus: `forget ${cell.key}`, sure: this.page.card.question('forget', name),
           run: () => this.correct(cell, 'forget'),
-        }) : null) : null);
+        }) : null) : null,
+      note ? html('p', { className: 'answer', attributes: { role: 'status' } }, ...outcome(note)) : null);
   }
 
   async correct(cell, action) {

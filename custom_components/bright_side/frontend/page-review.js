@@ -123,28 +123,29 @@ export function reviewOf({ cells, day, shading, values, blocked }, faults, place
 /**
  * The verdict: { state, title, text }, the texts as keys of the text module.
  *
- * `state` is 'ok', 'hint' when something needs a look, and 'problem' when
- * nothing arrives any more: no panel reports in full light, or Home Assistant
- * is out of reach. It is 'none' while nothing can be said, and then nothing is.
+ * `state` is 'ok', 'notice' when something needs a look, and 'problem' when no
+ * panel reports in full light. It is 'unknown' while nothing can be said, and
+ * then nothing is: also when Home Assistant is out of reach, `offline` being
+ * the time since when.
  */
-export function verdictOf({ total, compared, good, mute, looks }, { up, over }, { settled = true, offline = false } = {}) {
+export function verdictOf({ total, compared, good, mute, looks }, { up, over }, { settled = true, offline = null } = {}) {
   const say = (state, title, text) => ({ state, title: [title], text: [text] });
-  if (offline) return say('problem', 'offlineTitle', 'offlineText');
-  if (!settled) return say('none', 'checking', 'checkingText');
+  if (offline) return { state: 'unknown', title: ['offlineTitle', { time: offline }], text: ['offlineText'] };
+  if (!settled) return say('unknown', 'checking', 'checkingText');
   if (mute) return say('problem', 'noValues', 'noValuesText');
   // A surface with one sensor is no panel.
   const [one, many] = looks.some((l) => l.cell.label) ? ['oneLooks', 'manyLook'] : ['oneSurfaceLooks', 'manySurfacesLook'];
   const text = looks.length ? [looks.length > 1 ? many : one, { count: looks.length }] : null;
   if (!compared) {
-    const why = !total ? say('none', 'noSingles', 'noSinglesText')
-      : over ? say('none', 'noVerdictToday', 'tooDarkToday')
-      : say('none', 'noVerdictYet', up ? 'tooDarkYet' : 'beforeSunrise');
-    return text ? { ...why, state: 'hint', text } : why;
+    const why = !total ? say('unknown', 'noSingles', 'noSinglesText')
+      : over ? say('unknown', 'noVerdictToday', 'tooDarkToday')
+      : say('unknown', 'noVerdictYet', up ? 'tooDarkYet' : 'beforeSunrise');
+    return text ? { ...why, state: 'notice', text } : why;
   }
   const all = compared === total;
   const title = good < compared
     ? [all ? 'someWell' : 'someComparedWell', { good, count: compared }]
     : [all ? 'allWell' : 'allComparedWell', { count: compared }];
-  if (text) return { state: 'hint', title, text };
+  if (text) return { state: 'notice', title, text };
   return { state: 'ok', title, text: all ? ['nobodyWeak'] : ['othersTooDark', { count: total - compared }] };
 }

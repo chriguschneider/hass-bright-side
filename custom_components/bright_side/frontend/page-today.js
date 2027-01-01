@@ -1,10 +1,12 @@
 // The first tab: how the panels are doing, what needs somebody, and below or
-// beside the house the yield in numbers and which data is there.
+// beside the house the course of the day and which data is there.
 
+import { topOf } from './chart.js';
 import { atSunrise } from './day.js';
-import { mark } from './page-icons.js';
-import { box, button, keep, rows, SETTINGS } from './page-parts.js';
-import { reviewOf, verdictOf } from './page-review.js';
+import { mark } from './icons.js';
+import { courseIn, courseModel, isChosen, slotsOf, sumOf } from './page-day.js';
+import { box, button, Chart, failure, keep, lines, outcome, rows, SETTINGS } from './page-parts.js';
+import { verdictOf } from './page-review.js';
 import { html } from './picture.js';
 
 // Minutes after which a forecast that is read every hour is late.
@@ -27,23 +29,22 @@ export class TodayTab {
     this.verdict = html('section', { attributes: { role: 'status' } });
     this.looks = html('div');
     this.note = html('p', { className: 'note', attributes: { role: 'status' } });
-    this.needs = html('div', { className: 'needs' }, this.note, this.looks);
-    this.forecast = html('div');
+    this.needs = html('div', { className: 'needs' }, this.looks, this.note);
+    this.chart = new Chart();
+    this.day = html('div');
     this.data = html('div');
     // What comes before the house, and what after it.
     this.before = [this.verdict, this.needs];
-    this.root = html('div', { className: 'side' }, this.forecast, this.data);
+    this.root = html('div', { className: 'side' }, this.day, this.data);
   }
 
   update() {
-    const { insight, info, hass, offline } = this.page;
-    const { plant, day, sun, values, settled } = insight;
-    const faults = new Map(plant.surfaces.map((s) => [s.id, hass.states[s.weak_panel]?.attributes?.panels ?? []]));
-    this.review = reviewOf(insight, faults, hass.config ?? {});
-    this.fillVerdict(verdictOf(this.review, values, { settled, offline }));
-    this.fillLooks(settled);
-    this.fillForecast(plant.forecast, day, sun, values);
-    this.fillData(info, values, insight.cells.length);
+    const { insight, review, lost, clock } = this.page;
+    const { values, settled } = insight;
+    this.fillVerdict(verdictOf(review, values, { settled, offline: lost && clock(lost) }));
+    this.fillLooks(settled ? review.looks : []);
+    this.fillDay();
+    this.fillData(values, insight.cells.length);
     this.needs.hidden = !this.note.textContent && !this.looks.childElementCount;
   }
 
@@ -55,42 +56,48 @@ export class TodayTab {
     });
   }
 
-  fillLooks(settled) {
-    const { words, admin, number, clock, small, card } = this.page;
-    // Before the day is there the present alone would be judged.
-    const looks = settled ? this.review.looks : [];
-    const items = looks.map(({ cell, now, time, own, best, silent, fault }) => {
-      const said = own === undefined ? [] : [words(now ? 'weakNow' : 'weakThen', {
-        own: number(own), best: number(best.value), label: best.cell.label, time: clock(Math.round(time / 900_000) * 900_000),
-      })];
-      if (silent) said.push(words(silent === 'now' ? 'silentNow' : 'silentToday'));
-      if (fault) said.push(words('fault'));
-      return { key: cell.key, name: nameOf(cell), said: said.join(' '), may: Boolean(now) && card.mayAccept(cell) };
-    });
+  /** What is the matter with a panel: one line, and what it is known from. */
+  say({ cell, now, time, own, best, silent, fault }) {
+    const { words, number, clock } = this.page;
+    const said = own === undefined ? [] : [words(now ? 'weakNow' : 'weakThen', {
+      own: number(own), best: number(best.value), label: best.cell.label, time: clock(Math.round(time / 900_000) * 900_000),
+    })];
+    if (silent) said.push(words(silent === 'now' ? 'silentNow' : 'silentToday'));
+    if (fault) said.push(words('fault'));
+    const title = silent ? 'looksSilent' : own === undefined ? 'looksFault' : now ? 'looksWeak' : 'looksWeakThen';
+    return { title: words(title, { panel: nameOf(cell) }), text: said.join(' ') };
+  }
+
+  fillLooks(looks) {
+    const { words, admin, small, card } = this.page;
+    const items = looks.map((look) => ({
+      key: look.cell.key, name: nameOf(look.cell), ...this.say(look), may: Boolean(look.now) && card.mayAccept(look.cell),
+    }));
     // Weak, and right now there is nothing to measure its shade with.
     const later = admin && looks.some((l, i) => l.own !== undefined && !items[i].may);
     const few = small ? FEW.small : FEW.wide;
     // One more line is no longer than the button that would show it.
     const shown = this.all || items.length <= few + 1 ? items : items.slice(0, few);
     keep(this.looks, [items, shown.length, later, admin], () => !items.length ? [] : [box(words('looks'),
-      ...shown.map(({ key, name, said, may }) => {
+      ...shown.map(({ key, name, title, text, may }) => {
         const { cell } = looks.find((l) => l.cell.key === key);
-        return html('div', { className: 'look' },
-          html('h3', { textContent: name }),
-          html('p', { textContent: said }),
+        return html('div', { className: 'row look' },
+          mark('notice'),
+          lines(title, text),
           html('div', { className: 'buttons' },
-            button({
-              text: words('show'), label: words('showPanel', { panel: name }), className: 'main', focus: `show ${key}`,
-              run: (from) => this.page.card.openCell(key, from),
-            }),
             may ? button({
-              text: words('acceptShort'), label: words('acceptOf', { panel: name }), focus: `accept ${key}`, run: () => this.accept(cell),
-            }) : null));
+              text: words('acceptShort'), label: words('acceptOf', { panel: name }), focus: `accept ${key}`, sure: card.question('accept', name),
+              run: () => this.accept(cell),
+            }) : null,
+            button({
+              text: words('show'), label: words('showPanel', { panel: name }), className: items.length === 1 ? 'main' : '', focus: `show ${key}`,
+              run: (from) => card.openCell(key, from),
+            })));
       }),
       shown.length < items.length ? html('div', { className: 'buttons' }, button({
-        text: words('showAll', { count: items.length }), focus: 'all', run: () => this.showAll(items[few].key),
+        text: words('showAll', { count: items.length }), className: 'plain', focus: 'all', run: () => this.showAll(items[few].key),
       })) : null,
-      later ? html('p', { className: 'small muted', textContent: words('acceptLater') }) : null,
+      later ? html('p', { className: 'small muted later', textContent: words('acceptLater') }) : null,
     )]);
   }
 
@@ -101,55 +108,58 @@ export class TodayTab {
   }
 
   async accept(cell) {
-    const said = await this.page.card.correct(cell, 'accept');
+    const { ok, text } = await this.page.card.correct(cell, 'accept');
     // Outside of the box: the panel it is about may just have left it.
-    this.note.textContent = `${nameOf(cell)}: ${said}`;
+    this.note.replaceChildren(...outcome({ ok, text: `${nameOf(cell)}: ${text}` }));
     this.page.update();
   }
 
-  fillForecast(sensors, day, sun, { delivered, remaining, tomorrow, over }) {
-    const { words, number } = this.page;
-    const kwh = (value) => `${number(value, 1)} kWh`;
-    const about = (value) => words('about', { value: kwh(value) });
+  fillDay() {
+    const { page } = this;
+    const { words, number, insight } = page;
+    const { day, sun, plant: { forecast: sensors }, values: { tomorrow } } = insight;
+    const chosen = isChosen(page);
+    const slots = slotsOf(page, 'today');
     const morning = sensors.today ? atSunrise(day, sensors.today, sun?.rise) : null;
     const pairs = [
-      ...(delivered === null ? [] : [[words('rowDelivered'), kwh(delivered)]]),
-      ...(over || remaining === null ? [] : [[words('rowToCome'), about(remaining)]]),
-      ...(morning === null ? [] : [[words('rowMorning'), kwh(morning)]]),
-      ...(tomorrow === null ? [] : [[words('rowTomorrow'), about(tomorrow)]]),
+      ...(morning === null ? [] : [[words('rowMorning'), `${number(morning, 1)} kWh`]]),
+      ...(!chosen || tomorrow === null ? [] : [[words('rowTomorrow'), words('about', { value: `${number(tomorrow, 1)} kWh` })]]),
     ];
-    // Without a forecast only the delivered energy is left, and the card shows that.
-    const any = sensors.today && pairs.length;
-    keep(this.forecast, [Boolean(any), pairs], () => (any ? [box(words('yield'), rows(pairs))] : []));
+    const sum = sumOf(page, 'today');
+    const state = [slots.length > 0, insight.settled, Boolean(day)];
+    keep(this.day, [sum, pairs, state], () => [box([words('dayTitle'), sum],
+      ...courseIn(page, 'today', slots, this.chart),
+      pairs.length ? rows(pairs) : null)]);
+    if (slots.length) this.chart.update(courseModel(page, 'today', slots, topOf(slots)));
   }
 
-  fillData(info, { up }, count) {
-    const { words, admin, go } = this.page;
-    const { reports } = this.review;
+  fillData({ up }, count) {
+    const { words, admin, go, info, failed, review: { reports, mute } } = this.page;
     const panels =
       reports === count ? ['ok', words('allReport', { count })]
-      : reports ? ['hint', words('someReport', { good: reports, count })]
-      : !up ? ['none', words('nightSilent')]
+      : reports ? ['notice', words('someReport', { good: reports, count })]
+      : !up ? ['unknown', words('nightSilent')]
       // At dawn nobody has a value yet, and nothing is wrong.
-      : [this.review.mute ? 'problem' : 'none', words('noneReport')];
+      : [mute ? 'problem' : 'unknown', words('noneReport')];
     const source = SOURCES[info?.forecast?.source];
     const age = info?.forecast?.age ?? null;
     const forecast =
-      !info?.forecast ? ['off', words('notChosen')]
-      : age === null ? ['hint', words('noForecastNow', { source })]
+      !info?.forecast ? [null, words('notChosen')]
+      : age === null ? ['notice', words('noForecastNow', { source })]
       : age < LATE ? ['ok', words('minutesOld', { source, value: age })]
-      : ['hint', words('hoursOld', { source, value: Math.round(age / 60) })];
+      : ['notice', words('hoursOld', { source, value: Math.round(age / 60) })];
     const station =
-      !info?.station ? ['off', words('notChosen')]
+      !info?.station ? [null, words('notChosen')]
       : info.station.reports ? ['ok', words('stationReports')]
-      : ['hint', words('stationSilent')];
+      : ['notice', words('stationSilent')];
     const inputs = [['dataPanels', panels], ...(info ? [['dataForecast', forecast], ['dataStation', station]] : [])];
-    const missing = inputs.some(([, [state]]) => state !== 'ok' && state !== 'none');
-    keep(this.data, [inputs, admin], () => [box(words('data'),
+    const missing = inputs.some(([, [state]]) => state === null || state === 'notice' || state === 'problem');
+    keep(this.data, [inputs, admin, failed], () => [box(words('data'),
       rows(inputs.map(([name, [state, text]]) => [
-        words(name), html('span', { className: 'state' }, mark(state === 'off' ? 'none' : state), text),
+        words(name), html('span', { className: 'state' }, state && mark(state), text),
       ])),
-      missing && admin ? go(SETTINGS, words('openSettings'), 'settings') : null,
+      failed ? failure(words, { what: words('noInputs'), why: failed, retry: () => this.page.refresh() }) : null,
+      missing && admin ? go(SETTINGS, words('openSettings'), 'settings', 'button') : null,
     )]);
   }
 }

@@ -1,41 +1,18 @@
 // Adding, changing and removing a facade. What a facade is, is asked, checked
-// and stored by the config flow of the integration: these are the requests the
-// dialog of Home Assistant sends (ADR-0012), and only administrators may.
+// and stored by the config flow of the integration, and only administrators may.
 
 import { reasonOf } from './changes.js';
 import { ask } from './day.js';
+import { throughFlow } from './flow.js';
 
 const FLOW = 'config/config_entries/subentries/flow';
 // The integration starts anew with every change, which takes a second or two.
 const PATIENCE = 30_000;
 const PAUSE = 300;
 
-/** The values a form is opened with, so that none is lost that is not asked here. */
-const givenIn = (step) => Object.fromEntries(
-  (step.data_schema ?? [])
-    .map((field) => [field.name, field.description?.suggested_value ?? field.default])
-    .filter(([, value]) => value !== undefined && value !== null),
-);
-
 /** Add a facade, or change the one with this `id`. `values`: { name, azimuth, tilt }. */
-export async function saveFacade(hass, plantId, values, id, words) {
-  let open = null;
-  try {
-    const step = await hass.callApi('POST', FLOW, { handler: [plantId, 'facade'], ...(id ? { subentry_id: id } : {}) });
-    if (step.type !== 'form') throw new Error(step.reason ?? step.type);
-    open = step.flow_id;
-    const result = await hass.callApi('POST', `${FLOW}/${open}`, { ...givenIn(step), ...values });
-    if (result.type === 'form') throw { body: { errors: result.errors } };
-    open = null;
-    if (result.type !== 'create_entry' && result.reason !== 'reconfigure_successful') {
-      throw new Error(result.reason ?? result.type);
-    }
-  } catch (error) {
-    // A flow nobody finishes stays open until Home Assistant restarts.
-    if (open) await hass.callApi('DELETE', `${FLOW}/${open}`).catch(() => {});
-    throw new Error(reasonOf(error, words));
-  }
-}
+export const saveFacade = (hass, plantId, values, id, words) =>
+  throughFlow(hass, FLOW, { handler: [plantId, 'facade'], ...(id ? { subentry_id: id } : {}) }, values, words);
 
 export async function removeFacade(hass, plantId, id, words) {
   try {

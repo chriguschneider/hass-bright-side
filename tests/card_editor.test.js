@@ -100,6 +100,24 @@ describe('what is saved', () => {
     editor._changeGeneral({ title: 'Roof' });
     expect(saved().title).toBe('Roof');
   });
+
+  it('comes from the form of one area, and leaves the others as they are', () => {
+    const { editor, saved } = editorWith({ rotate: 90, title: 'Roof', numbers: false });
+    editor._changeGeneral({ look: 'bubble', title: 'House' });
+    expect(saved()).toEqual({ ...base, rotate: 90, title: 'House', numbers: false, look: 'bubble' });
+    editor._changeGeneral({ rotate: '0' });
+    expect(saved()).toEqual({ ...base, title: 'House', numbers: false, look: 'bubble' });
+  });
+
+  it('can be undone once something was taken away, until the next change', () => {
+    const config = { obstacles: [chimney('south_roof')] };
+    const { editor } = editorWith(config);
+    const before = editor._config;
+    editor._arrange({ ...base }, 'Chimney removed.');
+    expect(editor._undone).toEqual({ text: 'Chimney removed.', config: before });
+    editor._changeGeneral({ title: 'Roof' });
+    expect(editor._undone).toBeNull();
+  });
 });
 
 describe('dragging', () => {

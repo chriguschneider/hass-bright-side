@@ -1,6 +1,7 @@
 // The course of a day, measured next to expected, and the days behind the
 // hit rate of the forecast. Pure.
 
+import { slotOf } from './chart.js';
 import { barsOf } from './day.js';
 
 const QUARTER = 900_000;
@@ -12,10 +13,10 @@ const EVEN = 0.03;
 export const curveOf = (watts) => new Map(Object.entries(watts ?? {}).map(([at, w]) => [Date.parse(at), w]));
 
 /**
- * Quarters of an hour from the first to the last light: [{ time, measured,
- * expected }], from full hour to full hour. Empty without any light.
+ * Quarters of an hour from the first to the last light, from full hour to full
+ * hour, as the chart takes them. Empty without any light.
  */
-export function courseOf(curve, day = null, ids = []) {
+export function courseOf(curve, { day = null, ids = [], now = Date.now() } = {}) {
   const bars = day ? barsOf(day, ids, day.start, day.start + day.steps * 300_000) : [];
   const measured = new Map(bars.filter((b) => !b.ahead).map((b) => [b.time, b.value]));
   const lit = [...curve, ...measured].filter(([, w]) => w > 0).map(([time]) => time);
@@ -24,7 +25,7 @@ export function courseOf(curve, day = null, ids = []) {
   const to = Math.ceil((Math.max(...lit) + QUARTER) / HOUR) * HOUR;
   return Array.from({ length: Math.round((to - from) / QUARTER) }, (_, i) => {
     const time = from + i * QUARTER;
-    return { time, measured: measured.get(time) ?? null, expected: curve.get(time) ?? null };
+    return slotOf({ time, measured: measured.get(time), forecast: curve.get(time) }, now, curve.size > 0);
   });
 }
 

@@ -215,7 +215,7 @@ Illuminance in lux cannot be converted to W/m² well enough for this check.
 
 ### Card
 
-![The card in its two looks, dark and light: the house from above with two roofs, a garage and a balcony, the power of every panel, a bar with the energy delivered today and still to come, and the sun with the time on the edge of the tile between sunrise and sunset. Beside it the pop-up of a panel with its course of the day and its known shade.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/card.png)
+![The card in its two looks, dark and light: the house from above with two roofs, a garage and a balcony, the power of every panel, a bar with the energy delivered today and still to come, and the sun with the time on the edge of the tile between sunrise and sunset. Beside it the pop-up of a panel: its course of the day, measured in full colour, expected pale, a gap hatched and now as a red line, and its known shade.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/card.png)
 
 Edit a dashboard, add a card and choose *Bright Side*. (Not in the list right
 after the installation? Reload the browser.) There is nothing to set: the
@@ -233,11 +233,12 @@ of your panels, with the sunny side of the house at the bottom.
 - **Every panel** shows its power, after sunset its energy of the day.
 - **The bars around the house** are your facades: the stronger the orange, the
   more directly the sun shines on them. Under clouds they stay grey.
-- **Hatched** is a panel in a shade that Bright Side has learned. A **small
-  triangle** marks one that delivers less than two thirds of the best panel of
-  its surface without a known reason.
+- **Darker, with a small shade symbol** is a panel in a shade that Bright Side
+  has learned. An **orange corner** marks one that delivers less than two thirds
+  of the best panel of its surface without a known reason. **Hatched** always
+  means that nobody knows: a sensor that reports nothing, a gap in a chart.
 - **Tap** the numbers at the top, a panel or a facade for its course of the day
-  and the details.
+  and the details. What was measured is in full colour, what is expected is pale.
 
 Learning a shade takes a few sunny days. If you know the reason already, an
 administrator can tap the panel and choose *This is normal shade* while the sun
@@ -255,7 +256,8 @@ is added on the integration page.
 loads the new version by itself, also on a tablet on the wall. While somebody
 uses it or has unsaved changes, a line with a button says so instead.
 
-**If a panel is not where it belongs**, open the visual editor. Drag it to its
+**If a panel is not where it belongs**, open the visual editor, where *What it
+shows* is open already. Drag it to its
 place, or tap it and then the place. Drag the name of a surface to move the
 whole surface, or tap it for its settings. Dormers, chimneys and roof windows
 can be added too. The [page in the sidebar](#page-in-the-sidebar) does the same
@@ -311,19 +313,21 @@ Card and page follow the light or dark theme by themselves. A theme can set its 
 
 | Property | Colours | Default |
 |---|---|---|
-| `bright-side-panel-color` | Panels, in lighter tones all that rests, and on the page all that can be used | `#44739E`, dark `#84D1FD` for what can be used |
+| `bright-side-panel-color` | Panels, and in lighter tones all that rests | `#44739E` |
 | `bright-side-panel-text-color` | Numbers on the panels | `#FFFFFF` |
-| `bright-side-yield-color` | Bar in a panel | `#FFD700` |
-| `bright-side-light-color` | Day so far, measured energy, facades in the sun | `#FF9800`, dark `#FFB300` |
+| `bright-side-yield-color` | Bar in a panel | `#FF9800` |
+| `bright-side-light-color` | Day so far, energy, facades in the sun | `#FF9800` |
 | `bright-side-sun-color` | The sun | `#FFD700` |
 | `bright-side-sun-ring-color` | The ring around it | `#FF9800` |
-| `bright-side-moon-color` | The moon; on the page what is expected, and shade | as the panels, dark `#84D1FD` |
+| `bright-side-moon-color` | The moon; on the page the latest forecast, and shade | as the panels, dark `#84D1FD` |
+| `ha-family-accent` | What can be pressed on the page, also in other extensions of this family. On a dashboard the card uses the primary colour of your theme. | `#44739E` |
+| `ha-family-accent-text` | Blue text on the page | `#44739E`, dark `#84D1FD` |
 
 </details>
 
 ### Page in the sidebar
 
-![The page on a wide screen: "18 of 19 compared panels run well", below it one panel that needs a look, the yield in numbers, and the card with the house. Below it on a phone, light and dark: the energy of every panel, the forecast of today and tomorrow next to what was measured, and the learned shade of two panels as maps of the sky.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/page.png)
+![The page on a wide screen: "18 of 19 compared panels run well", below it one panel that needs a look, the course of the day with what was measured and what is expected, and the card with the house. Below it on a phone, light and dark: the energy of every panel, today and tomorrow with what was measured and what is expected, and the learned shade of two panels as maps of the sky.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/page.png)
 
 Off by default. Go to *Settings → Devices & services → Bright Side → Configure*
 and turn on *Show in the sidebar*. Everybody who is signed in can open the page,
@@ -335,17 +339,22 @@ only administrators can change something.
   light. At night before sunrise and on dark days there is no
   verdict. In the first weeks panels in a shade that is not learned yet show up
   here on sunny days; if that shade is normal, say so. Beside it are the card
-  with your house, the yield in numbers and which data is there.
+  with your house, the course of the day and which data is there. The number on
+  the tab is that of the entries under *Needs you*.
 - **Panels** compares the energy of every panel with the best one of its
   surface: today, yesterday, over 7 or 30 days. Tap one for its details.
-- **Forecast** puts the measured power of today next to the expected one, shows
-  tomorrow, and tells how good the forecast of the last 30 days was.
+- **Forecast** shows what today has brought and should still bring, tomorrow, and
+  how good the forecast of the last 30 days was. The dashed line is the latest
+  forecast for the hours that are over; what was expected in the morning is kept
+  as a number only.
 - **Shade** is what Bright Side has learned about every panel: from left to right
   the direction of the sun, upwards its height. The larger the square, the more
-  sun is blocked.
-- **Setup** puts panels, dormers and chimneys in their place and adds facades,
-  for the page and for every card that has no arrangement of its own. It also
-  leads to the settings of the integration.
+  sun is blocked. Hatched is not learned yet.
+- **Setup** lists what can be set and says how it is. *Arrange the house* puts
+  panels, dormers and chimneys in their place and adds facades, for the page and
+  for every card that has no arrangement of its own. Surfaces, forecast and
+  weather station lead to the settings of the integration. Beside it you can take
+  the page out of the sidebar again.
 
 ### Closing a blind
 

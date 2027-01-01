@@ -5,8 +5,8 @@ import { BrightSideCard } from '../custom_components/bright_side/frontend/bright
 import { BrightSideCardEditor } from '../custom_components/bright_side/frontend/bright-side-card-editor.js';
 import { BrightSidePage } from '../custom_components/bright_side/frontend/bright-side-page.js';
 import { PLANT_CHANGED } from '../custom_components/bright_side/frontend/changes.js';
+import { Arrange } from '../custom_components/bright_side/frontend/page-arrange.js';
 import { PanelsTab } from '../custom_components/bright_side/frontend/page-panels.js';
-import { SetupTab } from '../custom_components/bright_side/frontend/page-setup.js';
 import { cellsOf } from '../custom_components/bright_side/frontend/values.js';
 import { GABLE } from './card_plants.js';
 import { fakeDom, FakeElement } from './fake_dom.js';
@@ -210,10 +210,11 @@ describe('a period of the past', () => {
     const tab = new PanelsTab({
       words: (key, values) => (values?.value === undefined ? key : `${key} ${values.value}`), number: (v) => String(v),
       hass: { callWS, config: { time_zone: 'UTC' }, locale: { language: 'en' } },
-      insight: { cells, settled: true, day: {}, values: { kwh: new Map() } },
+      insight: { cells, settled: true, day: {}, values: { kwh: new Map() } }, review: { looks: [] },
     });
     tab.choose('month');
-    expect(tab.about.textContent).toBe('loading');
+    expect([tab.about.textContent, tab.table.hidden]).toEqual(['', true]);
+    expect(tab.instead.children[0].attributes['aria-label']).toBe('loading');
     tab.choose('yesterday');
     answers.get(1)(rows(2000));
     await settle();
@@ -222,7 +223,8 @@ describe('a period of the past', () => {
     await settle();
     tab.update();
     expect(tab.about.textContent).toBe('June 14 · inAll 2');
-    expect(tab.choice.find('yesterday')[0].attributes['aria-pressed']).toBe('true');
+    expect(tab.table.hidden).toBe(false);
+    expect(tab.choice.root.find('yesterday')[0].attributes['aria-checked']).toBe('true');
     // Chosen again, it is there without another question.
     answers.clear();
     tab.choose('month');
@@ -245,7 +247,7 @@ describe('an arrangement that is not saved', () => {
       words: (key) => key, go: () => new FakeElement('a'), card: { arrange: vi.fn() },
       hass: { callWS: vi.fn(async ({ arrangement }) => arrangement) }, insight: { plant: { entry_id: 'plant', arrangement: stored } },
     };
-    const tab = new SetupTab(page);
+    const tab = new Arrange(page);
     const change = (config) => tab.editor.dispatchEvent(Object.assign(new Event('config-changed'), { detail: { config } }));
     expect([held(), tab.save.hidden]).toEqual([false, true]);
 
@@ -258,6 +260,11 @@ describe('an arrangement that is not saved', () => {
     tab.discard.click();
     expect([held(), tab.save.hidden]).toEqual([false, true]);
     expect(tab.editor.setConfig).toHaveBeenLastCalledWith(stored);
+    // That was at once, and can be taken back just as quickly.
+    expect(tab.undo.hidden).toBe(false);
+    tab.undo.click();
+    expect([held(), tab.save.hidden, tab.undo.hidden]).toEqual([true, false, true]);
+    expect(tab.editor.setConfig).toHaveBeenLastCalledWith({ rotate: 180 });
 
     change({ rotate: 180 });
     tab.save.click();

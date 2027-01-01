@@ -19,6 +19,8 @@ const SMALLEST = 8.5;
 const NAME = 12;
 const LARGEST_NAME = 17;
 const LETTER = 0.56;
+// The sign of a shade, 24 units wide: that of its tab on the page.
+const SHADE = 'M3,3H18V18H3V3M19,19H21V21H19V19M19,16H21V18H19V16M19,13H21V15H19V13M19,10H21V12H19V10M19,7H21V9H19V7M16,19H18V21H16V19M13,19H15V21H13V19M10,19H12V21H10V19M7,19H9V21H7V19Z';
 
 export function svg(name, attributes = {}, ...children) {
   const element = document.createElementNS(NS, name);
@@ -36,34 +38,6 @@ export function html(name, { attributes = {}, ...properties } = {}, ...children)
   const element = Object.assign(document.createElement(name), properties);
   for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
   element.append(...children.filter((c) => c !== null && c !== undefined));
-  return element;
-}
-
-/**
- * A button; one with `sure` asks before it does anything. `focus` names it, so
- * that it keeps the focus when its box is filled anew.
- */
-export function button({ text, label = text, sure, focus, run, className = '' }) {
-  const element = html('button', { type: 'button', textContent: text, className, attributes: { 'aria-label': label } });
-  if (focus) element.dataset.focus = focus;
-  const calm = () => {
-    element.textContent = text;
-    element.setAttribute('aria-label', label);
-    element.classList.remove('sure');
-  };
-  element.addEventListener('click', () => {
-    if (sure && !element.classList.contains('sure')) {
-      element.textContent = sure;
-      element.setAttribute('aria-label', sure);
-      element.classList.add('sure');
-      // The question is longer than the button and may move below the screen.
-      element.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      return;
-    }
-    calm();
-    run(element);
-  });
-  element.addEventListener('blur', calm);
   return element;
 }
 
@@ -119,9 +93,17 @@ export const PICTURE_STYLE = `
   svg.house .track { fill: var(--bs-on-panel); fill-opacity: 0.22; pointer-events: none; }
   svg.house .fill { fill: var(--bs-yield); pointer-events: none; }
   svg.house .hatch { display: none; pointer-events: none; }
-  svg.house .hatch-line { stroke: #000; stroke-width: 2.6; stroke-opacity: 0.34; }
-  svg.house .known .hatch { display: inline; }
-  svg.house .mark { display: none; fill: var(--bs-on-panel); pointer-events: none; }
+  svg.house .hatch-line { stroke: var(--bs-on-panel); stroke-width: 2; stroke-opacity: 0.38; }
+  /* Nobody knows: hatched, and never empty. */
+  svg.house :is(.unknown .hatch, .facade.unknown .hatch) { display: inline; }
+  svg.house .unknown :is(.panel, .bar) { fill: color-mix(in srgb, var(--bs-panel) 55%, transparent); }
+  svg.house .unknown .track { display: none; }
+  /* In a shade that is known: darker, with the sign of the shade. */
+  svg.house .known .panel { fill: var(--bs-shaded); }
+  svg.house :is(.mark, .shaded) { display: none; pointer-events: none; }
+  svg.house .shaded { fill: var(--bs-on-panel); }
+  svg.house .known .shaded { display: inline; }
+  svg.house .mark { fill: var(--bs-notice); stroke: var(--bs-on-panel); stroke-width: 0.8; stroke-linejoin: round; }
   svg.house .weak .mark { display: inline; }
   svg.house .bar { fill: var(--bs-rest); }
   svg.house .glow { fill: var(--bs-sun); pointer-events: none; }
@@ -134,7 +116,7 @@ export const PICTURE_STYLE = `
     svg.house .facade:hover .bar { fill: var(--bs-hover); }
   }
   svg.house .cell:focus-visible .panel, svg.house .facade:focus-visible .bar {
-    stroke: var(--primary-text-color); stroke-width: 2.5; }
+    stroke: var(--primary-text-color); stroke-width: 2; }
   svg.house .along { font-size: var(--name-size, ${NAME}px); dominant-baseline: central; }
   svg.house .obstacle { pointer-events: none; }
   svg.house .obstacle rect, svg.house .obstacle path { fill: none; stroke: var(--bs-panel); stroke-width: 2;
@@ -201,6 +183,7 @@ export class Picture {
       'g', { class: hidden ? 'facade off' : 'facade', tabindex: 0, role: 'button', 'aria-haspopup': this.labels ? null : 'dialog' },
       this.touch(bar),
       svg('rect', { class: 'bar', ...shape }),
+      svg('rect', { class: 'hatch', ...shape, fill: 'url(#hatch)' }),
       svg('rect', { class: 'glow', ...shape, opacity: 0 }),
     );
     if (this.labels) element.append(this.name(bar, [...(hidden ? [`${facade.name} (${words('hidden')})`] : []), facade.name]));
@@ -284,8 +267,9 @@ export class Picture {
       svg('rect', { class: 'hatch', ...shape, fill: 'url(#hatch)' }),
       svg('rect', { ...bar, class: 'track' }),
       fill,
-      // Not only a colour: a corner that points down, seen by everybody.
-      svg('path', { class: 'mark', d: `M${x + w - 10} ${y + 3}h7l-3.5 5z` }),
+      // Not only a colour: a corner that points down, or the sign of the shade.
+      svg('path', { class: 'mark', d: `M${x + w - 11.5} ${y + 2.5}h9l-4.5 6.5z` }),
+      svg('path', { class: 'shaded', d: SHADE, transform: `translate(${x + w - 12} ${y + 1.5}) scale(0.45)` }),
       value,
     );
     if (label) {
@@ -298,7 +282,7 @@ export class Picture {
     return element;
   }
 
-  /** `values`: cell key -> { text, share, state, label }. */
+  /** `values`: cell key -> { text, share, state: 'known', 'weak' or 'unknown', label }. */
   setCells(values) {
     for (const [key, cell] of this.cells) {
       const v = values.get(key);
@@ -307,16 +291,16 @@ export class Picture {
       const share = Math.min(1, Math.max(0, v.share ?? 0));
       // As wide as it is high at the least: a little is not nothing.
       cell.fill.setAttribute('width', share > 0 ? Math.max(3.5, cell.room * share) : 0);
-      cell.element.classList.toggle('known', v.state === 'known');
-      cell.element.classList.toggle('weak', v.state === 'weak');
+      for (const state of ['known', 'weak', 'unknown']) cell.element.classList.toggle(state, v.state === state);
       cell.element.setAttribute('aria-label', v.label);
     }
   }
 
-  /** `strength` of the sun on a facade, 0 to 1. */
+  /** `strength` of the sun on a facade, 0 to 1, null when nobody knows. */
   setBar(id, strength, label) {
     const bar = this.bars.get(id);
-    bar?.lastChild.setAttribute('opacity', strength.toFixed(2));
+    bar?.classList.toggle('unknown', strength === null);
+    bar?.lastChild.setAttribute('opacity', (strength ?? 0).toFixed(2));
     bar?.setAttribute('aria-label', label);
   }
 
