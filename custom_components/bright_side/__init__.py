@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.const import Platform
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.typing import ConfigType
 
-from .const import CONF_PANELS, SUBENTRY_SURFACE
+from .card import CARD_URL, async_register
+from .const import CONF_PANELS, DOMAIN, SUBENTRY_SURFACE
 from .coordinator import (
     IntegrationConfigEntry,
     IntegrationCoordinator,
@@ -21,6 +25,20 @@ PLATFORMS: list[Platform] = [
     Platform.NUMBER,
     Platform.SENSOR,
 ]
+
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Make the card available, once per Home Assistant run.
+
+    Not tied to the entry: a dashboard opened while the entry reloads or waits
+    for its sensors would otherwise stay without the card.
+    """
+    await async_register(hass)
+    add_extra_js_url(hass, hass.data[CARD_URL])
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: IntegrationConfigEntry) -> bool:

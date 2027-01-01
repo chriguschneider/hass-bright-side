@@ -85,6 +85,33 @@ class ShadingMap:
         value = known.value() if known else None
         return None if value is None else min(value / self.gain, 1.0)
 
+    def accept(self, sun: Sun, day: str) -> bool:
+        """Take today's value of this sun position as known, from now on.
+
+        For shade the owner knows about, so that it does not have to come back
+        a second day before it counts. It is stored as the days that are
+        needed, in place of the ones before; the days that follow outvote it
+        like any other. False when nothing was measured here today.
+        """
+        known = self._bins.get(_key(sun))
+        if known is None or known.day != day or not known.count:
+            return False
+        known.history = [known.total / known.count] * MIN_DAYS
+        return True
+
+    def blocked(self) -> dict[str, float]:
+        """Share of the beam that is blocked (0..1), by every known bin.
+
+        The key is the number of the azimuth bin and of the elevation bin,
+        joined with a slash.
+        """
+        gain = self.gain
+        return {
+            key: 1 - min(value / gain, 1.0)
+            for key, b in self._bins.items()
+            if (value := b.value()) is not None
+        }
+
     @property
     def known_bins(self) -> int:
         """Number of sun positions the map has an answer for."""

@@ -304,6 +304,45 @@ def test_shading_map_needs_two_days_and_forgets_old_ones() -> None:
     assert shading.transmission(where) == 1.0
 
 
+def test_accepted_shade_counts_at_once() -> None:
+    shading = ShadingMap()
+    where = Sun(180, 40)
+    assert not shading.accept(where, "a")
+    # Free for days, then somebody puts up an awning.
+    for day in ("a", "b", "c", "d"):
+        shading.learn(where, day, 1.0)
+    shading.learn(where, "e", 0.4)
+    assert shading.transmission(where) == 1.0
+    assert not shading.accept(where, "f")
+    assert not shading.accept(Sun(90, 40), "e")
+    assert shading.accept(where, "e")
+    assert shading.transmission(where) == pytest.approx(0.4)
+    assert shading.blocked() == {"18/6": pytest.approx(0.6)}
+    # The same store as before, and a day with a cloud does not undo it.
+    restored = ShadingMap.from_dict(json.loads(json.dumps(shading.as_dict())))
+    restored.learn(where, "f", 0.1)
+    assert restored.transmission(where) == pytest.approx(0.4)
+    # It is a start, not a rule: the days that follow outvote it.
+    for number in range(5):
+        restored.learn(where, f"later-{number}", 1.0)
+    assert restored.transmission(where) == 1.0
+
+
+def test_plant_accepts_and_forgets_the_shade_of_one_panel() -> None:
+    plant = Plant((ROOF, NORTH, WALL))
+    where = sun(NOON)
+    values = panel_readings(where, 700, 90, {"p0": 0.25, "p1": 0.25})
+    plant.evaluate(where, values, DAY)
+    assert plant.accept_shade("p0", where, DAY)
+    state = plant.evaluate(where, values, DAY)
+    assert state.panels["p0"].learned
+    assert state.panels["p0"].shading == pytest.approx(0.75, abs=0.05)
+    assert state.panels["p0"].performance == pytest.approx(1, abs=0.05)
+    assert not state.panels["p1"].learned
+    plant.forget_shade("p0")
+    assert plant.shading["p0"].blocked() == {}
+
+
 def test_shading_map_survives_storage() -> None:
     shading = ShadingMap()
     for day in ("a", "b", "c"):

@@ -90,6 +90,7 @@ from .engine.caution import Hindsight, Outcome, cautious_share, hindsight
 from .engine.clearsky import clear_sky_day
 from .engine.demand import shading_demand
 from .engine.forecast import (
+    CURVE_STEP,
     Energy,
     Outlook,
     Step,
@@ -748,6 +749,31 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             self._past = (today, days), past, held
         return self._past[1], self._past[2]
 
+    def rest_of_today(
+        self,
+    ) -> dict[datetime, tuple[dict[str, float], dict[str, float]]]:
+        """Power per panel and direct sun per facade, from now to midnight.
+
+        By quarter hours; one that the forecast does not cover is missing, and
+        in the dark both parts are empty.
+        """
+        now = dt_util.utcnow()
+        if self.forecast is None or self.forecast.age(now) is None:
+            return {}
+        hour = now.replace(minute=0, second=0, microsecond=0)
+        start = now - (now - hour) % CURVE_STEP
+        end = dt_util.start_of_local_day(
+            dt_util.as_local(now).date() + timedelta(days=1)
+        )
+        config = self.hass.config
+        panels, facades = (
+            power_curve(
+                self._steps, start, end, config.latitude, config.longitude, part
+            )
+            for part in (lambda s: s.panels, lambda s: s.facades)
+        )
+        return {at: (power, facades[at]) for at, power in panels.items()}
+
     def forecast_hours(self) -> dict[datetime, float] | None:
         """Expected energy of the plant in Wh per hour, None without forecast."""
         if self.forecast is None or self.forecast.age(dt_util.utcnow()) is None:
@@ -1119,6 +1145,28 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
     async def async_set_threshold(self, season: str, value: float) -> None:
         """Change a threshold and apply it at once."""
         self.thresholds[season] = value
+        await self.async_refresh()
+
+    async def async_accept_shade(self, unit: str) -> bool:
+        """Store the present shade of a unit as normal; False without a value.
+
+        At the sun of the last update: a bin that was entered since then has
+        no value yet.
+        """
+        day = dt_util.now().date().isoformat()
+        if not self.plant.accept_shade(unit, self.data.plant.sun, day):
+            return False
+        await self._async_shade_changed()
+        return True
+
+    async def async_forget_shade(self, unit: str) -> None:
+        """Forget the learned shading of a unit."""
+        self.plant.forget_shade(unit)
+        await self._async_shade_changed()
+
+    async def _async_shade_changed(self) -> None:
+        # Stored at once: somebody decided this, a power cut must not undo it.
+        await self.async_save()
         await self.async_refresh()
 
     @callback

@@ -43,7 +43,7 @@ triggers when a commit is *imminent*.
 
 From AGENTS.md:
 
-- **Kept in sync** — `manifest.json` `version` and `const.py` `VERSION` must match. Flag a diff that changes one without the other.
+- **Kept in sync** — `manifest.json` `version`, `const.py` `VERSION`, `CARD_VERSION` in `frontend/bright-side-card.js` and `package.json` `version` must match. Flag a diff that changes one without the others.
 - **Changelog** — a user-visible change adds an entry under
   `## [Unreleased]`.
 - **English only** in code, comments, commit messages.
@@ -71,6 +71,9 @@ From the ADRs:
   determines the light.
 - **ADR-0005** — flag a new host or HTTP request without its own ADR and a
   section in `docs/upstream.md`.
+- **ADR-0011** — flag a renamed or removed key of the card configuration, a
+  location or reading in the answer of `bright_side/layout`, `innerHTML` in
+  `frontend/`, and an npm package that would be shipped.
 
 Do not rely on this list being complete: new ADRs land over time, always
 re-read `docs/adr/`.

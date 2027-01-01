@@ -111,3 +111,19 @@ surface starts with 1. The owner's numbering is the one on the plan of the
 plant, and a shortened one cannot be found there. Minor version 3 gives panels
 with a label of the old rule the new one, once; every other label stays.
 Decided by: owner (#78).
+
+## Amendment 2026-12-31 (#82)
+
+The owner may tell what the map has not learned yet. Decided by: owner (#82).
+
+- **Accepting shade** (`ShadingMap.accept`) stores what a panel measured today
+  at the present position of the sun as the two days a bin needs, in place of the days
+  before. It counts at once and is outvoted by the days that follow, like any
+  other value. The format of the store stays the same.
+- Only a measured value can be accepted: direct sun of at least 300 W/m², sun
+  6° or higher, on the same day. A panel that delivers less than half of the
+  diffuse light is still a fault, not shade, also when somebody asks.
+- **Learning again** forgets the map of one panel and nothing else.
+- Both are WebSocket commands for administrators (`bright_side/shading/accept`,
+  `/forget`), stored at once. `bright_side/shading` tells everybody which share
+  is blocked per bin. Learned shading still never feeds back into the light.

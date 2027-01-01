@@ -46,6 +46,8 @@ out of them.
 - **Every panel.** With optimizers or microinverters, Bright Side learns which
   panel is in the shade of the chimney at what time of day, and shows how each
   one performs against what it should deliver.
+- **Your house from above.** The bundled [card](#card) puts every panel in its
+  place without you drawing anything.
 - **What comes next, if you want it.** Choose a weather source and Bright Side
   forecasts the yield of today and tomorrow and the sun on every facade,
   corrects the next hours by its own measurement, and shows how often it was
@@ -209,6 +211,95 @@ Illuminance in lux cannot be converted to W/m² well enough for this check.
 | | Forecast energy today, remaining today, tomorrow | As for the plant; `panels` holds the value of every panel |
 | | Forecast error yesterday / 30 days | As for the plant |
 | Panel | Shading, Performance | Share of the sun blocked right now, and measured against expected |
+
+### Card
+
+![The card in its two looks, dark and light: the house from above with two roofs, a garage and a balcony, the power of every panel, a bar with the energy delivered today and still to come, and the sun with the time on the edge of the tile between sunrise and sunset. Beside it the pop-up of a panel with its course of the day and its known shade.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/card.png)
+
+Edit a dashboard, add a card and choose *Bright Side*. (Not in the list right
+after the installation? Reload the browser.) There is nothing to set: the
+panels are arranged from the azimuth and tilt of your surfaces and the numbers
+of your panels, with the sunny side of the house at the bottom.
+
+- **The energy of today** is the big number, the power now is beside it. The bar
+  shows how much of the day is delivered; what is still to come needs the
+  [forecast](#weather-forecast).
+- **The sun** runs along the edge of the tile, in its true direction from the
+  house. Drag it back and the whole card shows that time of today. Drag it ahead,
+  up to sunset, and it shows what the [forecast](#weather-forecast) expects. Let
+  go and it returns to the present. The arrow keys work too.
+- **Every panel** shows its power, after sunset its energy of the day.
+- **The bars around the house** are your facades: the stronger the orange, the
+  more directly the sun shines on them. Under clouds they stay grey.
+- **Hatched** is a panel in a shade that Bright Side has learned. A **small
+  triangle** marks one that delivers less than two thirds of the best panel of
+  its surface without a known reason.
+- **Tap** the numbers at the top, a panel or a facade for its course of the day
+  and the details.
+
+Learning a shade takes a few sunny days. If you know the reason already, an
+administrator can tap the panel and choose *This is normal shade* while the sun
+is on it. After a tree was cut or a panel replaced, *Learn again* forgets what
+was learned about that panel.
+
+**If a panel is not where it belongs**, open the visual editor. Drag it to its
+place, or tap it and then the place. Drag the name of a surface to move the
+whole surface, or tap it for its settings. Dormers, chimneys and roof windows
+can be added too.
+
+Panels numbered by row and column, such as *Roof 2.4*, are placed at once: row 1
+is at the eaves, and a missing number stays an empty place. Panels numbered 1,
+2, 3 … are broken into even rows; set *Panels per row* if yours are different.
+
+<details>
+<summary>The same in YAML</summary>
+
+Only what differs from the automatic layout is written down, all of it optional:
+
+```yaml
+type: custom:bright-side-card
+title: Solar roof
+look: home-assistant   # or bubble: round and filled, pop-ups from the bottom
+facades: true          # false hides the facades
+numbers: true          # false hides the numbers on the panels
+rotate: 0              # turn the house clockwise: 90, 180 or 270
+surfaces:
+  South roof:          # the name of the surface in Bright Side
+    columns: 5         # panels per row
+    mirror: true       # column 1 is on the right
+    from_ridge: true   # row 1 is at the ridge
+    column_first: true # the first number is the column
+    upright: true      # draw the panels upright
+    move: [1, 0.5]     # move the surface right and down, in panels
+    panels:
+      "2.3": [2, 4]    # panel: [row, column]; keep the quotes
+obstacles:
+  - type: dormer       # or chimney, window
+    surface: South roof
+    row: 1             # its lowest row and first column
+    column: 2
+    width: 2           # in panels, halves are possible
+    height: 1
+```
+
+</details>
+
+<details>
+<summary>Other colours</summary>
+
+The card follows the light or dark theme by itself. A theme can set its colours:
+
+| Property | Colours | Default |
+|---|---|---|
+| `bright-side-panel-color` | Panels, and in lighter tones all that rests | `#44739E` |
+| `bright-side-panel-text-color` | Numbers on the panels | `#FFFFFF` |
+| `bright-side-yield-color` | Bar in a panel | `#FFD700` |
+| `bright-side-light-color` | Day so far, energy of today, facades in the sun | `#FF9800`, dark `#FFB300` |
+| `bright-side-sun-color` | The sun | `#FFD700` |
+| `bright-side-sun-ring-color` | The ring around it | `#FF9800` |
+| `bright-side-moon-color` | The moon | as the panels, dark `#84D1FD` |
+
+</details>
 
 ### Closing a blind
 

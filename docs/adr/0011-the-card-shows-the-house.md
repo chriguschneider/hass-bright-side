@@ -1,0 +1,123 @@
+# ADR-0011: The card draws the house from what the integration knows
+
+- **Status:** Accepted
+- **Date:** 2026-12-31
+
+## Context
+
+Which panel is shaded, and where on the roof it is, cannot be seen in a list
+of sensors (#80). Cards that show a panel layout exist, but every panel has to
+be placed and linked to its sensor by hand. Bright Side knows azimuth, tilt
+and the panels of every surface already, and most owners number their panels
+by row and column.
+
+## Decision
+
+**A card ships with the integration**, in `frontend/`: plain ES modules, no
+build step, nothing from npm. `package.json` exists only for its tests.
+
+**The layout is automatic, arranging is a correction.** A plant must be
+recognisable without opening the editor (`layout.js`):
+
+- The house is turned so that its walls run straight and its sunny side is at
+  the bottom (see below).
+- Roofs lie around the ridge, walls outside of them, flat surfaces to the
+  right. Without a pitched roof the flat one is the house.
+- Labels (ADR-0004) with a row and a column are believed, with row 1 at the
+  eaves and column 1 on the left. Missing numbers stay empty. Everything else
+  is counted through and broken into even rows.
+
+**Only what differs is stored, in the card configuration**, not in the
+integration: a dashboard can be edited, copied and undone, and dashboards in
+YAML mode can use it too. Surfaces are found by name or ID, panels by their
+label, which stays when a sensor is renamed or replaced (ADR-0004). Places are
+rows and columns of the numbering, not coordinates of the drawing.
+
+**`bright_side/layout`** is a websocket command that returns surfaces, panels,
+facades and their entity IDs. Everybody who can open a dashboard may call it,
+so it returns no location and no readings. `bright_side/shading` adds what was
+learned about every panel; correcting that is for administrators (ADR-0004).
+`bright_side/forecast` returns what every panel should deliver during the rest
+of today and how much direct sun every facade should get, in quarters of an
+hour. The forecast sensors know surfaces only, not panels.
+The answers are internal to the card and may change with any version.
+
+**The sunny side is at the bottom**, so that the sun runs along the lower edge
+wherever the house stands. The largest roof decides, or the largest wall when
+there is no roof:
+
+- Within 60° of the direction of the equator its own azimuth points down.
+- Otherwise (a roof to the east, a north roof in Europe, a flat roof laid out
+  any way) it is the side of the same house that is nearest to the equator.
+- Between the tropics the sun passes on both sides, so a main roof facing the
+  other pole points down as well.
+- `rotate` turns the result by quarters, for an owner who sees the house from
+  the other side.
+
+**The edge of the tile is the dial of the day** (`edge.js`). The sun stands
+where a line from the centre of the house in its true direction meets the
+edge; the letters of the compass follow the same rule. Line, letters and
+content have their own distance from the edge, so they cannot collide at any
+size of the tile. The part of the day that is over is orange. The sun is the
+slider: back as far as sunrise with what was measured, ahead as far as sunset
+with what is expected, and it glides back to the present when it is let go.
+What is only expected looks like it: "about" in front of the energy, paler
+colours. Without a forecast the present is the last stop. Two exceptions to
+the true direction:
+
+- When the sun passes within 10° of the zenith, its direction stands still for
+  hours and then jumps. It is then drawn as if the house stood 10° away from
+  the zenith, which spreads the day out.
+- When the sun does not set, the line covers the calendar day; when it does
+  not rise, there is no line. At night a moon stands in the direction of the
+  sun below the horizon. It is a sign for the night, not the moon in the sky.
+
+**The card names three times and no more**: now (or the time dragged to)
+beside the sun, sunrise and sunset in the line itself, beyond its ends. A
+letter of the compass gives way to them.
+
+**The colour of a facade says how strongly the sun hits it** (`glow` in
+`values.js`): nothing up to 15° above the plane of the wall, all of it from
+60° on, times the direct light, which counts in full from 240 W/m² across the
+beam. The light of the sky is not in it: under clouds a wall is grey, however
+bright it is. The angle is the true one in space, so a high summer sun colours
+a south wall only faintly. The pop-up gives the W/m².
+
+**The tile shows, a tap explains.** A tap opens a pop-up about what was
+tapped and never changes the tile. It is a native `<dialog>` in the style of
+Home Assistant, because its own dialog elements are not public and change. It
+is opened through Home Assistant's dialog manager (`show-dialog`), which gives
+the back gesture its meaning.
+
+**Two looks, one structure.** `look` changes corners, frames and the way the
+pop-up opens, nothing else.
+
+**The colours are those of the icon** (`colors.js`): blue for panels and
+everything at rest, gold and orange for the sun and what it gives. Each is a
+CSS custom property with a default, so a theme can change it. Text has the
+colour of the theme and is never yellow or orange, which would be hard to read
+on white. Whether the card is light or dark is decided from the background it
+really has, then from Home Assistant, not from the operating system. What
+matters is never told by colour alone.
+
+**No number is invented.** Without a forecast there is no bar and nothing
+"to come". A gap in the recorded values is bridged for the energy of the day,
+but stays a gap in the chart. The estimate of the morning is the one the
+recorder holds for sunrise, or is left out.
+
+**Values come from states, the past from the recorder** through Home
+Assistant's own commands. The integration stores nothing for the card.
+
+**The files are served from a folder named after their content**
+(`card.py`). The modules import each other by relative path; a version in the
+address of the first one would leave browsers with old versions of the rest.
+
+## Consequences
+
+- The keys of the card configuration are public: renaming one breaks
+  dashboards. `slider` has no effect and is accepted.
+- `manifest.json`, `const.py`, `CARD_VERSION` and `package.json` carry the same
+  version (`tests/test_metadata.py`, `tests/card.test.js`).
+- The position of the sun is calculated in `day.js` as well as in
+  `engine/sun.py`; a test holds the two together.
+- Names and states are written with `textContent`, never as markup.

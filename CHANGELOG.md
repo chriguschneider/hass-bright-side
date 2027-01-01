@@ -11,6 +11,11 @@ release notes.
 
 **Low winter sun is no longer mistaken for bright sky.** On clear days, above all with the sun below about 20°, Bright Side showed far too much light in total and too little direct sun on the facades, so *Shade* could come late or end early. Every plant is affected, most of all in winter and in the morning and evening.
 
+### Added
+
+- **A card that shows your house from above, with every panel in its place.** It arranges the panels by itself, from the direction and tilt of your surfaces and the numbers of your panels. You see the energy of today and what is still to come, the power of every panel, and which facade the sun is on. The sun runs along the edge of the card: drag it back to see any time of today, or ahead to see what the forecast expects. A tap opens the details. Choose between a Home Assistant and a round, filled look. Where the automatic layout is not right, drag panels in the visual editor and add dormers, chimneys and roof windows. Add it to a dashboard as *Bright Side*. After the update, restart Home Assistant and reload the browser.
+- **The card tells known shade from a weak panel.** Shade that Bright Side has learned is hatched, a panel that is weak without a known reason gets a small mark. In the details of a panel, administrators can call its shade normal at once, or let it be learned again.
+
 ### Fixed
 
 - **Direct, diffuse and global irradiance** with a low, clear sun. Against a weather station the error of such hours fell from 43 % to 13 %.

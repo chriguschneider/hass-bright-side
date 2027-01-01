@@ -8,7 +8,7 @@ measurement; surfaces and the plant are sums of panels (ADR-0004).
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
@@ -173,16 +173,22 @@ def hourly(steps: Iterable[Step]) -> dict[datetime, float]:
     return dict(sorted(hours.items()))
 
 
+def _surfaces(step: Step) -> dict[str, float]:
+    return step.surfaces
+
+
 def power_curve(
     steps: Sequence[Step],
     start: datetime,
     end: datetime,
     latitude: float,
     longitude: float,
+    part: Callable[[Step], dict[str, float]] = _surfaces,
 ) -> dict[datetime, dict[str, float]]:
     """Mean power in W per surface for every quarter hour from ``start`` on.
 
-    Keyed by the start of the quarter. Coarser steps are spread over their
+    ``part`` picks something else of a step: its panels, or the direct sun on
+    its facades. Keyed by the start of the quarter. Coarser steps are spread over their
     quarters. A quarter the forecast does not cover in daylight is left out: a
     gap is never 0 (ADR-0006), unless the sun is below the horizon.
     """
@@ -202,7 +208,7 @@ def power_curve(
             power: dict[str, float] = {}
             for step in quarter:
                 share = (min(step.end, upto) - max(step.start, moment)).total_seconds()
-                for key, value in step.surfaces.items():
+                for key, value in part(step).items():
                     power[key] = power.get(key, 0.0) + value * share / seconds
             curve[moment] = power
         elif not quarter and _dark(moment, upto, latitude, longitude):

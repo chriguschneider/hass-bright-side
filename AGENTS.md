@@ -164,15 +164,31 @@ custom_components/bright_side/
 ├── panels.py            # stable identity and label of every panel
 ├── entity.py            # base entity, one device per surface and facade
 ├── sensor.py / binary_sensor.py / number.py
+├── card.py              # serves the card, tells it what the plant is, corrects shading (ADR-0011)
 ├── energy.py            # forecast for the Energy dashboard (ADR-0008)
 ├── diagnostics.py       # redacted diagnostics download
 ├── const.py             # DOMAIN, VERSION, constants
+├── frontend/            # the card: plain ES modules, no build step
+│   ├── bright-side-card.js         # the card
+│   ├── bright-side-card-editor.js  # its visual editor
+│   ├── popup.js         # its pop-ups
+│   ├── layout.js        # where every panel goes, pure
+│   ├── edge.js          # sun, times and compass on the edge of the tile, pure
+│   ├── values.js        # shade, best panels, sun on a facade and the headline, pure
+│   ├── outlook.js       # the rest of today as the forecast expects it, pure
+│   ├── config.js        # checks and changes the configuration, pure
+│   ├── picture.js       # draws the layout
+│   ├── colors.js        # the colours, light and dark
+│   ├── day.js           # today from the recorder, position of the sun
+│   └── text.js          # English and German
 ├── brand/               # icon.png, icon@2x.png
 ├── strings.json / translations/
 └── manifest.json
-tests/                   # pytest + pytest-homeassistant-custom-component
+tests/                   # pytest (+ HA harness) and vitest (*.test.js)
 ├── synthetic.py         # the invented plant every test uses
+├── card_plants.js       # invented plants for the card
 └── README.md
+package.json             # card tests only (vitest), nothing is shipped
 docs/adr/                # decisions
 docs/validation.md       # how good the method is, measured
 ```
@@ -198,6 +214,9 @@ docs/validation.md       # how good the method is, measured
 - **No network access without an opt-in**: the only host is the one in
   ADR-0006, only after the user chose that source. A further source needs its
   own ADR first (ADR-0005).
+- **The card works without being arranged**, and its configuration holds only
+  what differs from the automatic layout. `bright_side/layout` returns no
+  location and no readings (ADR-0011).
 - **A constant in the engine is measured or cited.** Changing one means
   checking it against recorded data and updating `docs/validation.md`; ask for
   a run if you have no recordings.
@@ -213,14 +232,16 @@ Releases are automated via tag push (`.github/workflows/release.yml`, ADR-0001):
    |---|---|
    | `custom_components/bright_side/manifest.json` | `version` |
    | `custom_components/bright_side/const.py` | `VERSION` |
+   | `custom_components/bright_side/frontend/bright-side-card.js` | `CARD_VERSION` |
+   | `package.json` and `package-lock.json` | `version` |
 
-   A card bundled later under `frontend/` adds its `CARD_VERSION` and
-   the root `package.json` `version` to this list (the test already
-   looks for them).
+   For the last row use `npm version X.Y.Z --no-git-tag-version`, which
+   writes both files.
    Then rename `## [Unreleased]` to `## [vX.Y.Z] — YYYY-MM-DD`, add a
    fresh empty `## [Unreleased]` and the link definition. Commit as
    `chore(release): vX.Y.Z`.
-2. **Verify**: `pytest -q tests/test_metadata.py tests/test_changelog.py`.
+2. **Verify**: `pytest -q tests/test_metadata.py tests/test_changelog.py`
+   and `npm test`.
 3. **Wait for CI on the merge commit**: the release workflow refuses a
    tag whose commit has no *finished* green CI run, and a run that is
    still in progress does not count. `gh run list --workflow ci.yml
@@ -240,6 +261,11 @@ Releases are automated via tag push (`.github/workflows/release.yml`, ADR-0001):
   (`hass` fixture, `enable_custom_integrations`). There is no upstream to
   mock: `tests/conftest.py` sets the states of invented sensors, computed for
   a given light by `tests/synthetic.py`.
+- **Card**: `npm ci` once, then `npm test` (vitest, Node, no browser) and
+  `npm run check` (syntax). What can be tested without a DOM lives in
+  `layout.js`, `edge.js`, `values.js`, `outlook.js`, `config.js` and `day.js`.
+  Look at the card in a browser as well, at phone width, in a light and a dark
+  theme, and drag with a finger.
 - **New behavior gets a test**: a config-flow field gets a flow test, a
   stored field that identifies the user gets a diagnostics assertion.
 

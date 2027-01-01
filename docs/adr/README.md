@@ -51,3 +51,4 @@ becomes `Superseded by ADR-NNNN`.
 - [0008 — Forecast energy as sensors and for the Energy dashboard](0008-forecast-energy-and-the-energy-dashboard.md)
 - [0009 — Hit rate of the forecast](0009-hit-rate-of-the-forecast.md)
 - [0010 — Compare the light with a weather station](0010-compare-with-a-weather-station.md)
+- [0011 — The card draws the house from what the integration knows](0011-the-card-shows-the-house.md)
