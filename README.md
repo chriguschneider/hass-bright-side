@@ -346,15 +346,13 @@ only administrators can change something.
   the tab is that of the entries under *Needs you*. The house there carries the
   number of every panel, and after sunset the orange corner stays on those that
   were weak. Point at an entry, or tap it on a phone, and its panel lights up.
-- **Panels** compares the energy of every panel with the best one of its
-  surface: today, yesterday, over 7 or 30 days. Tap one for its details.
-- **Forecast** shows what today has brought and should still bring, tomorrow, and
-  how good the forecast of the last 30 days was. The dashed line is the latest
-  forecast for the hours that are over; what was expected in the morning is kept
-  as a number only.
-- **Shade** is what Bright Side has learned about every panel: from left to right
-  the direction of the sun, upwards its height. The larger the square, the more
-  sun is blocked. Hatched is not learned yet.
+- **Solar** has three views. *Yield* compares every panel with the best one of
+  its surface: today, yesterday, over 7 or 30 days. *Forecast* shows today,
+  tomorrow and how good the last 30 days were; the dashed line is the latest
+  forecast for the hours that are over, what was expected in the morning is kept
+  as a number only. *Shade* maps what was learned about every panel: the
+  direction of the sun from left to right, its height upwards. The larger the
+  square, the more sun is blocked; hatched is not learned yet.
 - **Setup** is there for administrators only. It lists what can be set and says
   how it is. *Arrange the house* puts panels, dormers and chimneys in their place
   and adds facades, for the page and for every card that has no arrangement of its

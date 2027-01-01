@@ -9,7 +9,11 @@ import { Chart } from '../custom_components/bright_side/frontend/chart.js';
 import { isSet, withoutSettings } from '../custom_components/bright_side/frontend/config.js';
 import { button, keep, neighbour } from '../custom_components/bright_side/frontend/look.js';
 import { choice, toggle } from '../custom_components/bright_side/frontend/page-parts.js';
+import { ForecastTab } from '../custom_components/bright_side/frontend/page-forecast.js';
+import { PanelsTab } from '../custom_components/bright_side/frontend/page-panels.js';
 import { AREAS, SetupTab } from '../custom_components/bright_side/frontend/page-setup.js';
+import { ShadeTab } from '../custom_components/bright_side/frontend/page-shade.js';
+import { SolarTab } from '../custom_components/bright_side/frontend/page-solar.js';
 import { PAGE_LANGUAGES, pageTextFor } from '../custom_components/bright_side/frontend/page-text.js';
 import { TodayTab } from '../custom_components/bright_side/frontend/page-today.js';
 import { BrightSideDialog } from '../custom_components/bright_side/frontend/popup.js';
@@ -98,7 +102,7 @@ describe('a question', () => {
     ['another page', (page) => page.disconnectedCallback()],
   ])('goes with its tab, as a no: %s', async (_, go) => {
     const page = Object.assign(new BrightSidePage(), {
-      _hass: { user: { is_admin: true } }, _route: { path: '/today' }, tab: 'shade', plantId: null, card: {}, size: { disconnect: vi.fn() },
+      _hass: { user: { is_admin: true } }, _route: { path: '/today' }, tab: 'solar', plantId: null, card: {}, size: { disconnect: vi.fn() },
       showTabs: vi.fn(), update: vi.fn(), scrollIntoView: vi.fn(),
     });
     const run = vi.fn();
@@ -204,7 +208,7 @@ describe('what came of a button on the first tab', () => {
     const { tab, cell } = tabWith();
     await tab.accept(cell);
     const page = Object.assign(new BrightSidePage(), {
-      _hass: { user: {} }, _route: { path: '/panels' }, tab: 'today', plantId: null, card: {}, showTabs: vi.fn(), update: vi.fn(), scrollIntoView: vi.fn(),
+      _hass: { user: {} }, _route: { path: '/solar' }, tab: 'today', plantId: null, card: {}, showTabs: vi.fn(), update: vi.fn(), scrollIntoView: vi.fn(),
     });
     page.tabs.set('today', tab);
     page.start();
@@ -307,17 +311,16 @@ describe('the tabs', () => {
   it('are a list of links of which one is chosen', () => {
     const { nav } = pageWith();
     expect(nav.children.map((t) => [t.href, t.attributes.role, t.attributes['aria-selected'], t.tabIndex])).toEqual([
-      ['/bright-side/today', 'tab', 'true', 0], ['/bright-side/panels', 'tab', 'false', -1], ['/bright-side/forecast', 'tab', 'false', -1],
-      ['/bright-side/shade', 'tab', 'false', -1], ['/bright-side/setup', 'tab', 'false', -1],
+      ['/bright-side/today', 'tab', 'true', 0], ['/bright-side/solar', 'tab', 'false', -1], ['/bright-side/setup', 'tab', 'false', -1],
     ]);
-    expect(pageWith({ _hass: { user: {} } }).nav.children).toHaveLength(4);
+    expect(pageWith({ _hass: { user: {} } }).nav.children).toHaveLength(2);
   });
 
   it('count what needs somebody, on the first one', () => {
-    const [today, panels] = pageWith({ count: 2 }).nav.children;
+    const [today, solar] = pageWith({ count: 2 }).nav.children;
     expect(today.attributes['aria-label']).toBe('Today, needs you: 2');
     expect(today.children.at(-1)).toMatchObject({ className: 'count', textContent: 2 });
-    expect(panels.attributes['aria-label']).toBeUndefined();
+    expect(solar.attributes['aria-label']).toBeUndefined();
     expect(pageWith().nav.children[0].attributes['aria-label']).toBeUndefined();
   });
 
@@ -328,7 +331,7 @@ describe('the tabs', () => {
       link.closest = () => link;
       link.setAttribute('href', link.href);
     }
-    for (const [name, from, to] of [['ArrowRight', 0, 'panels'], ['ArrowLeft', 0, 'setup'], ['End', 1, 'setup'], ['Home', 3, 'today']]) {
+    for (const [name, from, to] of [['ArrowRight', 0, 'solar'], ['ArrowLeft', 0, 'setup'], ['End', 1, 'setup'], ['Home', 2, 'today']]) {
       page.key({ key: name, target: links[from], preventDefault: vi.fn() });
       expect(page.navigate).toHaveBeenLastCalledWith(`/bright-side/${to}`);
     }
@@ -337,7 +340,63 @@ describe('the tabs', () => {
   it('keep the plant and the area in the address', () => {
     const page = pageWith({ plantId: 'a b' });
     expect(page.address('setup', page.plantId, 'arrange')).toBe('/bright-side/setup/arrange/a%20b');
-    expect(page.address('panels')).toBe('/bright-side/panels/a%20b');
+    expect(page.address('solar')).toBe('/bright-side/solar/a%20b');
+    expect(page.address('solar', page.plantId, 'shade')).toBe('/bright-side/solar/shade/a%20b');
+  });
+});
+
+describe('the views of Solar', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const solar = (area = null) => {
+    for (const View of [PanelsTab, ForecastTab, ShadeTab]) vi.spyOn(View.prototype, 'update').mockImplementation(() => {});
+    const page = {
+      words: pageTextFor('en'), area, plantId: 'abc', navigate: vi.fn(), go: () => new FakeElement('a'),
+      address: (...parts) => BrightSidePage.prototype.address.call({}, ...parts),
+    };
+    const tab = new SolarTab(page);
+    tab.update();
+    return { page, tab, items: tab.choice.root.children };
+  };
+  const chosen = (items) => items.map((item) => item.attributes['aria-checked']);
+
+  it('each open by their address, and only the open one is drawn', () => {
+    for (const [area, View, at] of [[null, PanelsTab, 0], ['forecast', ForecastTab, 1], ['shade', ShadeTab, 2]]) {
+      const { tab, items } = solar(area);
+      expect(tab.open).toBeInstanceOf(View);
+      expect(tab.inside.children).toEqual([tab.open.root]);
+      expect(chosen(items)).toEqual([0, 1, 2].map((i) => String(i === at)));
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('are chosen by the choice and the arrow keys, each under its address', () => {
+    const { page, tab, items } = solar();
+    expect(items.map((item) => item.textContent)).toEqual(['Yield', 'Forecast', 'Shade']);
+    items[2].click();
+    expect(page.navigate).toHaveBeenLastCalledWith('/bright-side/solar/shade/abc');
+    items[0].click();
+    expect(page.navigate).toHaveBeenLastCalledWith('/bright-side/solar/abc');
+    press(tab.choice.root, 'ArrowRight', items[0]);
+    expect(page.navigate).toHaveBeenLastCalledWith('/bright-side/solar/forecast/abc');
+    press(tab.choice.root, 'ArrowLeft', items[0]);
+    expect(page.navigate).toHaveBeenLastCalledWith('/bright-side/solar/shade/abc');
+  });
+
+  it('keep what they were doing, and hear of leaving and pointing', () => {
+    const { page, tab } = solar();
+    const first = tab.open;
+    first.leave = vi.fn();
+    first.point = vi.fn();
+    tab.point('spot');
+    page.area = 'shade';
+    tab.update();
+    expect([first.point.mock.calls, first.leave.mock.calls.length]).toEqual([[['spot']], 1]);
+    tab.point('spot');
+    page.area = null;
+    tab.update();
+    expect(tab.open).toBe(first);
+    tab.leave();
+    expect(first.leave).toHaveBeenCalledTimes(2);
   });
 });
 

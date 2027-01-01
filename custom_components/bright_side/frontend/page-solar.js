@@ -1,0 +1,61 @@
+// The tab Solar: what the panels delivered, what is expected of them, and what
+// was learned about their shade. One of these views is open at a time; which one
+// is in the address.
+
+import { ForecastTab } from './page-forecast.js';
+import { PanelsTab } from './page-panels.js';
+import { choice } from './page-parts.js';
+import { ShadeTab } from './page-shade.js';
+import { html } from './picture.js';
+
+// The first one has the address of the tab itself, the others a second part.
+export const VIEWS = {
+  yield: { Tab: PanelsTab, name: 'viewYield' },
+  forecast: { Tab: ForecastTab, name: 'viewForecast' },
+  shade: { Tab: ShadeTab, name: 'viewShade' },
+};
+
+export class SolarTab {
+  views = new Map();
+  name = null;
+
+  constructor(page) {
+    this.page = page;
+    const { words } = page;
+    this.choice = choice({
+      label: words('view'), options: Object.entries(VIEWS).map(([name, view]) => [name, words(view.name)]), run: (name) => this.choose(name),
+    });
+    this.inside = html('div');
+    this.root = html('div', { className: 'stack' }, html('div', { className: 'bar-above' }, this.choice.root), this.inside);
+  }
+
+  get open() {
+    return this.views.get(this.name);
+  }
+
+  choose(name) {
+    const { page } = this;
+    page.navigate(page.address('solar', page.plantId, name === 'yield' ? null : name));
+  }
+
+  update() {
+    const name = this.page.area ?? 'yield';
+    if (name !== this.name) {
+      this.leave();
+      this.name = name;
+      if (!this.open) this.views.set(name, new VIEWS[name].Tab(this.page));
+      this.inside.replaceChildren(this.open.root);
+      this.choice.show(name);
+    }
+    this.open.update();
+  }
+
+  /** Somebody goes to another tab or view. */
+  leave() {
+    this.open?.leave?.();
+  }
+
+  point(spot) {
+    this.open?.point?.(spot);
+  }
+}

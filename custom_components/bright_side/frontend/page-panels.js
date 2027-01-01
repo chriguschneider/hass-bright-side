@@ -1,4 +1,4 @@
-// The second tab: the energy of every panel, and its share of the best panel
+// A view of Solar: the energy of every panel, and its share of the best panel
 // of the same surface.
 
 import { languageOf } from './format.js';
