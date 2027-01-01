@@ -56,6 +56,8 @@ export function button({ text, label = text, sure, focus, run, className = '' })
       element.textContent = sure;
       element.setAttribute('aria-label', sure);
       element.classList.add('sure');
+      // The question is longer than the button and may move below the screen.
+      element.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       return;
     }
     calm();

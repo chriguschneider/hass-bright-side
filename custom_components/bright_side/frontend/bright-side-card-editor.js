@@ -26,6 +26,11 @@ const KINDS = ['dormer', 'chimney', 'window'];
 const FIXED = ['facade', 'spot'];
 const half = (value) => Math.round(value * 2) / 2;
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+// What went wrong has to be seen, also on a phone where it is below the button.
+const tell = (note, message) => {
+  note.textContent = message;
+  note.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+};
 
 const STYLE = `
   :host { display: block; }
@@ -619,7 +624,7 @@ export class BrightSideCardEditor extends Base {
       const wanted = { name: values.name?.trim(), azimuth: values.azimuth, tilt: values.tilt };
       if (form.reportValidity?.() === false) return;
       if (!wanted.name || !Number.isFinite(wanted.azimuth) || !Number.isFinite(wanted.tilt)) {
-        note.textContent = words('facadeIncomplete');
+        tell(note, words('facadeIncomplete'));
         return;
       }
       const isIt = (f) => (facade ? f.id === facade.id : !known.has(f.id)) && Object.entries(wanted).every(([key, v]) => f[key] === v);
@@ -671,7 +676,7 @@ export class BrightSideCardEditor extends Base {
       // Cards read it again in either case, now or when it is there.
       window.dispatchEvent(new CustomEvent(PLANT_CHANGED));
       if (!plant) {
-        note.textContent = words('facadeSlow');
+        tell(note, words('facadeSlow'));
         return;
       }
       this._plant = plant;
@@ -691,7 +696,7 @@ export class BrightSideCardEditor extends Base {
       }
     } catch (error) {
       work(false);
-      note.textContent = words('facadeFailed', { value: error.message });
+      tell(note, words('facadeFailed', { value: error.message }));
     }
   }
 
