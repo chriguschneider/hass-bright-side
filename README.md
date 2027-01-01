@@ -213,6 +213,8 @@ Illuminance in lux cannot be converted to W/m² well enough for this check.
 | | Forecast error yesterday / 30 days | As for the plant |
 | Panel | Shading, Performance | Share of the sun blocked right now, and measured against expected |
 
+<a id="the-card"></a>
+
 ### Card
 
 ![The card in its two looks, dark and light: the house from above with two roofs, a garage and a balcony, the power of every panel, a bar with the energy delivered today and still to come, and the sun with the time on the edge of the tile between sunrise and sunset. Beside it the pop-up of a panel: its course of the day, measured in full colour, expected pale, a gap hatched and now as a red line, and its known shade.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/card.png)

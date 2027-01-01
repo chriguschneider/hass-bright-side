@@ -27,7 +27,7 @@ import { openDialog } from './popup.js';
 import { textFor } from './text.js';
 import { bestOf, blockedAt, canAccept, cellsOf, glow, headline, shadeOf, sumOf } from './values.js';
 
-export const CARD_VERSION = '0.1.0-beta.1';
+export const CARD_VERSION = '0.1.0-beta.2';
 export const CARD_TAG = 'bright-side-card';
 
 const MINUTE = 60_000;
