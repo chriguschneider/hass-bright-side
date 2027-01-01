@@ -58,14 +58,21 @@ export function freshen(served, { loaded = LOADED, busy = false, load = loadAnew
   if (busy || inUse()) return 'updated';
   if (!remember(served)) return 'stuck';
   leaving = true;
-  load();
+  attempt(served, load, () => !inUse());
   return null;
+}
+
+/** Load the window anew, or be ready for the next time when it could not be. */
+async function attempt(served, load, mayLeave) {
+  if ((await load(served, mayLeave)) !== false) return;
+  forget();
+  leaving = false;
 }
 
 /** For the button: somebody decided it. */
 export function freshenNow(served, { load = loadAnew } = {}) {
   remember(served);
-  return load();
+  return attempt(served, load, () => true);
 }
 
 function remembered() {
@@ -85,6 +92,26 @@ function remember(served) {
   return remembered() === served;
 }
 
+function forget() {
+  try {
+    sessionStorage.removeItem(TRIED);
+  } catch {
+    // Then nothing was remembered either.
+  }
+}
+
+/**
+ * Whether the new files can be had right now. A window loaded anew while Home
+ * Assistant restarts shows an error of the browser, and nothing brings it back.
+ */
+async function isServed(served) {
+  try {
+    return (await fetch(`/bright_side/${served}/fresh.js`, { cache: 'no-store', signal: AbortSignal.timeout(10_000) })).ok;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The service worker of Home Assistant keeps pages and may answer with the one
  * from before the update, which names the old files. Files have an ending.
@@ -99,11 +126,14 @@ async function dropPages() {
   }
 }
 
-async function loadAnew() {
+/** False when it has to wait: no answer, or somebody came in between. */
+async function loadAnew(served, mayLeave) {
+  if (!(await isServed(served)) || !mayLeave()) return false;
   try {
     await dropPages();
   } catch {
     // There is no such cache without HTTPS.
   }
   location.reload();
+  return true;
 }

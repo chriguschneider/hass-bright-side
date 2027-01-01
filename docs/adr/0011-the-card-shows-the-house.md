@@ -134,6 +134,8 @@ address. When the two differ, the window is loaded anew:
 - Not while somebody uses the window: within a minute of the last touch, with the
   cursor in a field, in a dashboard that is being edited, with the editor open, or
   with an arrangement that is not saved. Then the same notice.
+- Only when the new files can be had at that moment. A window loaded anew while Home
+  Assistant restarts would show an error of the browser until somebody comes.
 - Pages in the caches of the service worker are dropped first. Home Assistant may
   answer with the page from before the update, which names the old files.
 

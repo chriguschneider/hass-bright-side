@@ -28,7 +28,8 @@ beforeEach(() => {
   vi.useFakeTimers({ now: Date.UTC(2026, 5, 15, 12) });
   load = vi.fn();
   kept = new Map();
-  vi.stubGlobal('sessionStorage', { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v) });
+  vi.stubGlobal('sessionStorage', { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v), removeItem: (k) => kept.delete(k) });
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })));
 });
 
 afterEach(() => {
@@ -156,6 +157,41 @@ describe('loading anew', () => {
     expect(reload).toHaveBeenCalledTimes(1);
     // Whoever pressed the button and still has the old one hears what else helps.
     expect((await open()).check(NEW)).toBe('stuck');
+  });
+
+  it.each([
+    ['does not answer', async () => { throw new TypeError('Failed to fetch'); }],
+    ['has only a proxy in front that answers', async () => ({ ok: false })],
+  ])('waits while Home Assistant %s, and tries again', async (_, fetch) => {
+    const reload = vi.fn();
+    vi.stubGlobal('location', { reload, search: '' });
+    vi.stubGlobal('fetch', vi.fn(fetch));
+    const { freshen, freshenNow } = await open();
+    const check = () => freshen(NEW, { loaded: OLD });
+    expect(check()).toBeNull();
+    await vi.advanceTimersByTimeAsync(0);
+    await freshenNow(NEW);
+    expect(globalThis.fetch.mock.calls.map(([url]) => url)).toEqual(Array(2).fill(`/bright_side/${NEW}/fresh.js`));
+    expect(reload).not.toHaveBeenCalled();
+
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })));
+    expect(check()).toBeNull();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays when somebody came while it asked, but not for the click on the button', async () => {
+    const reload = vi.fn();
+    vi.stubGlobal('location', { reload, search: '' });
+    const { freshen, freshenNow, watchHands } = await open();
+    watchHands();
+    freshen(NEW, { loaded: OLD });
+    window.dispatchEvent(new Event('pointerdown'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reload).not.toHaveBeenCalled();
+    expect(freshen(NEW, { loaded: OLD })).toBe('updated');
+    await freshenNow(NEW);
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('does without such a cache', async () => {
