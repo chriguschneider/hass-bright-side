@@ -21,7 +21,10 @@ BIN_ELEVATION = 6
 KEEP_DAYS = 9
 # One day alone may have been a cloud; two agree.
 MIN_DAYS = 2
-_MIN_BINS_FOR_GAIN = 5
+# The gain applies to every sun position, also to those nobody knows yet. The
+# first known ones may all be shaded (winter mornings) and would pass for a weak
+# panel, so it stays 1 until the map has seen more (docs/validation.md).
+_MIN_BINS_FOR_GAIN = 30
 # Where in the sorted bins "unshaded" starts. Higher picks up noise and expects
 # too much, lower mistakes a much shaded panel for a weak one (docs/validation.md).
 _GAIN_QUANTILE = 0.65
