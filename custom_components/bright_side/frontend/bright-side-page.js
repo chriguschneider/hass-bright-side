@@ -14,7 +14,7 @@ import { isPlain, neighbour, withdraw } from './look.js';
 import { ForecastTab } from './page-forecast.js';
 import { PanelsTab } from './page-panels.js';
 import { button, empty, failure, keep, SETTINGS, shapes } from './page-parts.js';
-import { reviewOf } from './page-review.js';
+import { mayQuip, reviewOf } from './page-review.js';
 import { AREAS, SetupTab } from './page-setup.js';
 import { PAGE_STYLE } from './page-style.js';
 import { ShadeTab } from './page-shade.js';
@@ -67,6 +67,8 @@ export class BrightSidePage extends Base {
   lost = null;
   // How many entries "Needs you" has.
   count = 0;
+  // Whether the short references are shown, here and in the pop-ups.
+  quips = false;
   // How often everything was read anew: what failed is asked for again then.
   round = 0;
   number = (value, digits) => numberIn(this.hass, value, digits);
@@ -153,6 +155,8 @@ export class BrightSidePage extends Base {
     if (tab !== this.tab) this.tabs.get(this.tab)?.leave?.();
     if (!this.card || plantId !== this.plantId) {
       this.plantId = plantId;
+      // Of another plant: its switch says nothing about this one.
+      this.info = undefined;
       this.build();
       this.refresh();
     }
@@ -312,6 +316,8 @@ export class BrightSidePage extends Base {
     this.review = insight && this.judge(insight);
     // Before the day is there the present alone would be judged.
     this.count = insight?.settled ? this.review.looks.length : 0;
+    this.quips = Boolean(insight) && mayQuip(this.info, this.review, insight.values, { settled: insight.settled, offline: this.lost });
+    this.card.setQuips(this.quips);
     this.showTabs();
     if (!insight) return void this.showTrouble(trouble);
     if (!this.tabs.has(this.tab)) this.tabs.set(this.tab, new TABS[this.tab](this));

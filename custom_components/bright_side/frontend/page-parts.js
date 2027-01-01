@@ -2,7 +2,7 @@
 
 import { icon, logo } from './icons.js';
 import { ask, button, isPlain, neighbour, outcome } from './look.js';
-import { html } from './picture.js';
+import { html, quipped } from './picture.js';
 
 export { Chart, topOf } from './chart.js';
 export { button, failure, gently, keep, outcome, shapes } from './look.js';
@@ -19,8 +19,8 @@ export function box(title, ...children) {
 }
 
 /** What a tab says that has nothing to show: the icon, one sentence, and what to do about it. */
-export const empty = (text, action) =>
-  html('section', { className: 'box empty' }, logo(), html('p', { textContent: text }), action);
+export const empty = (text, action, aside) =>
+  html('section', { className: 'box empty' }, logo(), html('p', { textContent: text }, ...(aside ? [' ', aside] : [])), action);
 
 /** Names and values, one below the other. */
 export const rows = (pairs) =>
@@ -28,8 +28,8 @@ export const rows = (pairs) =>
     html('div', {}, html('dt', { textContent: name }), value instanceof Node ? html('dd', {}, value) : html('dd', { textContent: value }))));
 
 /** The two lines of a row; the second one says what is set, or how it is. */
-export const lines = (title, text) =>
-  html('span', { className: 'text' }, html('strong', { textContent: title }), text ? html('small', { textContent: text }) : null);
+export const lines = (title, text, said) =>
+  html('span', { className: 'text' }, quipped(html('strong', { textContent: title }), said), text ? html('small', { textContent: text }) : null);
 
 /**
  * One of a few, all of them visible: { label, options: [[value, text]], run }.
@@ -63,8 +63,10 @@ export function choice({ label, options, run }) {
 /**
  * A switch: it works at once, and goes back and says why when that fails.
  * `run` takes the new state; with `sure` it asks before it is turned off.
+ * `done` says what came of it when it worked, `art` stands before the knob, and
+ * `set` of what is returned follows a change made elsewhere.
  */
-export function toggle({ title, text, on, sure, run, failed }) {
+export function toggle({ title, text, on, sure, art, run, done, failed }) {
   const knob = html('button', { type: 'button', className: 'switch', attributes: { role: 'switch', 'aria-label': title } });
   const note = html('p', { className: 'answer', attributes: { role: 'status' } });
   let state = on;
@@ -81,6 +83,7 @@ export function toggle({ title, text, on, sure, run, failed }) {
     try {
       await run(!state);
       state = !state;
+      if (done) note.replaceChildren(...outcome({ ok: true, text: done(state) }));
     } catch (error) {
       note.replaceChildren(...outcome({ ok: false, text: failed(error) }));
     }
@@ -89,7 +92,14 @@ export function toggle({ title, text, on, sure, run, failed }) {
   };
   knob.addEventListener('click', change);
   show(state);
-  return html('div', {}, html('div', { className: 'row' }, lines(title, text), knob), note);
+  const root = html('div', {}, html('div', { className: 'row' }, lines(title, text), art, knob), note);
+  root.set = (value) => {
+    if (working || value === state) return false;
+    state = value;
+    show(state);
+    return true;
+  };
+  return root;
 }
 
 /** The way back from something that was opened over the page. */

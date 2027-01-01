@@ -41,6 +41,15 @@ export function html(name, { attributes = {}, ...properties } = {}, ...children)
   return element;
 }
 
+/** A short reference beside a plain statement, on the same line (ADR-0002). */
+export const quip = (textContent) => html('span', { className: 'quip', textContent });
+
+/** `element` with a quip behind what it says; as it is without one. */
+export function quipped(element, said) {
+  if (said) element.append(' ', quip(said));
+  return element;
+}
+
 export const text = (content, attributes) => {
   const element = svg('text', attributes);
   element.textContent = content;

@@ -40,6 +40,8 @@ const EN = {
   shadeKnown: 'known, {value}\u00a0% of the sun',
   shadeNew: 'not known yet',
   shadeMore: 'more than the known {value}\u00a0%',
+  // Beside a known shade, on the page only.
+  quipDark: 'The dark side',
   weakNote: 'Delivers clearly less than the best panel of its surface, and no known shade explains it.',
   fault: 'Clearly below its neighbours for days.',
   accept: 'This is normal shade',
@@ -195,6 +197,7 @@ const DE = {
   shadeKnown: 'bekannt, {value}\u00a0% der Sonne',
   shadeNew: 'noch nicht bekannt',
   shadeMore: 'mehr als die bekannten {value}\u00a0%',
+  quipDark: 'Die dunkle Seite',
   weakNote: 'Liefert deutlich weniger als das beste Panel der Fläche, und kein bekannter Schatten erklärt es.',
   fault: 'Seit Tagen deutlich unter den Nachbarn.',
   accept: 'Das ist normaler Schatten',

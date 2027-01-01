@@ -9,6 +9,10 @@ release notes.
 
 ## [Unreleased]
 
+### Added
+
+- The page in the sidebar and its pop-ups now wink at you: a short film reference stands beside a few states, always next to the plain words, and *Today* says when the sun has set. Not your thing? An administrator switches it off under *Setup → I have no sense of humour*. The card on a dashboard stays plain.
+
 ### Fixed
 
 - A number and its unit (W, kWh, %, min) no longer break apart at the end of a line on the card, in its pop-ups and on the page.

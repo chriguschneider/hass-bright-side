@@ -22,7 +22,7 @@ from homeassistant.util.hass_dict import HassKey
 
 from .arrangement import SCHEMA, UnknownSurface
 from .card import CARD_URL, async_announce, loaded_entry
-from .const import CONF_SIDEBAR, CONF_STATION, DOMAIN
+from .const import CONF_NO_HUMOUR, CONF_SIDEBAR, CONF_STATION, DOMAIN
 from .coordinator import IntegrationConfigEntry
 from .engine.score import WINDOW
 
@@ -137,6 +137,8 @@ def _ws_page(
                 for e in hass.config_entries.async_loaded_entries(DOMAIN)
                 if e.entry_id in wanted
             ],
+            # Also for those who cannot read the options.
+            "no_humour": entry.options.get(CONF_NO_HUMOUR, False),
             "forecast": (
                 None
                 if coordinator.forecast is None
