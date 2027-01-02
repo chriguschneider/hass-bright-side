@@ -343,9 +343,12 @@ only administrators can change something.
   verdict. In the first weeks panels in a shade that is not learned yet show up
   here on sunny days; if that shade is normal, say so. Beside it are the card
   with your house, the course of the day and which data is there. The number on
-  the tab is that of the entries under *Needs you*. The house there carries the
-  number of every panel, and after sunset the orange corner stays on those that
-  were weak. Point at an entry, or tap it on a phone, and its panel lights up.
+  the tab is that of the entries under *Needs you*. The house there has one field
+  per surface with its name and its energy of today. The bar in it says how much
+  of what the whole day should bring is there already; without a weather forecast
+  there is none. The number in an orange corner counts the panels of that surface
+  under *Needs you*. Point at an entry, or tap it on a phone, and its surface
+  lights up. Tap a surface to see its panels under *Solar*.
 - **Solar** has three views. *Yield* shows your house from above with the energy
   of every panel, and below it a list that compares each with the best one of its
   surface: today, yesterday, over 7 or 30 days. All panels are written in one

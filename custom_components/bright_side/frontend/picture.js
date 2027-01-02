@@ -384,3 +384,5 @@ export class Picture {
 }
 
 export const cellKey = (surface, label) => JSON.stringify([surface, label]);
+/** The ID of the surface a cell is on. */
+export const surfaceOf = (key) => JSON.parse(key)[0];

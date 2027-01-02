@@ -21,9 +21,10 @@ import { clockIn, languageOf, numberIn } from './format.js';
 import { freshen, freshenNow, watchHands } from './fresh.js';
 import { layoutOf } from './layout.js';
 import { button, failure, gently, isPlain, LOOK, shapes } from './look.js';
-import { barsAhead, energyBetween, expectedAt, outlookOf } from './outlook.js';
-import { html, Picture, PICTURE_STYLE, svg, text } from './picture.js';
+import { barsAhead, energyBetween, expectedAt, outlookOf, surfacesAt } from './outlook.js';
+import { html, Picture, PICTURE_STYLE, surfaceOf, svg, text } from './picture.js';
 import { openDialog } from './popup.js';
+import { layoutOfSurfaces, SurfacePicture, SURFACES_STYLE } from './surfaces.js';
 import { textFor } from './text.js';
 import { bestOf, blockedAt, canAccept, cellsOf, glow, headline, shadeOf, sumOf } from './values.js';
 
@@ -129,6 +130,7 @@ const STYLE = `
   ${LOOK}
   [hidden] { display: none !important; }
   ${PICTURE_STYLE}
+  ${SURFACES_STYLE}
 `;
 
 const MOON = 'M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.39 5.39 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8C12.92 3.04 12.46 3 12 3Z';
@@ -156,6 +158,10 @@ export class BrightSideCard extends Base {
   // Of the page: the panels its list names as weak, and the one it points at.
   _weak = new Set();
   _spot = null;
+  // Of the page: where a surface leads to, { href, follow }; then the house has
+  // one field per surface. And the panels its list names, for whatever reason.
+  _surfaces = null;
+  _listed = new Set();
 
   static getStubConfig() {
     return {};
@@ -424,11 +430,14 @@ export class BrightSideCard extends Base {
     }
 
     const { latitude } = this._hass.config ?? {};
-    const layout = layoutOf(this._plant, arrangedConfig(this._config, this._plant.arrangement), { latitude, numbered: this.onPage });
-    const picture = new Picture(layout, words, {
+    const arranged = arrangedConfig(this._config, this._plant.arrangement);
+    const layout = this._surfaces ? layoutOfSurfaces(this._plant, arranged, { latitude })
+      : layoutOf(this._plant, arranged, { latitude, numbered: this.onPage });
+    const options = {
       numbers: this._config.numbers !== false, radius: look === 'bubble' ? 8 : 4,
       ids: this.onPage, ...(this.onPage ? { largest: ON_PAGE } : {}),
-    });
+    };
+    const picture = this._surfaces ? new SurfacePicture(layout, words, { ...options, ...this._surfaces }) : new Picture(layout, words, options);
     if (this.onPage) {
       this._pointing(picture.root);
       picture.lightUp(this._spot);
@@ -764,7 +773,22 @@ export class BrightSideCard extends Base {
     if (this._drawn === 'plant') this._renderHouse(this._values(this._at));
   }
 
-  /** Of the page: light up one panel, none with null; `reveal` scrolls to it. */
+  /** Of the page: one field per surface in place of its panels. Each is a link to `href`, and `follow` takes the click. */
+  showSurfaces(href, follow) {
+    this._surfaces = { href, follow };
+    this._drawn = null;
+    this._render();
+  }
+
+  /** Of the page: all panels its list names. Their number is in the corner of their surface. */
+  setListed(keys) {
+    const listed = new Set(keys);
+    if (listed.size === this._listed.size && [...listed].every((key) => this._listed.has(key))) return;
+    this._listed = listed;
+    if (this._drawn === 'plant') this._renderHouse(this._values(this._at));
+  }
+
+  /** Of the page: light up one panel, or the surface it is on, none with null; `reveal` scrolls to it. */
   highlight(key, { reveal = false } = {}) {
     this._spot = key;
     if (this._drawn !== 'plant') return;
@@ -773,11 +797,12 @@ export class BrightSideCard extends Base {
     if (reveal) picture.cells.get(key)?.element.scrollIntoView({ block: 'nearest', behavior: gently() });
   }
 
-  /** Tell the page which panel a mouse or the keyboard is on. */
+  /** Tell the page which panel or surface a mouse or the keyboard is on. */
   _pointing(root) {
-    const tell = (by, target) => this.dispatchEvent(new CustomEvent('bright-side-spot', {
-      detail: { by, key: target?.closest?.('[data-cell]')?.dataset.cell ?? null },
-    }));
+    const tell = (by, target) => {
+      const { cell, surface } = target?.closest?.('[data-cell], [data-surface]')?.dataset ?? {};
+      this.dispatchEvent(new CustomEvent('bright-side-spot', { detail: { by, key: cell ?? null, surface } }));
+    };
     root.addEventListener('pointerover', (event) => {
       if (event.pointerType === 'mouse') tell('hover', event.target);
     });
@@ -860,14 +885,48 @@ export class BrightSideCard extends Base {
   }
 
   _renderHouse(values) {
+    this._parts.picture.root.classList.toggle('guess', Boolean(values.ahead));
+    if (this._surfaces) this._renderSurfaces(values);
+    else this._renderPanels(values);
+    this._renderFacades(values);
+  }
+
+  /** On the page: the energy of every surface until the time shown, and its share of the whole day. */
+  _renderSurfaces({ time, up, over, ahead, kwh }) {
+    const { _words: words, _cells: cells, _day: day, _sun: sun, _forecast: forecast } = this;
+    const now = Date.now();
+    // Before sunrise and while inverters wake up nothing is missing.
+    const asleep = (at) => (!up && !over) || (Boolean(sun) && (sun.from === null || (sun.rise !== null && at < sun.rise + WAKE)));
+    const surfaces = surfacesAt(cells, {
+      today: this._at === null ? kwh : new Map(cells.map((c) => [c.key, energyOf(day, c.power)])),
+      then: kwh, outlook: this._outlook, now, at: this._at ?? now, over, asleep: asleep(now), planned: Boolean(forecast.today),
+    });
+    this._parts.picture.setFields(new Map(this._plant.surfaces.map(({ id, name }) => {
+      const { energy, share } = surfaces.get(id);
+      const waiting = energy === null && !this._settled;
+      const count = [...this._listed].filter((key) => surfaceOf(key) === id).length;
+      const exact = `${this._number(energy, 1)}\u00a0kWh`;
+      const amount = waiting ? words('loading') : energy === null ? words(asleep(time) ? 'noChart' : 'unknown')
+        : ahead ? words('about', { value: exact }) : exact;
+      return [id, {
+        value: waiting ? '' : this._number(energy, 1),
+        unit: energy === null ? '' : '\u00a0kWh',
+        share, count, unknown: energy === null && !waiting && !asleep(time),
+        label: [
+          `${name}: ${amount}`, energy !== null && share !== null && !over && words('ofToday', { value: this._number(share * 100) }), count && words('needsYou', { count }),
+        ].filter(Boolean).join(', '),
+      }];
+    })));
+  }
+
+  _renderPanels(values) {
     const { _parts: parts, _words: words, _cells: cells } = this;
     // At night the panels show their day instead of a field of zeros.
-    const { up, over, ahead, watts, kwh, direct, time } = values;
+    const { up, over, ahead, watts, kwh, time } = values;
     const shown = over ? kwh : watts;
     // By yield per rated watt: a whole surface is no better for being big.
     const most = over ? Math.max(...cells.map((c) => (kwh.get(c.key) ?? 0) / c.rated), 1e-9) : 1;
     const states = over ? new Map() : shadeOf(cells, watts, this._blocked(time));
-    parts.picture.root.classList.toggle('guess', Boolean(ahead));
     parts.picture.setCells(new Map(cells.map((c) => {
       const value = shown.get(c.key) ?? null;
       const exact = `${this._number(value, over ? 1 : 0)}\u00a0${over ? 'kWh' : 'W'}`;
@@ -889,6 +948,10 @@ export class BrightSideCard extends Base {
         label: [`${this._name(c)}: ${amount}`, said && words(said), was && words('weakToday')].filter(Boolean).join(', '),
       }];
     })));
+  }
+
+  _renderFacades({ up, direct, time }) {
+    const { _parts: parts, _words: words } = this;
     const { latitude, longitude } = this._hass.config ?? {};
     const sun = up && Number.isFinite(latitude) ? sunAt(time, latitude, longitude) : null;
     for (const facade of this._plant.facades) {
@@ -986,7 +1049,7 @@ export class BrightSideCard extends Base {
   /** What a time on the edge must not cover, as boxes on the card. */
   _content() {
     const { card } = this._parts;
-    return [...card.querySelectorAll('.title, .energy, .power, .progress, .small span, .frame, .bar')].flatMap((element) => {
+    return [...card.querySelectorAll('.title, .energy, .power, .progress, .small span, .frame, .field, .bar')].flatMap((element) => {
       const r = element.getBoundingClientRect();
       if (!r.width || !r.height) return [];
       const [a, b] = [this._onCard({ x: r.left, y: r.top }), this._onCard({ x: r.right, y: r.bottom })];

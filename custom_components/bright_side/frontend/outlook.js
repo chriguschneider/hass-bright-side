@@ -2,6 +2,7 @@
 // per facade in quarters of an hour. Pure.
 
 import { cellKey } from './picture.js';
+import { sumOf } from './values.js';
 
 /**
  * The answer of `bright_side/forecast` as { start, end, length, complete, watts,
@@ -46,4 +47,34 @@ export function energyBetween({ start, length }, values, from, to) {
     const part = Math.min(to, begin + length) - Math.max(from, begin);
     return part > 0 ? sum + (watts * part) / 3_600_000_000 : sum;
   }, 0);
+}
+
+/**
+ * Every surface at a time of today: ID -> { energy, share }.
+ *
+ * `energy` is what its panels delivered until `at` in kWh, for a time after `now`
+ * with what is expected until then, and null when nobody knows. `share` is the
+ * part of the whole day, which is what was delivered plus what the outlook
+ * expects for the rest. Without a forecast for all of it there is no whole, and
+ * the share is null.
+ *
+ * `today` and `then` are the energies of the cells until now and until `at`.
+ * `asleep` is whether the sun was not up long enough to expect anything yet,
+ * `over` whether it has set, `planned` whether a source of forecasts is chosen.
+ */
+export function surfacesAt(cells, { today, then = today, outlook, now, at = now, over = false, asleep = false, planned = false }) {
+  const surfaces = new Map();
+  for (const { surface } of cells) surfaces.set(surface.id, cells.filter((c) => c.surface.id === surface.id));
+  return new Map([...surfaces].map(([id, own]) => {
+    const sum = (values) => sumOf(own.map((c) => values.get(c.key)));
+    const delivered = sum(today) ?? (asleep ? 0 : null);
+    const foreseen = Boolean(outlook) && own.every((c) => outlook.watts.has(c.key));
+    const expected = (from, to) => sumOf(own.map((c) => energyBetween(outlook, outlook.watts.get(c.key), from, to)));
+    const ahead = at > now;
+    const energy = !ahead ? sum(then) : foreseen && delivered !== null ? delivered + expected(now, at) : null;
+    const rest = over ? (planned ? 0 : null) : foreseen && outlook.complete ? expected(now, outlook.end) : null;
+    if (delivered === null || rest === null) return [id, { energy, share: null }];
+    const whole = delivered + rest;
+    return [id, { energy, share: whole > 0 ? Math.min(1, (energy ?? 0) / whole) : over ? 1 : 0 }];
+  }));
 }

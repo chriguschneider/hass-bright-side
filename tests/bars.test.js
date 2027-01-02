@@ -87,6 +87,11 @@ describe('what is unknown', () => {
     expect(legend(chart)).toBe('Forecast No data');
   });
 
+  it('keeps the spoken table in a box that can be small: a table itself cannot, and made the page wider than a phone', () => {
+    const [box] = byClass(bars({ entries, series: names, write }), 'spoken');
+    expect([box.localName, box.children.map((c) => c.localName)]).toEqual(['div', ['table']]);
+  });
+
   it('is said as unknown, also when all is missing', () => {
     expect(table(bars({ entries, series: names, write, unit: 'kWh' }))).toEqual([
       ['', 'Measured', 'Forecast'], ['Mo', 'unknown', 'unknown'], ['Tu', '0\u00a0kWh', '–'], ['We', 'unknown', '3\u00a0kWh'],

@@ -40,6 +40,18 @@ describe('the card of the version before', () => {
     expect(page.notice.said).toContain(pageTextFor('en')('reload'));
   });
 
+  it('shows its panels as before, without the methods of a later version', () => {
+    // That of 0.1.0-beta.3: it lights single panels, and knows nothing of surfaces.
+    const card = { insight: insight(), trouble: null, stale: null, freshenNow: vi.fn(), setQuips: vi.fn(), setWeak: vi.fn(), highlight: vi.fn() };
+    const page = pageWith(card);
+    const key = JSON.stringify(['roof', '1']);
+    const silent = JSON.stringify(['roof', '2']);
+    page.judge = () => ({ total: 2, compared: 2, good: 1, mute: false, looks: [{ cell: { key } }, { cell: { key: silent }, silent: 'now' }] });
+    expect(() => page.update()).not.toThrow();
+    expect(card.setWeak).toHaveBeenLastCalledWith([key]);
+    expect(page.notice.said).toContain(pageTextFor('en')('staleUpdated'));
+  });
+
   it('keeps what that card found out about itself', () => {
     const page = pageWith({ insight: insight(), trouble: null, stale: 'staleStuck', freshenNow: vi.fn() });
     page.update();

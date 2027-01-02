@@ -27,7 +27,7 @@ export const PAGE_TAG = 'bright-side-page';
 // Methods of the card that 0.1.0-beta.2 did not have. A window that was open
 // during an update can still hold the element of that version, as an element is
 // defined only once: every call to one of these has to do without it.
-export const NEWER = ['setQuips', 'setWeak', 'highlight'];
+export const NEWER = ['setQuips', 'setWeak', 'highlight', 'showSurfaces', 'setListed'];
 
 const REFRESH = 5 * 60_000;
 // After an answer that did not come, as right after a start of Home Assistant.
@@ -91,12 +91,14 @@ export class BrightSidePage extends Base {
   go = (path, textContent, focus, className = '') => {
     const link = html('a', { href: path, textContent, className });
     if (focus) link.dataset.focus = focus;
-    link.addEventListener('click', (event) => {
-      if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      this.navigate(path);
-    });
+    link.addEventListener('click', this.follow(path));
     return link;
+  };
+  /** What a click on such a link does; one for a new tab or window is left to the browser. */
+  follow = (path) => (event) => {
+    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    this.navigate(path);
   };
 
   // --- What Home Assistant sets ---------------------------------------------
@@ -199,6 +201,9 @@ export class BrightSidePage extends Base {
       this.navigate(this.address(this.tab, this.picker.value, this.tab === 'solar' ? this.area : null)));
     this.card = Object.assign(document.createElement(CARD_TAG), { plantId: this.plantId, onPage: true });
     this.card.setConfig({ look: 'bubble' });
+    // An older one draws every panel, as it did.
+    const solar = this.address('solar');
+    this.card.showSurfaces?.(solar, this.follow(solar));
     this.card.addEventListener('bright-side-update', () => this.update());
     this.card.addEventListener('bright-side-spot', (event) => this.tabs.get(this.tab)?.point?.(event.detail));
     this.before = html('div', { className: 'before' });
@@ -352,6 +357,7 @@ export class BrightSidePage extends Base {
     this.card.setQuips?.(this.quips);
     // What "Needs you" names as weak; a panel that is silent has its own sign.
     this.card.setWeak?.(insight?.settled ? this.review.looks.filter((look) => !look.silent).map((look) => look.cell.key) : []);
+    this.card.setListed?.(insight?.settled ? this.review.looks.map((look) => look.cell.key) : []);
     this.showTabs();
     if (!insight) return void this.showTrouble(trouble);
     // After midnight the curve is that of yesterday.

@@ -99,6 +99,10 @@ export class FakeElement extends EventTarget {
     return this.children[0];
   }
 
+  get lastChild() {
+    return this.children.at(-1);
+  }
+
   /** Every text in it, one after the other. */
   get said() {
     return [this.textContent, ...this.children.map((c) => c.said ?? c)].filter(Boolean).join(' ');

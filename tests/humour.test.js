@@ -214,7 +214,7 @@ it('leaves page and card without one when the values of today are missing', () =
   // Live values with one weak panel, and no day: Home Assistant did not deliver it.
   const states = Object.fromEntries(card._cells.map((c, i) => [c.power, { state: i ? '200' : '40' }]));
   Object.assign(card, {
-    _drawn: 'plant', _render: vi.fn(), setWeak: vi.fn(), highlight: vi.fn(), _words: textFor('en'), _settled: true,
+    _drawn: 'plant', _render: vi.fn(), setWeak: vi.fn(), setListed: vi.fn(), highlight: vi.fn(), _words: textFor('en'), _settled: true,
     _hass: { states, user: {}, config: { latitude: 51.5, longitude: 0, time_zone: 'UTC' }, locale: { language: 'en' } },
   });
   const page = new BrightSidePage();
