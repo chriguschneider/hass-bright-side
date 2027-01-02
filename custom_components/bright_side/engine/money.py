@@ -105,7 +105,8 @@ def paid_off(
 ) -> PaidOff:
     """How far the plant is. ``brought`` is money by day, ``sun`` Wh by day.
 
-    Without ``since`` only what is known counts.
+    Without ``since`` nobody knows how many days are missing. Then only a plant
+    that is paid off by what is known has a ``share``.
     """
     brought = {
         day: value
@@ -119,7 +120,7 @@ def paid_off(
     if unknown:
         estimated = None if per_day is None else per_day * unknown
     share = about = None
-    if estimated is not None:
+    if estimated is not None and (since is not None or known >= cost):
         share = (known + estimated) / cost
         if per_day is not None and per_day > 0:
             days = ceil((cost - known - estimated) / per_day)

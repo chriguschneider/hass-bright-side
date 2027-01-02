@@ -523,7 +523,10 @@ class IntegrationOptionsFlow(OptionsFlow):
             state = self.hass.states.get(entity)
             name = state.name if state else entity
             given = number_of(state)
-            value = "–" if given is None else f"{given[0]:g} {given[1] or ''}".strip()
+            value = "–"
+            if given is not None:
+                # Plus nothing, as a turned sensor may say -0.
+                value = f"{given[0] + 0.0:g} {given[1] or ''}".strip()
             lines.append(f"- {name}: **{value}**")
         return "\n".join(lines)
 
