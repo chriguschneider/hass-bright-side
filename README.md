@@ -349,12 +349,21 @@ only administrators can change something.
   there is none. The number in an orange corner counts the panels of that surface
   under *Needs you*. Point at an entry, or tap it on a phone, and its surface
   lights up. Tap a surface to see its panels under *Solar*.
-- **Solar** has three views. *Yield* shows your house from above with the energy
-  of every panel, and below it a list that compares each with the best one of its
-  surface: today, yesterday, over 7 or 30 days. All panels are written in one
+- **Solar** has three views. *Yield* shows what the plant delivered in a *Day*,
+  *Week*, *Month* or *Year*, with arrows to page back: a day by the hour, a week
+  and a month by the day, a year by the month. A month in a year is the average
+  per full day, so the running one can be compared; pick a bar to read its sum.
+  *Month* opens with the last 30 days and names the sum of the 30 before, *Year*
+  opens with the last 12 months and has the 12 before beside them in grey; a
+  step back shows whole months and years. Days without a value are hatched and
+  not counted. The house from above has the energy of every panel in the chosen
+  period, and the list below it compares each with the best one of its surface;
+  a panel with fewer days than others says so. All panels are written in one
   unit, Wh while the best one is below 1 kWh, then kWh, so that small differences
   show. Tap a panel for its course of the day. On a phone a house with many
-  panels can be moved sideways. *Shade* maps what was
+  panels can be moved sideways. The last 35 days are stored from the start; the
+  arrow back ends where nothing is stored, and a panel whose sensor has no
+  statistics is named. *Shade* maps what was
   learned about every panel: the direction of the sun from left to right, its
   height upwards. The larger the square, the more sun is blocked; hatched is not
   learned yet. *Forecast* shows today, tomorrow and how good the last 30 days

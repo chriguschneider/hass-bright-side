@@ -9,7 +9,7 @@ import { arrangedConfig, isArranged, withoutArrangement, withoutGone } from '../
 import { courseIn, dateIn, DayChart, dayModel } from '../custom_components/bright_side/frontend/page-day.js';
 import { PanelsTab } from '../custom_components/bright_side/frontend/page-panels.js';
 import { hitsOf, hoursOf, litHours } from '../custom_components/bright_side/frontend/page-course.js';
-import { energiesOf, loadPeriod, spanOf, tableOf } from '../custom_components/bright_side/frontend/page-periods.js';
+import { dayOfRows, dayRange, loadDayOf, measuredOf, monthsOf, panelsOf, tableOf, totalOf } from '../custom_components/bright_side/frontend/page-periods.js';
 import { reviewOf, verdictOf } from '../custom_components/bright_side/frontend/page-review.js';
 import { frameOf, lettersOf, mapOf, reachOf, summaryOf } from '../custom_components/bright_side/frontend/page-sky.js';
 import { PAGE_STYLE } from '../custom_components/bright_side/frontend/page-style.js';
@@ -151,32 +151,80 @@ describe('the verdict', () => {
 });
 
 describe('the periods', () => {
-  it('are whole local days, also when the clocks change', () => {
-    const now = Date.UTC(2026, 2, 30, 10);
-    const { from, to } = spanOf(now, 1, 'Europe/London');
-    expect(new Date(from).toISOString()).toBe('2026-03-29T00:00:00.000Z');
-    expect(new Date(to).toISOString()).toBe('2026-03-29T23:00:00.000Z');
+  const HOUR = 60 * MINUTE;
+
+  it('are whole local days, also when the clocks change and far from Greenwich', () => {
+    const iso = ({ from, to }) => [new Date(from).toISOString(), new Date(to).toISOString()];
+    expect(iso(dayRange('2026-03-29', 'Europe/London'))).toEqual(['2026-03-29T00:00:00.000Z', '2026-03-29T23:00:00.000Z']);
+    expect(iso(dayRange('2026-06-12', 'Pacific/Kiritimati'))).toEqual(['2026-06-11T10:00:00.000Z', '2026-06-12T10:00:00.000Z']);
+    expect(iso(dayRange('2026-06-12', 'Pacific/Pago_Pago'))).toEqual(['2026-06-12T11:00:00.000Z', '2026-06-13T11:00:00.000Z']);
   });
 
-  it('add up hourly means and count the days with values', () => {
-    const at = (day, hour) => START + (day * 24 + hour) * 60 * MINUTE;
-    const rows = { a: [{ start: at(0, 12), mean: 500 }, { start: at(2, 12), mean: 250 }, { start: at(2, 23), mean: 0 }] };
-    const { days, energy } = energiesOf(rows, ['a', 'b'], { from: START, to: at(3, 0) });
-    expect(days).toBe(2);
-    expect(energy.get('a')).toBeCloseTo(0.75);
-    expect(energy.get('b')).toBeNull();
+  it('read a past day from its hourly means, a panel without any as unknown', () => {
+    const from = START;
+    const rows = { a: [{ start: from + 12 * HOUR, mean: 500 }, { start: from + 13 * HOUR, mean: 250 }, { start: from + 23 * HOUR, mean: 0 }] };
+    const day = dayOfRows(rows, ['a', 'b'], { from, to: from + 24 * HOUR });
+    expect(day).toMatchObject({ start: from, steps: 288 });
+    expect(day.energy.get('a')).toBeCloseTo(0.75);
+    expect(day.energy.get('b')).toBeNull();
+    expect(day.series.a.slice(12 * 12, 12 * 12 + 2)).toEqual([500, 500]);
+    expect(day.series.a[11 * 12]).toBeNull();
   });
 
-  it('ask the recorder once a day, and again after an error', async () => {
-    const callWS = vi.fn().mockRejectedValueOnce(new Error('busy')).mockResolvedValue({});
+  it('ask the recorder once for a past day, and again after an error or an empty answer', async () => {
+    const row = { x: [{ start: Date.UTC(2026, 5, 10, 12), mean: 5 }] };
+    const callWS = vi.fn().mockRejectedValueOnce(new Error('busy')).mockResolvedValueOnce({}).mockResolvedValue(row);
     const hass = { callWS, config: { time_zone: 'UTC' } };
-    const now = Date.UTC(2026, 5, 12, 9);
-    await expect(loadPeriod(hass, ['x'], 7, now)).rejects.toThrow('busy');
-    await loadPeriod(hass, ['x'], 7, now);
-    await loadPeriod(hass, ['x'], 7, now + 60 * MINUTE);
-    expect(callWS).toHaveBeenCalledTimes(2);
-    await loadPeriod(hass, ['x'], 7, now + 24 * 60 * MINUTE);
+    await expect(loadDayOf(hass, ['x'], '2026-06-10')).rejects.toThrow('busy');
+    await loadDayOf(hass, ['x'], '2026-06-10');
+    await loadDayOf(hass, ['x'], '2026-06-10');
+    await loadDayOf(hass, ['x'], '2026-06-10');
     expect(callWS).toHaveBeenCalledTimes(3);
+  });
+
+  /** An invented answer: `wh(date)` is what a day brought, null for a day without a value. */
+  const answer = (from, to, wh) => {
+    const days = [];
+    for (let time = Date.parse(from); time <= Date.parse(to); time += 24 * HOUR) {
+      const day = new Date(time).toISOString().slice(0, 10);
+      days.push({ day, measured: wh(day) });
+    }
+    return { days };
+  };
+  const dates = (a) => a.days.map((d) => d.day);
+
+  it.each([
+    ['a week', '2026-06-08', '2026-06-14', ['2026-06-10'], 6],
+    ['a month', '2026-06-01', '2026-06-30', ['2026-06-01', '2026-06-15', '2026-06-30'], 27],
+    ['a year', '2026-01-01', '2026-12-31', ['2026-01-01', '2026-07-04'], 363],
+  ])('add up %s, and count a missing day as nothing', (_, from, to, gaps, days) => {
+    const data = answer(from, to, (day) => (gaps.includes(day) ? null : 2000));
+    const total = totalOf(dates(data), measuredOf(data));
+    expect(total).toEqual({ sum: 2 * days, days, mean: 2 });
+  });
+
+  it('say nothing, and not 0, of days without any value', () => {
+    const data = answer('2026-06-01', '2026-06-07', () => null);
+    expect(totalOf(dates(data), measuredOf(data))).toEqual({ sum: null, days: 0, mean: null });
+    expect(monthsOf(dates(data), measuredOf(data), '2026-07-01')).toMatchObject([{ month: '2026-06', sum: null, mean: null, days: 0 }]);
+  });
+
+  it('average per full day, so that the running month compares', () => {
+    // Today is the 10th: it brought a little so far.
+    const data = answer('2026-05-01', '2026-06-10', (day) => (day === '2026-06-10' ? 500 : ['2026-05-03', '2026-05-04', '2026-05-05'].includes(day) ? null : 3000));
+    const [may, june] = monthsOf(dates(data), measuredOf(data), '2026-06-10');
+    expect(may).toMatchObject({ sum: 84, days: 28, mean: 3 });
+    expect(june).toMatchObject({ sum: 27.5, days: 9, mean: 3 });
+    // The first of a month has no full day yet.
+    expect(monthsOf(['2026-07-01'], new Map([['2026-07-01', 1]]), '2026-07-01')).toMatchObject([{ sum: 1, mean: null, days: 0 }]);
+  });
+
+  it('add what today brought to the stored energy of every panel', () => {
+    const [a, b, c] = cells;
+    const stored = { panels: [{ surface: a.surface.id, panel: a.label, wh: 1500, days: 3 }, { surface: b.surface.id, panel: b.label, wh: 900, days: 2 }] };
+    const { kwh, days } = panelsOf(stored, [a, b, c], new Map([[a.key, 0.5], [c.key, null]]));
+    expect([...kwh.values()]).toEqual([2, 0.9, null]);
+    expect([...days.values()]).toEqual([4, 2, 0]);
   });
 
   it('compare the panels of one surface with each other', () => {
@@ -600,7 +648,7 @@ describe('the chart of a day', () => {
 
 describe('while the values of today are being read', () => {
   const page = (settled) => ({
-    words: (name) => name, number: String, clock: String, hass: { config: { time_zone: 'UTC' } },
+    words: (name) => name, number: String, clock: String, hass: { config: { time_zone: 'UTC' }, callWS: () => new Promise(() => {}) },
     insight: { settled, day: null, cells: [], values: { kwh: new Map() } }, card: {},
   });
 
@@ -633,7 +681,7 @@ describe('the house of Yield', () => {
     const of = cellsOf(plant);
     return {
       words: pageTextFor('en'), number: (v, digits) => (v === null ? '–' : v.toFixed(digits)), hass: { config: { latitude: 51.5 } },
-      insight: { plant, cells: of, settled: true, day: {}, values: { kwh: new Map(of.map((c) => [c.key, energy(c)])) } },
+      insight: { plant, cells: of, settled: true, day: { start: START, steps: 0, series: {} }, values: { kwh: new Map(of.map((c) => [c.key, energy(c)])) } },
       review: { looks: [] }, card: { openCell: vi.fn() },
     };
   };
@@ -647,7 +695,7 @@ describe('the house of Yield', () => {
 
   it('has every panel in one unit, also in the list', () => {
     const tab = shown(page(GABLE, (c) => (c.label === '1.2' ? 0.94 : 1.234)));
-    expect(tab.title.textContent).toBe('Every panel, in\u00a0kWh');
+    expect(tab.title.textContent).toBe('Every panel, in\u00a0kWh · Today');
     expect(cellOf(tab, 'south_roof', '1.1').value.textContent).toBe('1.23');
     expect(cellOf(tab, 'south_roof', '1.2').value.textContent).toBe('0.94');
     expect(cellOf(tab, 'south_roof', '1.2').element.attributes['aria-label']).toBe('South roof 1.2: 0.94\u00a0kWh, 76\u00a0% of the best panel of its surface');
@@ -657,7 +705,7 @@ describe('the house of Yield', () => {
 
   it('is in Wh in the morning', () => {
     const tab = shown(page(GABLE, () => 0.412));
-    expect(tab.title.textContent).toBe('Every panel, in\u00a0Wh');
+    expect(tab.title.textContent).toBe('Every panel, in\u00a0Wh · Today');
     expect(cellOf(tab, 'garage', '1').value.textContent).toBe('412');
   });
 

@@ -203,47 +203,69 @@ describe('the page', () => {
   });
 });
 
-describe('a period of the past', () => {
-  it('is not overwritten by the late answer of another one', async () => {
-    const answers = new Map();
-    const callWS = ({ start_time: from }) => new Promise((resolve) => answers.set((START - 12 * 60 * MINUTE - Date.parse(from)) / (24 * 60 * MINUTE), resolve));
-    const cells = cellsOf(GABLE);
-    const rows = (mean) => ({ [cells[0].power]: [{ start: START - 24 * 60 * MINUTE, mean }] });
-    const tab = new PanelsTab({
-      words: (key, values) => (values?.value === undefined ? key : `${key} ${values.value}`), number: (v) => String(v),
-      hass: { callWS, config: { time_zone: 'UTC' }, locale: { language: 'en' } },
-      insight: { plant: GABLE, cells, settled: true, day: {}, values: { kwh: new Map() } }, review: { looks: [] },
-    });
-    tab.choose('month');
-    expect([tab.about.textContent, tab.table.hidden]).toEqual(['', true]);
-    expect(tab.instead.children[0].attributes['aria-label']).toBe('loading');
-    tab.choose('yesterday');
-    answers.get(1)(rows(2000));
-    await settle();
-    expect(tab.about.textContent).toBe('June 14 · inAll 2');
-    answers.get(30)(rows(90_000));
-    await settle();
-    tab.update();
-    expect(tab.about.textContent).toBe('June 14 · inAll 2');
-    expect(tab.table.hidden).toBe(false);
-    expect(tab.choice.root.find('yesterday')[0].attributes['aria-checked']).toBe('true');
-    // Chosen again, it is there without another question.
-    answers.clear();
-    tab.choose('month');
-    await settle();
-    expect(tab.about.textContent).toMatch(/inAll 90/);
-    expect(answers.size).toBe(0);
+describe('the periods of Yield', () => {
+  const DAY = 24 * 60 * MINUTE;
+  const cells = cellsOf(GABLE);
+  const words = (key, values) => (values?.value === undefined ? key : `${key} ${values.value}`);
+  /** An answer of `bright_side/history` for `kwh` on every stored day. */
+  const answer = ({ start, end }, kwh = 1) => {
+    const days = [];
+    for (let time = Date.parse(start); time <= Date.parse(end); time += DAY) {
+      const day = new Date(time).toISOString().slice(0, 10);
+      days.push({ day, measured: day < '2026-06-15' ? kwh * 1000 : null });
+    }
+    return { first: '2026-01-01', days, panels: [], statistics: { available: true, missing: [] } };
+  };
+  const pageWith = (callWS, more = {}) => ({
+    words, number: (v) => String(v), round: 1, admin: true,
+    hass: { callWS, config: { time_zone: 'UTC' }, locale: { language: 'en' } },
+    insight: { plant: GABLE, cells, settled: true, day: { start: START - 12 * 60 * MINUTE, steps: 0, series: {} }, values: { kwh: new Map() } },
+    review: { looks: [] }, ...more,
   });
-});
 
-describe('a period that cannot be read', () => {
-  it('is asked for again by its button and with everything else, not with every state', async () => {
-    const callWS = vi.fn().mockRejectedValue(new Error('broken'));
+  it('show only the answer to the last question when somebody pages fast', async () => {
+    const asked = [];
+    const callWS = vi.fn((message) => new Promise((resolve) => asked.push({ message, resolve })));
+    const tab = new PanelsTab(pageWith(callWS));
+    tab.go('week', 0);
+    expect(tab.instead.children[0].attributes['aria-label']).toBe('loading');
+    expect(tab.course.hidden).toBe(true);
+    tab.go('week', -1);
+    tab.go('week', -2);
+    expect(asked).toHaveLength(3);
+    asked[2].resolve(answer(asked[2].message, 5));
+    await settle();
+    const shown = tab.value.textContent;
+    expect(shown).toBe('35\u00a0kWh');
+    asked[0].resolve(answer(asked[0].message, 90));
+    asked[1].resolve(answer(asked[1].message, 90));
+    await settle();
+    expect(tab.value.textContent).toBe(shown);
+    expect(tab.courseTitle.textContent).toMatch(/^yieldDays · Jun 1/);
+  });
+
+  it('do not take a late answer after going back to what is shown', async () => {
+    const asked = [];
+    const callWS = vi.fn((message) => new Promise((resolve) => asked.push({ message, resolve })));
+    const tab = new PanelsTab(pageWith(callWS));
+    tab.go('week', -1);
+    asked[0].resolve(answer(asked[0].message, 2));
+    await settle();
+    tab.go('week', -2);
+    tab.go('week', -1);
+    asked[1].resolve(answer(asked[1].message, 90));
+    await settle();
+    expect([tab.value.textContent, asked.length]).toEqual(['14\u00a0kWh', 2]);
+  });
+
+  it('keep what was there after an error, under its own name, and try again', async () => {
+    let broken = false;
+    const callWS = vi.fn(async (message) => {
+      if (broken) throw new Error('broken');
+      return answer(message);
+    });
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const page = {
-      words: (key) => key, number: String, round: 1, hass: { callWS, config: { time_zone: 'UTC' }, locale: { language: 'en' } },
-      insight: { plant: STRINGS, cells: cellsOf(STRINGS), settled: true, day: {}, values: { kwh: new Map() } }, review: { looks: [] },
-    };
+    const page = pageWith(callWS);
     const tab = new PanelsTab(page);
     const asked = async (what) => {
       callWS.mockClear();
@@ -251,19 +273,124 @@ describe('a period that cannot be read', () => {
       await settle();
       return callWS.mock.calls.length;
     };
-    expect(await asked(() => tab.choose('week'))).toBe(1);
+    expect(await asked(() => tab.go('week', -1))).toBe(1);
+    const title = tab.courseTitle.textContent;
+    broken = true;
+    expect(await asked(() => tab.go('week', -2))).toBe(1);
+    expect(tab.instead.said).toMatch(/noPeriod/);
+    expect([tab.courseTitle.textContent, tab.course.hidden]).toEqual([title, false]);
+    // Not asked with every state, only by the button and with everything else.
     expect(await asked(() => tab.update())).toBe(0);
-    expect(tab.instead.said).toMatch(/noPastError/);
     expect(await asked(() => tab.instead.press('again'))).toBe(1);
     expect(await asked(() => tab.update())).toBe(0);
     page.round++;
     expect(await asked(() => tab.update())).toBe(1);
-    expect(await asked(() => tab.update())).toBe(0);
-    expect(await asked(() => tab.choose('yesterday'))).toBe(1);
-    callWS.mockResolvedValue({});
+    broken = false;
     expect(await asked(() => tab.instead.press('again'))).toBe(1);
     expect(tab.instead.said).toBe('');
+    expect(tab.courseTitle.textContent).not.toBe(title);
     vi.restoreAllMocks();
+  });
+
+  it('ask once and then again only with everything else', async () => {
+    const callWS = vi.fn(async (message) => answer(message.start ? message : { start: '2026-06-15', end: '2026-06-15' }));
+    const page = pageWith(callWS);
+    const tab = new PanelsTab(page);
+    tab.update();
+    tab.update();
+    await settle();
+    tab.update();
+    expect(callWS).toHaveBeenCalledTimes(1);
+    page.round++;
+    tab.update();
+    await settle();
+    expect(callWS).toHaveBeenCalledTimes(2);
+  });
+
+  it('compare the last 30 days with the 30 before, and the last 12 months with the 12 before', async () => {
+    const callWS = vi.fn(async (message) => answer(message));
+    const tab = new PanelsTab(pageWith(callWS));
+    tab.go('month', 0);
+    await settle();
+    expect(callWS.mock.calls.map(([m]) => [m.start, m.end])).toEqual([['2026-05-17', '2026-06-15'], ['2026-04-17', '2026-05-16']]);
+    expect(tab.value.textContent).toBe('29\u00a0kWh');
+    expect(tab.text.textContent).toBe('inAllSoFar · daysWithValues · before30 30\u00a0kWh');
+    callWS.mockClear();
+    tab.go('year', 0);
+    await settle();
+    expect(callWS.mock.calls.map(([m]) => [m.start, m.end])).toEqual([['2025-07-01', '2026-06-15'], ['2024-07-01', '2025-06-15']]);
+    callWS.mockClear();
+    tab.go('month', -1);
+    await settle();
+    expect(callWS).toHaveBeenCalledTimes(1);
+  });
+
+  /** An answer for a plant of which the days from `since` on are stored. */
+  const since = (first) => async (message) => {
+    const { days } = answer(message);
+    return { first, days: days.map((d) => ({ day: d.day, measured: d.day >= first ? 1000 : null })), panels: [], statistics: { available: true, missing: [] } };
+  };
+  const text = async (tab, kind, offset) => {
+    tab.go(kind, offset);
+    await settle();
+    return tab.text.textContent;
+  };
+
+  it.each([
+    ['all of it', '2025-01-01', 'before12 365\u00a0kWh'],
+    ['a part of it', '2027-02-27', 'before12Part 2\u00a0kWh'],
+    ['none of it', '2027-03-01', 'before12None'],
+  ])('say of the time before 29 February what is stored: %s', async (_, first, said) => {
+    vi.setSystemTime(Date.UTC(2028, 1, 29, 12));
+    const callWS = vi.fn(async (message) => {
+      const { days } = answer(message);
+      return { first, days: days.map((d) => ({ day: d.day, measured: d.day >= first ? 1000 : null })), panels: [], statistics: {} };
+    });
+    const tab = new PanelsTab(pageWith(callWS));
+    const told = await text(tab, 'year', 0);
+    // Up to the last day of February a year earlier.
+    expect([callWS.mock.calls[1][0].start, callWS.mock.calls[1][0].end]).toEqual(['2026-03-01', '2027-02-28']);
+    expect(told).toContain(said);
+  });
+
+  it('name the sum of the part that is stored of the time before', async () => {
+    const tab = new PanelsTab(pageWith(vi.fn(since('2026-05-01'))));
+    expect(await text(tab, 'month', 0)).toContain('before30Part 16\u00a0kWh');
+  });
+
+  it('have the last 35 days right after the update', async () => {
+    // 35 days before today, as read after a start.
+    const page = pageWith(vi.fn(since('2026-05-11')));
+    // All 29 days that are over; today is still being read.
+    page.insight.settled = false;
+    const tab = new PanelsTab(page);
+    expect(await text(tab, 'month', 0)).not.toContain('daysWithValues');
+    expect(tab.value.textContent).toBe('29\u00a0kWh');
+    await text(tab, 'month', -1);
+    expect(tab.value.textContent).toBe('21\u00a0kWh');
+    expect(tab.bar.children[1].children[0].attributes['aria-disabled']).toBe('true');
+  });
+
+  it('stop the arrow back where nothing is stored, and say to an administrator that more can be fetched', async () => {
+    const callWS = vi.fn(async (message) => ({ ...answer(message.start ? message : { start: '2026-06-15', end: '2026-06-15' }), first: null }));
+    for (const admin of [true, false]) {
+      const tab = new PanelsTab(pageWith(callWS, { admin }));
+      tab.update();
+      await settle();
+      expect(tab.bar.children[1].children[0].attributes['aria-disabled']).toBe('true');
+      expect(tab.note.said).toBe(admin ? 'nothingYet olderDays' : '');
+    }
+  });
+
+  it('say which panels have no statistics', async () => {
+    const callWS = vi.fn(async ({ type }) => (type === 'recorder/list_statistic_ids'
+      ? cells.slice(1).map((c) => ({ statistic_id: c.power }))
+      : { first: '2026-01-01', days: [], panels: [], statistics: { available: true, missing: ['x'] } }));
+    const tab = new PanelsTab(pageWith(callWS));
+    tab.update();
+    await settle();
+    expect(tab.silent).toEqual(['South roof 1.1']);
+    expect(tab.note.said).toBe('noStatisticsOf');
   });
 });
 
