@@ -1,7 +1,8 @@
 // The chart of a day as the page draws it, on the first tab and in the view
 // Forecast of Solar: a bar per hour for what was measured, a pale one beside it
 // for the forecast of the evening before, and the latest forecast as a dashed
-// line. Today and tomorrow share their hours, their scale and their legend.
+// line. Today and tomorrow share their hours and their scale. Tomorrow has no
+// pale bars: its evening before is not over.
 
 import { curveOf, midnight, numberOf } from './day.js';
 import { clockIn } from './format.js';
@@ -53,7 +54,6 @@ function daysOf(page, now) {
       start: today, end: tomorrow, day: insight.day, ids: insight.cells.map((c) => c.power).filter(Boolean), curve: curve('today'),
       evening: chosen && evening?.day === dateIn(today, zone) ? evening.hours : null, now, place: hass.config,
     }),
-    // Its bars of the evening before are the forecast as it is now.
     tomorrow: chosen ? hoursOf({ start: tomorrow, end: after, curve: curve('tomorrow'), now, place: hass.config }) : [],
   };
 }
@@ -64,14 +64,14 @@ export function dayModel(page, name, now = Date.now()) {
   const days = daysOf(page, now);
   const [from, to] = litHours(days.today, days.tomorrow);
   const today = name === 'today';
-  const all = [...days.today.map((h) => ({ ...h, pale: h.evening })), ...days.tomorrow.map((h) => ({ ...h, pale: h.latest }))];
+  const all = [...days.today, ...days.tomorrow];
   const hours = (today ? days.today : days.tomorrow).slice(from, to);
   const settled = page.insight.settled;
   const kwh = (value) => `${number(value, 1)}\u00a0kWh`;
 
   const entries = hours.map((h) => ({
     label: clockIn(hass, h.time, true), name: clock(h.time),
-    full: today ? h.measured : null, pale: today ? h.evening : h.latest, missing: today && settled && h.missing,
+    full: today ? h.measured : null, pale: today ? h.evening : null, missing: today && settled && h.missing,
   }));
   const says = hours.map((h, i) => {
     const { full, pale } = entries[i];
@@ -97,7 +97,7 @@ export function dayModel(page, name, now = Date.now()) {
     },
     line: days.chosen ? { values: hours.map((h) => h.latest), name: words('latestForecast'), tone: 'moon' } : null,
     beside: days.chosen,
-    top: topOfScale(all.flatMap((h) => [h.measured, h.latest, h.pale])),
+    top: topOfScale(all.flatMap((h) => [h.measured, h.latest, h.evening])),
     // In steps of five minutes, so that the chart is not drawn anew all the time.
     now: today && place > 0 && place < hours.length ? Math.round(place * 12) / 12 : null,
     unit: 'kWh',

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrightSideCard } from '../custom_components/bright_side/frontend/bright-side-card.js';
 import { BrightSidePage } from '../custom_components/bright_side/frontend/bright-side-page.js';
+import { ForecastTab } from '../custom_components/bright_side/frontend/page-forecast.js';
 import { mayQuip, verdictOf } from '../custom_components/bright_side/frontend/page-review.js';
 import { SetupTab } from '../custom_components/bright_side/frontend/page-setup.js';
 import { ShadeTab } from '../custom_components/bright_side/frontend/page-shade.js';
@@ -20,8 +21,8 @@ const cells = cellsOf(GABLE);
 const [first, second, third] = cells;
 
 const QUIPS = {
-  en: { all: 'We are all individuals', weak: 'Just a flesh wound', shade: 'You know nothing, Jon Snow', dark: 'The dark side', sun: 'I’ll be back', eye: 'The Eye is upon you', north: 'The North remembers' },
-  de: { all: 'Wir sind alle Individuen', weak: 'Nur eine Fleischwunde', shade: 'Du weisst nichts, Jon Schnee', dark: 'Die dunkle Seite', sun: 'Ich komme wieder', eye: 'Das Auge sieht dich', north: 'Der Norden vergisst nicht' },
+  en: { all: 'We are all individuals', weak: 'Just a flesh wound', shade: 'You know nothing, Jon Snow', dark: 'The dark side', sun: 'I’ll be back', eye: 'The Eye is upon you', north: 'The North remembers', fog: 'Nobody expects the fog' },
+  de: { all: 'Wir sind alle Individuen', weak: 'Nur eine Fleischwunde', shade: 'Du weisst nichts, Jon Schnee', dark: 'Die dunkle Seite', sun: 'Ich komme wieder', eye: 'Das Auge sieht dich', north: 'Der Norden vergisst nicht', fog: 'Niemand erwartet den Nebel' },
 };
 const everyQuip = Object.values(QUIPS).flatMap((q) => Object.values(q));
 const none = (said) => everyQuip.filter((q) => said.includes(q));
@@ -120,6 +121,20 @@ describe.each(['en', 'de'])('the expressions in %s', (language) => {
     page.quips = false;
     tab.update();
     expect(quipsIn(tab.empty)).toEqual([]);
+  });
+
+  it('stand beside how good the forecast was only after a day far off', () => {
+    const tab = new ForecastTab({ words, quips: true, number: String });
+    const fill = (far) => {
+      tab.fillHits({ window: 30, counted: 2, close: 2 - far, far, throttled: 0, incomplete: 0, error: 0.1, bias: 0, leans: 'even' });
+      return quipsIn(tab.hits);
+    };
+    expect(fill(0)).toEqual([]);
+    expect(fill(1)).toEqual([quip.fog]);
+    expect(tab.hits.said).toContain(words('hits'));
+    tab.page.quips = false;
+    // Drawn anew without it.
+    expect(fill(2)).toEqual([]);
   });
 
   it('are gone from the list with the switch on', () => {

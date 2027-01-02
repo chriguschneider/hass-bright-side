@@ -3,16 +3,15 @@
 // share of the best panel of the same surface.
 
 import { within } from './day.js';
-import { clockIn, energyUnit, languageOf } from './format.js';
+import { clockIn, energyUnit } from './format.js';
 import { mark } from './icons.js';
-import { bars } from './page-bars.js';
-import { before, periodBar, periodOf } from './page-calendar.js';
+import { before } from './page-calendar.js';
 import { hoursOf, litHours } from './page-course.js';
 import { dateIn } from './page-day.js';
-import { silentPanels } from './page-history.js';
 import { House } from './page-house.js';
 import { PanelBox } from './page-panel-box.js';
-import { arrow, failure, keep, shapes } from './page-parts.js';
+import { Course, PagedView } from './page-paged.js';
+import { arrow, failure, keep } from './page-parts.js';
 import { dayRange, loadDayOf, measuredOf, monthsOf, panelsOf, tableOf, totalOf } from './page-periods.js';
 import { html } from './picture.js';
 
@@ -23,47 +22,17 @@ const isToday = (period) => period.kind === 'day' && period.offset === 0;
 // The last 30 days and every year stand beside the time before.
 const compares = (period) => period.kind === 'year' || (period.kind === 'month' && period.offset === 0);
 
-export class PanelsTab {
-  kind = 'day';
-  offset = 0;
-  // From the last answer: the oldest day stored, whether there are statistics,
-  // and the names of the panels that have none.
-  first = null;
-  statistics = null;
-  silent = [];
-  // The last period that was read, { key, round, period, answer, earlier, day }.
-  data = null;
-  // The one asked for, and the one that could not be read: { key, round }.
-  asked = null;
-  missed = null;
-  // Only the answer to the last question counts.
-  turn = 0;
-  // The picked bar, by its date or time.
-  picked = null;
-  drawn = 0;
+export class PanelsTab extends PagedView {
   order = '';
   // The panel "Needs you" led to, whose box is shown, and whether it still has to be scrolled to.
   opened = null;
   arriving = false;
 
   constructor(page) {
-    this.page = page;
+    super(page);
     const { words } = page;
-    this.period = periodBar({
-      texts: Object.fromEntries(['day', 'week', 'month', 'year', 'earlier', 'later'].map((name) => [name, words(name)]).concat([['label', words('period')]])),
-      choose: (kind) => this.go(kind, 0),
-      step: (by) => this.go(this.kind, this.offset + by),
-    });
-    // Stands beside the choice of the view.
-    this.bar = this.period.root;
-    this.note = html('div', { className: 'stack' });
-    this.instead = html('div');
-    this.courseTitle = html('h2');
-    this.value = html('b', { className: 'number' });
-    this.text = html('span', { className: 'say' });
-    this.stat = html('p', { className: 'stat' }, this.value, this.text);
-    this.chart = html('div');
-    this.course = html('section', { className: 'box course', hidden: true }, this.courseTitle, this.stat, this.chart);
+    this.chart = new Course(page, 'yield-bars');
+    this.course = this.chart.root;
     this.house = new House(words, (key, opener) => page.card.openCell(key, opener));
     this.title = html('h2');
     this.drawing = html('section', { className: 'box drawing', hidden: true }, this.title, this.house.root);
@@ -74,49 +43,40 @@ export class PanelsTab {
     this.root = html('div', { className: 'stack' }, this.note, this.instead, this.content);
   }
 
-  /** Somebody looks elsewhere: days that are being fetched are read again then. */
+  // The title of the bars, the number above them and the sentence beside it.
+  get courseTitle() {
+    return this.chart.title;
+  }
+
+  get value() {
+    return this.chart.value;
+  }
+
+  get text() {
+    return this.chart.text;
+  }
+
+  /** Somebody looks elsewhere: the box is closed as well. */
   leave() {
     this.opened = null;
-    if (this.data?.answer?.fetch?.running) this.data.round = -1;
+    super.leave();
   }
 
   go(kind, offset) {
-    Object.assign(this, { kind, offset, missed: null, picked: null, opened: null });
-    this.update();
-  }
-
-  get today() {
-    return dateIn(Date.now(), this.page.hass.config?.time_zone);
-  }
-
-  /** The chosen period, and what it is known by. */
-  chosen() {
-    const today = this.today;
-    const period = periodOf(this.kind, this.offset, today, { first: this.first });
-    this.offset = period.offset;
-    return { period, today, key: JSON.stringify([period.kind, period.start, period.end, today]) };
+    this.opened = null;
+    this.chart.picked = null;
+    super.go(kind, offset);
   }
 
   update() {
     // The panel that "Needs you" leads to is chosen in today's numbers.
     const { wanted } = this.page;
-    if (wanted) Object.assign(this, { kind: 'day', offset: 0, missed: null, picked: null });
-    const { period, today, key } = this.chosen();
-    const { round } = this.page;
-    const fresh = (what) => what?.key === key && what.round === round;
-    // What is on its way for another period is not wanted any more.
-    if (this.asked && this.asked.key !== key) {
-      this.turn++;
-      this.asked = null;
-    }
-    // States arrive every few seconds. What failed is asked again by its button,
-    // or when the page reads everything anew.
-    if (!fresh(this.data) && !fresh(this.asked) && !fresh(this.missed)) this.load(period, today, key);
     if (wanted) {
       this.page.wanted = null;
-      Object.assign(this, { opened: wanted, arriving: true });
+      this.chart.picked = null;
+      Object.assign(this, { kind: 'day', offset: 0, missed: null, opened: wanted, arriving: true });
     }
-    this.show();
+    super.update();
   }
 
   /** The box of the panel that was asked for, once the numbers of today are drawn. */
@@ -128,70 +88,17 @@ export class PanelsTab {
     this.box.root.scrollIntoView({ block: 'nearest' });
   }
 
-  /** Ask for a period; the values shown stay until the answer is there. */
-  async load(period, today, key) {
-    const { hass, insight, plantId, round } = this.page;
-    const turn = ++this.turn;
-    this.asked = { key, round };
+  async read(period, today, history) {
+    const { hass, insight } = this.page;
     const ids = insight.cells.map((c) => c.power).filter(Boolean);
-    const history = async (start, end) => within(hass.callWS({
-      type: 'bright_side/history', ...(start ? { start, end } : {}), ...(plantId ? { entry_id: plantId } : {}),
-    }));
-    try {
-      const past = period.kind !== 'day' && compares(period) ? before(period) : null;
-      const [answer, earlier, day] = await Promise.all([
-        // Of a day only what is stored about the history as a whole is needed.
-        period.kind === 'day' ? history() : history(period.start, period.end < today ? period.end : today),
-        past && history(past.start, past.end),
-        period.kind === 'day' && period.offset ? within(loadDayOf(hass, ids, period.start)) : null,
-      ]);
-      const silent = await silentPanels(this.page, answer?.statistics?.missing);
-      if (turn !== this.turn) return;
-      Object.assign(this, {
-        first: answer?.first ?? null, statistics: answer?.statistics ?? null, silent,
-        data: { key, round, period, answer, past, earlier, day }, missed: null,
-      });
-    } catch (error) {
-      if (turn !== this.turn) return;
-      console.warn('bright-side-page: no values of past days', error);
-      this.missed = { key, round };
-    }
-    this.asked = null;
-    // The arrow back depends on what the answer says.
-    this.show();
-  }
-
-  // --- Words -------------------------------------------------------------------
-
-  /** A date written out; `options` are those of Intl. */
-  format(options) {
-    return new Intl.DateTimeFormat(languageOf(this.page.hass), { ...options, timeZone: 'UTC' });
-  }
-
-  date(date, options = { weekday: 'short', day: 'numeric', month: 'long' }) {
-    const year = date.slice(0, 4) === this.today.slice(0, 4) ? {} : { year: 'numeric' };
-    return this.format({ ...options, ...year }).format(Date.parse(`${date}T12:00:00Z`));
-  }
-
-  /** The name of a period. */
-  nameOf(period) {
-    const { words } = this.page;
-    const { kind, offset, start, end } = period;
-    if (kind === 'day') return offset ? this.date(start) : words('periodToday');
-    if (kind === 'week') {
-      const other = [start, end].some((d) => d.slice(0, 4) !== this.today.slice(0, 4));
-      return this.format({ day: 'numeric', month: 'short', ...(other ? { year: 'numeric' } : {}) })
-        .formatRange(Date.parse(`${start}T12:00:00Z`), Date.parse(`${end}T12:00:00Z`));
-    }
-    if (!offset) return words(kind === 'month' ? 'last30' : 'last12');
-    return kind === 'year' ? start.slice(0, 4) : this.format({ month: 'long', year: 'numeric' }).format(Date.parse(`${start}T12:00:00Z`));
-  }
-
-  /** An energy in kWh as it stands in a sentence. */
-  amount(kwh) {
-    const small = Math.round(kwh * 1000) < 1000;
-    const value = small ? kwh * 1000 : kwh;
-    return `${this.page.number(value, small || Math.round(value * 10) >= 1000 ? 0 : 1)}\u00a0${small ? 'Wh' : 'kWh'}`;
+    const past = period.kind !== 'day' && compares(period) ? before(period) : null;
+    const [answer, earlier, day] = await Promise.all([
+      // Of a day only what is stored about the history as a whole is needed.
+      period.kind === 'day' ? history() : history(period.start, period.end < today ? period.end : today),
+      past && history(past.start, past.end),
+      period.kind === 'day' && period.offset ? within(loadDayOf(hass, ids, period.start)) : null,
+    ]);
+    return { answer, past, earlier, day };
   }
 
   // --- Drawing -------------------------------------------------------------------
@@ -212,17 +119,10 @@ export class PanelsTab {
     this.showNotes(period, key);
     const notes = [failed, unread, waiting, key, view?.start];
     keep(this.instead, notes, () => [
-      failed ? failure(words, {
-        what: words(isToday(period) ? 'noBefore' : 'noPeriod', { when: this.nameOf(period) }),
-        why: view && view.start !== period.start ? words('stillShown', { when: this.nameOf(view) }) : words('noDayWhy'),
-        retry: () => {
-          this.missed = null;
-          return this.load(period, this.today, key);
-        },
-      }) : null,
+      failed ? this.failed(period, this.today, key, view) : null,
       unread ? failure(words, { what: words('noDay'), why: words('noDayWhy'), retry: () => card.retry() }) : null,
       // Dashes and stripes would say that nothing was recorded.
-      waiting ? shapes(words, ['100%', '180px'], ['100%', '180px']) : null,
+      waiting ? this.shapes() : null,
     ]);
     const hidden = !view || unread || waiting;
     this.drawing.hidden = this.table.hidden = this.course.hidden = hidden;
@@ -239,24 +139,6 @@ export class PanelsTab {
     else this.showDays(view, data);
     // Its numbers are those of today.
     this.showBox(isToday(view));
-  }
-
-  /** Why there is nothing further back, and which panels have no past at all. */
-  showNotes(period, key) {
-    const { words, admin } = this.page;
-    const read = this.data?.key === key;
-    const older = admin && read && !period.back && this.statistics?.available !== false;
-    const lines = [
-      older ? `${this.first ? words('firstStored', { date: this.date(this.first, { day: 'numeric', month: 'long' }) }) : words('nothingYet')} ${words('olderDays')}` : null,
-      this.statistics?.available === false ? words('noStatistics') : null,
-      this.silent.length ? words('noStatisticsOf', { panels: new Intl.ListFormat(languageOf(this.page.hass)).format(this.silent) }) : null,
-    ].filter(Boolean);
-    this.note.hidden = !lines.length;
-    const { plantId } = this.page;
-    keep(this.note, [lines, older, plantId], () => [
-      ...lines.map((textContent) => html('p', { className: 'muted small', textContent })),
-      older ? this.page.go(this.page.address('setup', plantId, 'history'), words('olderLink'), 'older', 'button older') : null,
-    ]);
   }
 
   showDay(view, data) {
@@ -374,58 +256,18 @@ export class PanelsTab {
     });
   }
 
-  /** The big number, the sentence beside it and the bars. A picked bar takes their place. */
+  /** The big number, the sentence beside it and the bars. */
   showCourse({ title, total, said, items, now = null, current = null, names = null, empty }) {
-    const { words, number } = this.page;
-    if (this.courseTitle.textContent !== title) this.courseTitle.textContent = title;
-    this.summary = { value: total === null ? '–' : this.amount(total), text: said };
-    const drawn = items.some((i) => isKnown(i.value) || isKnown(i.before));
-    const { unit, of } = energyUnit(items.flatMap((i) => [i.value, i.before]));
-    const most = Math.max(0, ...items.flatMap((i) => [of(i.value) ?? 0, of(i.before) ?? 0]));
-    const digits = unit === 'Wh' || most >= 100 ? 0 : 1;
-    const write = (value) => number(value, digits);
-    this.says = items.map((i) => ({
-      key: i.key,
-      value: isKnown(i.value) ? `${write(of(i.value))}\u00a0${unit}` : '–',
-      text: i.says.filter(Boolean).join(' · '),
-    }));
-    const picture = {
-      entries: items.map((i) => ({
-        label: i.label, name: i.name, full: of(i.value), pale: names ? of(i.before) : null, missing: i.missing, current: i.key === current,
-      })),
+    const { words } = this.page;
+    this.chart.show({
+      title, items, now, current, empty,
+      summary: { total, value: total === null ? '–' : this.amount(total), text: said },
       series: names
         ? { full: { name: names.full }, pale: { name: names.pale, tone: 'other', faded: false } }
         : { full: { name: words('measured') } },
       beside: Boolean(names) && items.some((i) => isKnown(i.before)),
-      now,
-      unit,
       label: `${title}. ${words('yieldLabel')}`,
-    };
-    // A day without any value says so once, above.
-    keep(this.chart, [picture, drawn, digits], () => {
-      if (!drawn) return total === null ? [] : [html('p', { className: 'muted', textContent: empty })];
-      const turn = ++this.drawn;
-      const picked = this.says.findIndex((s) => s.key === this.picked);
-      const chart = bars({
-        ...picture, picked: picked < 0 ? null : picked, write, words,
-        // A chart that is replaced loses the focus and would take the bar back.
-        onPick: (at) => {
-          if (turn !== this.drawn) return;
-          this.picked = this.says[at]?.key ?? null;
-          this.showStat();
-        },
-      });
-      // So that keyboard users stay on it when it is drawn anew.
-      chart.firstChild.dataset.focus = 'yield-bars';
-      return [chart];
     });
-    this.showStat();
-  }
-
-  showStat() {
-    const said = this.says.find((s) => s.key === this.picked) ?? this.summary;
-    this.value.textContent = said.value;
-    this.text.textContent = said.text;
   }
 
   /** The house and the list; returns { total } of all panels, null without any value. */

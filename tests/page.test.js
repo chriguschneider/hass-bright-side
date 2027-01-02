@@ -8,6 +8,7 @@ import { curveOf, midnight } from '../custom_components/bright_side/frontend/day
 import { arrangedConfig, isArranged, withoutArrangement, withoutGone } from '../custom_components/bright_side/frontend/config.js';
 import { courseIn, dateIn, DayChart, dayModel } from '../custom_components/bright_side/frontend/page-day.js';
 import { HistoryArea } from '../custom_components/bright_side/frontend/page-history.js';
+import { ForecastTab } from '../custom_components/bright_side/frontend/page-forecast.js';
 import { PanelsTab } from '../custom_components/bright_side/frontend/page-panels.js';
 import { hitsOf, hoursOf, litHours } from '../custom_components/bright_side/frontend/page-course.js';
 import { dayOfRows, dayRange, loadDayOf, measuredOf, monthsOf, panelsOf, tableOf, totalOf } from '../custom_components/bright_side/frontend/page-periods.js';
@@ -615,6 +616,8 @@ describe('the chart of a day', () => {
     expect(tomorrow.top).toBe(today.top);
     expect(today.top).toBe(3);
     expect(today.beside && tomorrow.beside).toBe(true);
+    // The evening before of tomorrow is not over: no pale bars and no legend for them.
+    expect(values(tomorrow, 'pale')).toEqual(Array(12).fill(null));
     expect(tomorrow.series).toEqual(today.series);
     expect(values(tomorrow, 'full')).toEqual(Array(12).fill(null));
     // The evening before beside what was measured, the latest forecast as the line.
@@ -622,7 +625,7 @@ describe('the chart of a day', () => {
     // A whole hour beside the one that is not over yet.
     expect(today.entries[5].full).toBe(0.6);
     expect(today.line.values[6]).toBe(1);
-    expect(tomorrow.entries[6].pale).toBe(3);
+    expect(tomorrow.line.values[6]).toBe(3);
     expect(today.now).toBe(6.5);
     expect(tomorrow.now).toBeNull();
   });
@@ -694,7 +697,7 @@ describe('the chart of a day', () => {
       return chart.host.children[0].children.find((c) => c.className === 'bar-legend').said;
     };
     expect(legend('today')).toBe('Measured Forecast the evening before Latest forecast');
-    expect(legend('tomorrow')).toBe(legend('today'));
+    expect(legend('tomorrow')).toBe('Measured Latest forecast');
     expect(legend('today', { evening: false })).toBe('Measured Latest forecast');
     expect(legend('today', { source: false })).toBe('Measured');
   });
@@ -1166,5 +1169,142 @@ describe('fetching older days', () => {
   it('is an area of the setup, which is for administrators only', () => {
     expect(addressOf('/setup/history', true)).toEqual({ tab: 'setup', area: 'history', plantId: null });
     expect(addressOf('/setup/history', false)).toMatchObject({ tab: 'today', area: null });
+  });
+});
+
+describe('the view Forecast', () => {
+  const DAY = 24 * 60 * MINUTE;
+  // A Wednesday, so that the week holds days that are over and days to come.
+  const NOW = Date.UTC(2026, 5, 17, 12, 30);
+  const TODAY = '2026-06-17';
+  const words = pageTextFor('en');
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW });
+    fakeDom(vi);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const SCORE = {
+    window: 30, error: 0.137, bias: 0.06,
+    days: [{ day: '2026-06-15', left_out: null, forecast: 14, measured: 10 }, { day: '2026-06-16', left_out: 'missing', forecast: null, measured: null }],
+  };
+  /** Every day stored with a forecast, also tomorrow; those before `again` recalculated. */
+  const history = (again) => ({ start = TODAY, end = TODAY }) => {
+    const days = [];
+    for (let t = Date.parse(start); t <= Date.parse(end); t += DAY) {
+      const day = new Date(t).toISOString().slice(0, 10);
+      days.push({ day, measured: day < TODAY ? 10_000 : null, forecast: 11_000, recalculated: day < again });
+    }
+    return { first: '2026-01-01', days, panels: [], statistics: { available: true, missing: [] }, hours: { forecast: Array(24).fill(500) } };
+  };
+  function shown({ source = true, again = '2000-01-01', quips = true } = {}) {
+    const watts = (start) => Object.fromEntries(Array.from({ length: 96 }, (_, i) =>
+      [new Date(start + i * 15 * MINUTE).toISOString(), i >= 24 && i < 72 ? 1000 : 0]));
+    const midnightToday = Date.parse(TODAY);
+    const states = source ? {
+      'sensor.today': { state: '24', attributes: { watts: watts(midnightToday) } },
+      'sensor.tomorrow': { state: '29', attributes: { watts: watts(midnightToday + DAY) } },
+    } : {};
+    const answer = history(again);
+    const page = {
+      words, number: (v, digits = 0) => v.toFixed(digits), clock: (t) => `${new Date(t).getUTCHours()}:00`, quips, round: 1, admin: true,
+      go: () => new FakeElement('a'), address: () => '/bright-side/setup/history', score: source ? SCORE : { window: 30, days: [], error: null, bias: null },
+      info: { forecast: source ? { source: 'open_meteo' } : null }, evening: { day: TODAY, hours: Array(24).fill(500) },
+      hass: { states, config: { time_zone: 'UTC' }, locale: { language: 'en' }, callWS: async (m) => (m.type === 'bright_side/history' ? answer(m)
+        : { 'sensor.a': [{ start: Date.parse(m.start_time) + 12 * 60 * MINUTE, mean: 1000 }] }) },
+      insight: {
+        settled: true, cells: [{ key: 'a', power: 'sensor.a' }], day: { start: midnightToday, steps: 0, series: {} },
+        values: { kwh: new Map([['a', 3]]), delivered: 3, over: false },
+        plant: { forecast: source ? { today: 'sensor.today', tomorrow: 'sensor.tomorrow' } : {} },
+      },
+    };
+    const tab = new ForecastTab(page);
+    const go = async (kind, offset) => {
+      tab.go(kind, offset);
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    return { tab, page, go };
+  }
+  const legendOf = (element) => {
+    const all = (e) => [e, ...e.children.flatMap((c) => (c instanceof FakeElement ? all(c) : []))];
+    return all(element).find((e) => e.className === 'bar-legend')?.said;
+  };
+  const marked = (element) => element.children.flatMap((c) => (c instanceof FakeElement ? marked(c) : []))
+    .concat(element.className?.split(' ').includes('again') && element.className.startsWith('column') ? [element] : []);
+
+  it('goes one day ahead and no further', async () => {
+    const { tab, go } = shown();
+    await go('day', 2);
+    expect(tab.offset).toBe(1);
+    expect(tab.boxes.tomorrow.hidden).toBe(false);
+    expect(tab.boxes.today.hidden).toBe(true);
+    expect(tab.lines.said).toContain(words('noBeyond'));
+  });
+
+  it('says nothing of an evening before for tomorrow, although a forecast is stored already', async () => {
+    const { tab, go } = shown();
+    await go('day', 1);
+    expect(legendOf(tab.boxes.tomorrow)).toBe('Latest forecast');
+    expect(tab.charts.tomorrow.model.entries.map((e) => e.pale).filter((v) => v !== null)).toEqual([]);
+    expect(tab.charts.tomorrow.model.says.map((s) => s.text).join()).not.toContain(words('eveningForecast'));
+    await go('week', 0);
+    const [, , today, tomorrow] = tab.course.says;
+    expect(today.text).toContain(words('eveningForecast'));
+    expect(tomorrow.value).toBe('–');
+    expect(tomorrow.text).not.toContain(words('eveningForecast'));
+    expect(tomorrow.text).toContain(words('notYet'));
+  });
+
+  it('has only what was measured without a source, and the hint to choose one', async () => {
+    const { tab, go } = shown({ source: false });
+    await go('day', 1);
+    expect(tab.offset).toBe(0);
+    expect(tab.noSource.said).toContain(words('noSource'));
+    await go('week', 0);
+    expect(legendOf(tab.course.root)).toBe('Measured');
+    expect(tab.hits.children).toEqual([]);
+  });
+
+  it('keeps the box about the last 30 days whatever period is chosen, with the value of the sensor', async () => {
+    const { tab, go } = shown();
+    await go('day', 0);
+    const box = tab.hits.said;
+    // The sensor has round(0.137 * 100, 1) and is shown without a decimal.
+    expect(box).toContain('14\u00a0%');
+    for (const [kind, offset] of [['day', -3], ['week', -1], ['month', 0], ['year', 0]]) {
+      await go(kind, offset);
+      expect(tab.hits.said, kind).toBe(box);
+    }
+  });
+
+  it('counts exactly a quarter off as close, more as far, and neither for a day that does not count', () => {
+    const day = (forecast, measured, left = null) => ({ left_out: left, forecast, measured });
+    const days = [day(12.5, 10), day(7.5, 10), day(12.51, 10), day(0.01, 0), day(null, null, 'missing')];
+    expect(hitsOf({ window: 30, days, error: 0.2, bias: 0 })).toMatchObject({ counted: 4, close: 2, far: 2, incomplete: 1 });
+  });
+
+  it('marks recalculated days beside real ones and names their source', async () => {
+    const { tab, go } = shown({ again: '2026-06-16' });
+    await go('week', 0);
+    expect(marked(tab.course.chart)).toHaveLength(1);
+    expect(legendOf(tab.course.root)).toContain(words('recalculated'));
+    expect(tab.lines.said).toContain('Weather data by Open-Meteo.com');
+    expect(tab.course.says[0].text).toContain(words('recalculatedForecast'));
+    expect(tab.course.says[1].text).toContain(words('eveningForecast'));
+    await go('day', -2);
+    expect(marked(tab.course.chart).length).toBeGreaterThan(0);
+    expect(tab.course.text.textContent).toContain('recalculated');
+  });
+
+  it('has neither mark nor attribution without recalculated days', async () => {
+    const { tab, go } = shown();
+    for (const [kind, offset] of [['week', 0], ['month', 0], ['year', 0], ['day', -2]]) {
+      await go(kind, offset);
+      expect(marked(tab.course.chart), kind).toEqual([]);
+      expect(tab.lines.said, kind).not.toContain('Open-Meteo');
+    }
   });
 });
