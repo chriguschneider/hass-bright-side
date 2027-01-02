@@ -9,6 +9,7 @@ import { CHART_STYLE } from './chart.js';
 import { COLORS, DARK_COLORS, PAGE_COLORS, PAGE_DARK_COLORS } from './colors.js';
 import { LOOK } from './look.js';
 import { BARS_STYLE } from './page-bars.js';
+import { PERIOD_STYLE } from './page-calendar.js';
 
 // What the phone covers (notch, bar at the bottom). Home Assistant 2026.8 and
 // newer keeps it free around a page, as a padding of the element the page is in;
@@ -39,6 +40,7 @@ export const PAGE_STYLE = `
   ${LOOK}
   ${CHART_STYLE}
   ${BARS_STYLE}
+  ${PERIOD_STYLE}
   [hidden] { display: none !important; }
   h1, h2, h3, p, dl, dd { margin: 0; }
   h1, h2 { font-size: 18px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; outline: none; }
@@ -178,7 +180,13 @@ export const PAGE_STYLE = `
   .choice button[aria-checked='true'] { background: var(--bs-act); color: var(--bs-on-act); font-weight: 600; }
   :host(.small) .choice { display: flex; width: 100%; }
   :host(.small) .choice button { flex: 1 1 auto; padding: 0 4px; }
-  .about { font-variant-numeric: tabular-nums; }
+  /* The view and the period on one line where there is room. */
+  .bar-above .period { flex: 1 1 500px; min-width: 0; }
+  :host(.small) .bar-above { gap: 4px; }
+  :host(.small) .bar-above .period { flex-basis: 100%; gap: 4px; }
+  .course .stat { margin-bottom: 4px; }
+  .panel-row:has(.few) { row-gap: 0; align-content: center; padding-block: 4px; }
+  .panel-row .few { grid-column: 1 / -1; }
   .surfaces { columns: 2 340px; column-gap: var(--bs-gap); margin-bottom: calc(-1 * var(--bs-gap)); }
   .surfaces .box { break-inside: avoid; margin-bottom: var(--bs-gap); padding-inline: 8px; }
   .surfaces .top { padding: 0 8px; }
@@ -268,6 +276,14 @@ export const PAGE_STYLE = `
   .setting .value { min-width: 5.5em; text-align: end; }
   .thresholds > p { margin-bottom: 8px; }
   .thresholds > .moves { margin: 8px 0 0; overflow-wrap: anywhere; }
+
+  /* History */
+  .history { display: grid; gap: 12px; }
+  .history > :empty { display: none; }
+  .history .buttons { margin: 0; }
+  .history .there { font-weight: 600; }
+  .stack .older { justify-self: start; }
+  dialog.question p { overflow-wrap: anywhere; }
 
   /* A phone held sideways has no height to give away. */
   @media (max-height: 480px) { header { position: static; } }

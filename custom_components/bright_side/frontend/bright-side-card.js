@@ -156,6 +156,7 @@ export class BrightSideCard extends Base {
   // Said by the page: whether its pop-ups show short references (ADR-0002).
   _quips = false;
   // Of the page: the panels its list names as weak, and the one it points at.
+  // The card has the corner on them too, beside what the sensors name.
   _weak = new Set();
   _spot = null;
   // Of the page: where a surface leads to, { href, follow }; then the house has
@@ -697,6 +698,14 @@ export class BrightSideCard extends Base {
     return cell.label ? `${cell.surface.name} ${cell.label}` : cell.surface.name;
   }
 
+  /**
+   * Whether the sensor for weak panels of its surface names a cell: a finding of
+   * days. Without the sensor, and while it is unavailable, it names none.
+   */
+  _weakForDays({ surface, label }) {
+    return Boolean(label && this._hass.states[surface.weak_panel]?.attributes?.panels?.includes(label));
+  }
+
   // --- Drawing -----------------------------------------------------------
 
   _render() {
@@ -932,21 +941,25 @@ export class BrightSideCard extends Base {
       const value = shown.get(c.key) ?? null;
       const exact = `${this._number(value, over ? 1 : 0)}\u00a0${over ? 'kWh' : 'W'}`;
       const amount = value === null ? words('unknown') : ahead ? words('about', { value: exact }) : exact;
-      // At night nothing is missing; a panel that has not delivered yet cannot be weak.
-      // After sunset the corner stays on what the list of the page names.
+      const moment = states.get(c.key);
+      // One moment is no finding: less than the neighbours is only said, never marked.
+      const less = !ahead && moment === 'weak';
+      const days = this._weakForDays(c);
       const listed = this.onPage && value !== null && this._weak.has(c.key);
-      const state = value === null ? (up || over ? 'unknown' : undefined)
-        : over && listed ? 'weak'
-        : ahead && states.get(c.key) === 'weak' ? undefined
-        : states.get(c.key);
-      const said = over && listed ? undefined : { known: 'knownShade', weak: 'weakShade' }[state];
-      const was = listed && (over || state !== 'weak');
+      // At night nothing is missing. A silent panel keeps its own sign.
+      const state = value === null && (up || over) ? 'unknown'
+        : days || listed ? 'weak'
+        : moment === 'known' ? 'known'
+        : undefined;
+      const said = moment === 'known' ? 'knownShade' : less ? (this._at === null ? 'lessNow' : 'lessThen') : undefined;
+      // What the corner stands for.
+      const marked = days ? 'weakDays' : listed && !less ? 'weakToday' : undefined;
       return [c.key, {
         // Before sunrise there is nothing to tell, and zeros are no news.
         text: up || over ? this._number(value, over ? 1 : 0) : '',
         share: (value ?? 0) / c.rated / most,
         state,
-        label: [`${this._name(c)}: ${amount}`, said && words(said), was && words('weakToday')].filter(Boolean).join(', '),
+        label: [`${this._name(c)}: ${amount}`, said && words(said), marked && words(marked)].filter(Boolean).join(', '),
       }];
     })));
   }
@@ -1148,13 +1161,13 @@ export class BrightSideCard extends Base {
     const words = this._words;
     const amount = over ? (v) => `${this._number(v, 2)}\u00a0kWh` : (v) => `${this._number(v)}\u00a0W`;
     const best = bestOf(this._cells, over ? kwh : watts).get(cell.surface.id);
-    const faults = this._hass.states[cell.surface.weak_panel]?.attributes?.panels ?? [];
     const rows = [[words('today'), `${this._number(kwh.get(cell.key), 2)}\u00a0kWh`]];
     if (!over) rows.unshift([words('now'), amount(watts.get(cell.key))]);
     if (cell.surface.panels.length > 1) {
       rows.push([words('rowBest'), `${amount(best.value)} (${best.cell.label})`]);
     }
-    const notes = [];
+    const days = this._weakForDays(cell);
+    let less = false;
     if (!over) {
       const blocked = this._blocked(time).get(cell.key) ?? 0;
       const state = shadeOf(this._cells, watts, new Map([[cell.key, blocked]])).get(cell.key);
@@ -1164,15 +1177,16 @@ export class BrightSideCard extends Base {
       // No quip for a panel that reports nothing.
       const dark = this.onPage && this._quips && key === 'shadeKnown' && (watts.get(cell.key) ?? null) !== null;
       rows.push([words('rowShade'), words(key, { value: shade }), ...(dark ? [words('quipDark')] : [])]);
-      if (state === 'weak') notes.push(words('weakNote'));
+      less = state === 'weak';
     }
-    if (cell.label && faults.includes(cell.label)) notes.push(words('fault'));
+    // The finding of days says more than the moment, and only it is a warning.
+    const note = days ? words('fault') : less ? words('weakNote') : '';
     return {
       title: this._title(cell),
       chart: this._chart([cell.power], 'W', this._ahead((outlook) => outlook.watts.get(cell.key))),
       rows,
-      note: this._note?.text ?? notes.join(' '),
-      mark: this._note ? (this._note.ok ? 'ok' : 'problem') : notes.length ? 'notice' : null,
+      note: this._note?.text ?? note,
+      mark: this._note ? (this._note.ok ? 'ok' : 'problem') : days ? 'notice' : null,
       buttons: [...this._history(cell.power), ...this._corrections(cell)],
     };
   }

@@ -131,6 +131,13 @@ own. Everything that measures keeps working without it.
   weather entity of the
   [MeteoSwiss integration](https://github.com/chriguschneider/hass-meteoswiss-weather),
   which you choose in a second step.
+- **Old forecasts** are a separate matter, whichever source you chose. Only when
+  an administrator presses *Fetch with old forecasts* under *Setup → History*
+  and answers the question with yes, the location, rounded to about one
+  kilometre, goes to `previous-runs-api.open-meteo.com`: one request per month
+  of days, up to 36 in a run, with the dates and the weather model, and nothing
+  else about your plant. The answer is not remembered, every run asks again.
+  Days calculated from these forecasts never count for the hit rate.
 - **MeteoSwiss** needs version 1.2.0 or newer of that integration, the first
   that delivers diffuse radiation, with its hourly forecast turned on. The forecast is for the place
   chosen there. Its hours are split into quarters along the course of a clear
@@ -236,10 +243,12 @@ of your panels, with the sunny side of the house at the bottom.
 - **The bars around the house** are your facades: the stronger the orange, the
   more directly the sun shines on them. Under clouds they stay pale.
 - **Darker, with a small shade symbol** is a panel in a shade that Bright Side
-  has learned. A **small orange triangle** in its top corner marks one that
-  delivers less than two thirds of the best panel of its surface without a known
-  reason. **Hatched** always means that nobody knows: a sensor that reports
-  nothing, a gap in a chart.
+  has learned. A **small orange triangle** in its top corner marks a panel that
+  has been weak for days, as the *Weak panel* sensor of its surface says; on the
+  page also one listed under *Needs you*. A difference of the moment, like the
+  morning shadow of a chimney, is not marked: the pop-up only says that the
+  panel delivers less than its neighbours right now. **Hatched** always means
+  that nobody knows: a sensor that reports nothing, a gap in a chart.
 - **Tap** the numbers at the top, a panel or a facade for its course of the day
   and the details. What was measured is in full colour, what is expected is pale.
 
@@ -349,12 +358,21 @@ only administrators can change something.
   there is none. The number in an orange corner counts the panels of that surface
   under *Needs you*. Point at an entry, or tap it on a phone, and its surface
   lights up. Tap a surface to see its panels under *Solar*.
-- **Solar** has three views. *Yield* shows your house from above with the energy
-  of every panel, and below it a list that compares each with the best one of its
-  surface: today, yesterday, over 7 or 30 days. All panels are written in one
+- **Solar** has three views. *Yield* shows what the plant delivered in a *Day*,
+  *Week*, *Month* or *Year*, with arrows to page back: a day by the hour, a week
+  and a month by the day, a year by the month. A month in a year is the average
+  per full day, so the running one can be compared; pick a bar to read its sum.
+  *Month* opens with the last 30 days and names the sum of the 30 before, *Year*
+  opens with the last 12 months and has the 12 before beside them in grey; a
+  step back shows whole months and years. Days without a value are hatched and
+  not counted. The house from above has the energy of every panel in the chosen
+  period, and the list below it compares each with the best one of its surface;
+  a panel with fewer days than others says so. All panels are written in one
   unit, Wh while the best one is below 1 kWh, then kWh, so that small differences
   show. Tap a panel for its course of the day. On a phone a house with many
-  panels can be moved sideways. *Shade* maps what was
+  panels can be moved sideways. The last 35 days are stored from the start; the
+  arrow back ends where nothing is stored, and a panel whose sensor has no
+  statistics is named. *Shade* maps what was
   learned about every panel: the direction of the sun from left to right, its
   height upwards. The larger the square, the more sun is blocked; hatched is not
   learned yet. *Forecast* shows today, tomorrow and how good the last 30 days
@@ -378,6 +396,14 @@ only administrators can change something.
   and adds facades, for the page and for every card that has no arrangement of its
   own. Surfaces, forecast and weather station lead to the settings of the
   integration. Beside it you can take the page out of the sidebar again.
+- **Setup → History** fetches older days, back to 1 January of the year before
+  last, as far as the statistics of Home Assistant go. *Only from Home
+  Assistant* starts at once and nothing leaves the house. *Fetch with old
+  forecasts* also asks Open-Meteo what it had forecast, after a question that
+  says what is sent (see [Weather forecast](#weather-forecast)); it needs a
+  chosen weather source. Either way the shade of the panels is learned from
+  these days as well; what *Learn again* threw away does not come back. The run
+  goes on when you close the page and can be stopped. It needs the recorder.
 
 ### Closing a blind
 

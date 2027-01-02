@@ -7,9 +7,10 @@ import { placeOf, slotOf, topOf } from '../custom_components/bright_side/fronten
 import { curveOf, midnight } from '../custom_components/bright_side/frontend/day.js';
 import { arrangedConfig, isArranged, withoutArrangement, withoutGone } from '../custom_components/bright_side/frontend/config.js';
 import { courseIn, dateIn, DayChart, dayModel } from '../custom_components/bright_side/frontend/page-day.js';
+import { HistoryArea } from '../custom_components/bright_side/frontend/page-history.js';
 import { PanelsTab } from '../custom_components/bright_side/frontend/page-panels.js';
 import { hitsOf, hoursOf, litHours } from '../custom_components/bright_side/frontend/page-course.js';
-import { energiesOf, loadPeriod, spanOf, tableOf } from '../custom_components/bright_side/frontend/page-periods.js';
+import { dayOfRows, dayRange, loadDayOf, measuredOf, monthsOf, panelsOf, tableOf, totalOf } from '../custom_components/bright_side/frontend/page-periods.js';
 import { reviewOf, verdictOf } from '../custom_components/bright_side/frontend/page-review.js';
 import { frameOf, lettersOf, mapOf, reachOf, summaryOf } from '../custom_components/bright_side/frontend/page-sky.js';
 import { PAGE_STYLE } from '../custom_components/bright_side/frontend/page-style.js';
@@ -151,32 +152,80 @@ describe('the verdict', () => {
 });
 
 describe('the periods', () => {
-  it('are whole local days, also when the clocks change', () => {
-    const now = Date.UTC(2026, 2, 30, 10);
-    const { from, to } = spanOf(now, 1, 'Europe/London');
-    expect(new Date(from).toISOString()).toBe('2026-03-29T00:00:00.000Z');
-    expect(new Date(to).toISOString()).toBe('2026-03-29T23:00:00.000Z');
+  const HOUR = 60 * MINUTE;
+
+  it('are whole local days, also when the clocks change and far from Greenwich', () => {
+    const iso = ({ from, to }) => [new Date(from).toISOString(), new Date(to).toISOString()];
+    expect(iso(dayRange('2026-03-29', 'Europe/London'))).toEqual(['2026-03-29T00:00:00.000Z', '2026-03-29T23:00:00.000Z']);
+    expect(iso(dayRange('2026-06-12', 'Pacific/Kiritimati'))).toEqual(['2026-06-11T10:00:00.000Z', '2026-06-12T10:00:00.000Z']);
+    expect(iso(dayRange('2026-06-12', 'Pacific/Pago_Pago'))).toEqual(['2026-06-12T11:00:00.000Z', '2026-06-13T11:00:00.000Z']);
   });
 
-  it('add up hourly means and count the days with values', () => {
-    const at = (day, hour) => START + (day * 24 + hour) * 60 * MINUTE;
-    const rows = { a: [{ start: at(0, 12), mean: 500 }, { start: at(2, 12), mean: 250 }, { start: at(2, 23), mean: 0 }] };
-    const { days, energy } = energiesOf(rows, ['a', 'b'], { from: START, to: at(3, 0) });
-    expect(days).toBe(2);
-    expect(energy.get('a')).toBeCloseTo(0.75);
-    expect(energy.get('b')).toBeNull();
+  it('read a past day from its hourly means, a panel without any as unknown', () => {
+    const from = START;
+    const rows = { a: [{ start: from + 12 * HOUR, mean: 500 }, { start: from + 13 * HOUR, mean: 250 }, { start: from + 23 * HOUR, mean: 0 }] };
+    const day = dayOfRows(rows, ['a', 'b'], { from, to: from + 24 * HOUR });
+    expect(day).toMatchObject({ start: from, steps: 288 });
+    expect(day.energy.get('a')).toBeCloseTo(0.75);
+    expect(day.energy.get('b')).toBeNull();
+    expect(day.series.a.slice(12 * 12, 12 * 12 + 2)).toEqual([500, 500]);
+    expect(day.series.a[11 * 12]).toBeNull();
   });
 
-  it('ask the recorder once a day, and again after an error', async () => {
-    const callWS = vi.fn().mockRejectedValueOnce(new Error('busy')).mockResolvedValue({});
+  it('ask the recorder once for a past day, and again after an error or an empty answer', async () => {
+    const row = { x: [{ start: Date.UTC(2026, 5, 10, 12), mean: 5 }] };
+    const callWS = vi.fn().mockRejectedValueOnce(new Error('busy')).mockResolvedValueOnce({}).mockResolvedValue(row);
     const hass = { callWS, config: { time_zone: 'UTC' } };
-    const now = Date.UTC(2026, 5, 12, 9);
-    await expect(loadPeriod(hass, ['x'], 7, now)).rejects.toThrow('busy');
-    await loadPeriod(hass, ['x'], 7, now);
-    await loadPeriod(hass, ['x'], 7, now + 60 * MINUTE);
-    expect(callWS).toHaveBeenCalledTimes(2);
-    await loadPeriod(hass, ['x'], 7, now + 24 * 60 * MINUTE);
+    await expect(loadDayOf(hass, ['x'], '2026-06-10')).rejects.toThrow('busy');
+    await loadDayOf(hass, ['x'], '2026-06-10');
+    await loadDayOf(hass, ['x'], '2026-06-10');
+    await loadDayOf(hass, ['x'], '2026-06-10');
     expect(callWS).toHaveBeenCalledTimes(3);
+  });
+
+  /** An invented answer: `wh(date)` is what a day brought, null for a day without a value. */
+  const answer = (from, to, wh) => {
+    const days = [];
+    for (let time = Date.parse(from); time <= Date.parse(to); time += 24 * HOUR) {
+      const day = new Date(time).toISOString().slice(0, 10);
+      days.push({ day, measured: wh(day) });
+    }
+    return { days };
+  };
+  const dates = (a) => a.days.map((d) => d.day);
+
+  it.each([
+    ['a week', '2026-06-08', '2026-06-14', ['2026-06-10'], 6],
+    ['a month', '2026-06-01', '2026-06-30', ['2026-06-01', '2026-06-15', '2026-06-30'], 27],
+    ['a year', '2026-01-01', '2026-12-31', ['2026-01-01', '2026-07-04'], 363],
+  ])('add up %s, and count a missing day as nothing', (_, from, to, gaps, days) => {
+    const data = answer(from, to, (day) => (gaps.includes(day) ? null : 2000));
+    const total = totalOf(dates(data), measuredOf(data));
+    expect(total).toEqual({ sum: 2 * days, days, mean: 2 });
+  });
+
+  it('say nothing, and not 0, of days without any value', () => {
+    const data = answer('2026-06-01', '2026-06-07', () => null);
+    expect(totalOf(dates(data), measuredOf(data))).toEqual({ sum: null, days: 0, mean: null });
+    expect(monthsOf(dates(data), measuredOf(data), '2026-07-01')).toMatchObject([{ month: '2026-06', sum: null, mean: null, days: 0 }]);
+  });
+
+  it('average per full day, so that the running month compares', () => {
+    // Today is the 10th: it brought a little so far.
+    const data = answer('2026-05-01', '2026-06-10', (day) => (day === '2026-06-10' ? 500 : ['2026-05-03', '2026-05-04', '2026-05-05'].includes(day) ? null : 3000));
+    const [may, june] = monthsOf(dates(data), measuredOf(data), '2026-06-10');
+    expect(may).toMatchObject({ sum: 84, days: 28, mean: 3 });
+    expect(june).toMatchObject({ sum: 27.5, days: 9, mean: 3 });
+    // The first of a month has no full day yet.
+    expect(monthsOf(['2026-07-01'], new Map([['2026-07-01', 1]]), '2026-07-01')).toMatchObject([{ sum: 1, mean: null, days: 0 }]);
+  });
+
+  it('add what today brought to the stored energy of every panel', () => {
+    const [a, b, c] = cells;
+    const stored = { panels: [{ surface: a.surface.id, panel: a.label, wh: 1500, days: 3 }, { surface: b.surface.id, panel: b.label, wh: 900, days: 2 }] };
+    const { kwh, days } = panelsOf(stored, [a, b, c], new Map([[a.key, 0.5], [c.key, null]]));
+    expect([...kwh.values()]).toEqual([2, 0.9, null]);
+    expect([...days.values()]).toEqual([4, 2, 0]);
   });
 
   it('compare the panels of one surface with each other', () => {
@@ -600,7 +649,7 @@ describe('the chart of a day', () => {
 
 describe('while the values of today are being read', () => {
   const page = (settled) => ({
-    words: (name) => name, number: String, clock: String, hass: { config: { time_zone: 'UTC' } },
+    words: (name) => name, number: String, clock: String, hass: { config: { time_zone: 'UTC' }, callWS: () => new Promise(() => {}) },
     insight: { settled, day: null, cells: [], values: { kwh: new Map() } }, card: {},
   });
 
@@ -633,7 +682,7 @@ describe('the house of Yield', () => {
     const of = cellsOf(plant);
     return {
       words: pageTextFor('en'), number: (v, digits) => (v === null ? '–' : v.toFixed(digits)), hass: { config: { latitude: 51.5 } },
-      insight: { plant, cells: of, settled: true, day: {}, values: { kwh: new Map(of.map((c) => [c.key, energy(c)])) } },
+      insight: { plant, cells: of, settled: true, day: { start: START, steps: 0, series: {} }, values: { kwh: new Map(of.map((c) => [c.key, energy(c)])) } },
       review: { looks: [] }, card: { openCell: vi.fn() },
     };
   };
@@ -647,7 +696,7 @@ describe('the house of Yield', () => {
 
   it('has every panel in one unit, also in the list', () => {
     const tab = shown(page(GABLE, (c) => (c.label === '1.2' ? 0.94 : 1.234)));
-    expect(tab.title.textContent).toBe('Every panel, in\u00a0kWh');
+    expect(tab.title.textContent).toBe('Every panel, in\u00a0kWh · Today');
     expect(cellOf(tab, 'south_roof', '1.1').value.textContent).toBe('1.23');
     expect(cellOf(tab, 'south_roof', '1.2').value.textContent).toBe('0.94');
     expect(cellOf(tab, 'south_roof', '1.2').element.attributes['aria-label']).toBe('South roof 1.2: 0.94\u00a0kWh, 76\u00a0% of the best panel of its surface');
@@ -657,7 +706,7 @@ describe('the house of Yield', () => {
 
   it('is in Wh in the morning', () => {
     const tab = shown(page(GABLE, () => 0.412));
-    expect(tab.title.textContent).toBe('Every panel, in\u00a0Wh');
+    expect(tab.title.textContent).toBe('Every panel, in\u00a0Wh · Today');
     expect(cellOf(tab, 'garage', '1').value.textContent).toBe('412');
   });
 
@@ -766,5 +815,256 @@ describe('the house of Yield', () => {
     tab.house.fit();
     expect(tab.house.picture.root.classList.contains('unnumbered')).toBe(true);
     expect(cellOf(tab, 'east_roof', '7').element.attributes['aria-label']).toMatch(/^East roof 7: /);
+  });
+});
+
+describe('fetching older days', () => {
+  const DAY = 24 * 60 * MINUTE;
+  const NOW = Date.UTC(2026, 5, 15, 12);
+  const IDLE = { running: false, month: null, done: 0, of: 0, error: null, finished: false };
+  const words = (key, values) => [key, ...Object.values(values ?? {})].join(' ');
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW });
+    fakeDom(vi);
+    vi.stubGlobal('CSS', { escape: String });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  /** A Home Assistant with a history; `house.state` is how far the fetch is. */
+  function house({ state = IDLE, source = true, recorder = true, first = '2026-06-01', holes = 2, missing = [], refuse = null } = {}) {
+    const house = { state: { ...state }, sent: [] };
+    const callWS = async (message) => {
+      house.sent.push(message);
+      if (message.type === 'recorder/list_statistic_ids') return [];
+      if (message.type === 'bright_side/history/fetch') {
+        if (refuse) throw Object.assign(new Error('refused'), { code: refuse });
+        if (!message.stop) house.state = { ...IDLE, running: true };
+        return { ...house.state };
+      }
+      const days = [];
+      for (let time = Date.parse(message.start ?? '2026-06-15'); time <= Date.parse(message.end ?? '2026-06-15'); time += DAY) {
+        const day = new Date(time).toISOString().slice(0, 10);
+        days.push({ day, measured: day >= '2026-06-01' && Number(day.slice(8)) > holes ? 1000 : null });
+      }
+      return { first, days, fetch: { ...house.state }, statistics: { available: recorder, missing } };
+    };
+    const page = house.page = {
+      words, round: 1, plantId: null, info: { forecast: source ? { source: 'open_meteo' } : null },
+      hass: { callWS, config: { time_zone: 'UTC' }, locale: { language: 'en' } },
+      insight: { plant: { entry_id: 'plant' }, cells: [{ power: 'sensor.a', label: '1', surface: { name: 'Roof' } }] },
+      update: () => {},
+      refresh: vi.fn(() => {
+        page.round++;
+        house.area.update();
+      }),
+    };
+    house.area = new HistoryArea(page);
+    house.open = async () => {
+      house.area.update();
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    house.orders = () => house.sent.filter((m) => m.type === 'bright_side/history/fetch');
+    house.buttons = () => house.area.actions.children.map((b) => b.said);
+    house.said = () => house.area.root.said;
+    return house;
+  }
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+  const answer = async (said) => {
+    FakeElement.asked.press(said);
+    FakeElement.asked.close();
+    await settle();
+  };
+
+  it('says what is there, and reads all days that can be stored', async () => {
+    const h = house();
+    await h.open();
+    expect(h.sent[0]).toEqual({ type: 'bright_side/history', start: '2024-01-01', end: '2026-06-14' });
+    expect(h.area.there.textContent).toBe('historyFrom June 1, 2026 2');
+    expect(h.buttons()).toEqual(['historyFetchAll', 'historyFetchOwn']);
+    expect(h.said()).toContain('historyLearns');
+    const empty = house({ first: null });
+    await empty.open();
+    expect(empty.area.there.textContent).toBe('historyNothing');
+    const whole = house({ holes: 0 });
+    await whole.open();
+    expect(whole.area.there.textContent).toBe('historyFromNone June 1, 2026 0');
+  });
+
+  it('asks for nothing outside before the question is answered with yes', async () => {
+    const h = house();
+    await h.open();
+    FakeElement.asked = null;
+    h.area.actions.press('historyFetchAll');
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(FakeElement.asked.said).toContain('historyAskText');
+    expect(h.orders()).toEqual([]);
+    // Escape closes the dialog without an answer, and so does Cancel.
+    FakeElement.asked.close();
+    await settle();
+    h.area.actions.press('historyFetchAll');
+    await settle();
+    await answer('historyNo');
+    expect(h.orders()).toEqual([]);
+    // The answer is not kept: the next run asks again, and only yes sends.
+    FakeElement.asked = null;
+    h.area.actions.press('historyFetchAll');
+    await settle();
+    expect(FakeElement.asked).not.toBeNull();
+    await answer('historyYes');
+    expect(h.orders()).toEqual([{ type: 'bright_side/history/fetch', entry_id: 'plant', forecasts: true }]);
+    h.area.leave();
+  });
+
+  it('names the host and the rounding in the question, in every language', () => {
+    for (const texts of Object.values(PAGE_LANGUAGES)) {
+      expect(texts.historyAskText).toContain('previous-runs-api.open-meteo.com');
+      expect(texts.historyAskText).toMatch(/kilomet/i);
+      expect(texts.historyAskText).toContain('36');
+    }
+  });
+
+  it('starts without a question from Home Assistant alone', async () => {
+    const h = house();
+    await h.open();
+    FakeElement.asked = null;
+    h.area.actions.press('historyFetchOwn');
+    await settle();
+    expect(FakeElement.asked).toBeNull();
+    expect(h.orders()).toEqual([{ type: 'bright_side/history/fetch', entry_id: 'plant', forecasts: false }]);
+    h.area.leave();
+  });
+
+  it('offers no old forecasts without a weather source, and says why', async () => {
+    const h = house({ source: false });
+    await h.open();
+    expect(h.buttons()).toEqual(['historyFetchOwn']);
+    expect(h.area.hint.textContent).toBe('historyNoSource');
+  });
+
+  it('offers nothing without the recorder', async () => {
+    const h = house({ recorder: false });
+    await h.open();
+    expect(h.buttons()).toEqual([]);
+    expect(h.area.actions.hidden).toBe(true);
+    expect(h.said()).toContain('noStatistics');
+  });
+
+  it.each(['no_source', 'no_recorder', 'other'])('says when the command refuses: %s', async (code) => {
+    const h = house({ refuse: code });
+    await h.open();
+    h.area.actions.press('historyFetchOwn');
+    await settle();
+    expect(h.area.hint.textContent).toBe({ no_source: 'historyNoSource', no_recorder: 'noStatistics', other: 'historyRefused refused' }[code]);
+    h.area.leave();
+  });
+
+  it('asks every few seconds while it is open, and not otherwise', async () => {
+    const h = house();
+    await h.open();
+    const asked = h.sent.length;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(h.sent.length - asked).toBe(5);
+    // Only how it stands, not all the days again.
+    expect(h.sent.at(-1)).toEqual({ type: 'bright_side/history' });
+    h.area.leave();
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    expect(h.sent.length - asked).toBe(5);
+    await h.open();
+    expect(h.sent.at(-1).start).toBe('2024-01-01');
+    h.area.leave();
+  });
+
+  it('tells the month and how far it is, never a percentage, and stops', async () => {
+    const h = house({ state: { ...IDLE, running: true, month: '2026-05', done: 1, of: 6 } });
+    await h.open();
+    expect(h.said()).toContain('historyAt May 2026');
+    expect(h.said()).toContain('historyCount 1 6');
+    expect(h.said()).not.toContain('%');
+    expect(h.buttons()).toEqual(['historyStop']);
+    h.area.actions.press('historyStop');
+    await settle();
+    expect(h.orders()).toEqual([{ type: 'bright_side/history/fetch', entry_id: 'plant', stop: true }]);
+    expect(h.said()).toContain('historyStopping');
+    h.state = { ...IDLE, done: 2, of: 6 };
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(h.said()).toContain('historyStopped historyKept');
+    expect(h.buttons()).toEqual(['historyFetchAll', 'historyFetchOwn']);
+    h.area.leave();
+  });
+
+  it('has the other tabs read anew when it is finished', async () => {
+    const h = house({ state: { ...IDLE, running: true, month: '2026-05', done: 1, of: 6 } });
+    await h.open();
+    expect(h.page.refresh).not.toHaveBeenCalled();
+    h.state = { ...IDLE, done: 6, of: 6, finished: true };
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(h.page.refresh).toHaveBeenCalledOnce();
+    expect(h.said()).toContain('historyDone historyDoneText');
+    h.area.leave();
+  });
+
+  it('has them read anew also when somebody leaves while it runs', async () => {
+    const h = house({ state: { ...IDLE, running: true, of: 6 } });
+    await h.open();
+    const { round } = h.page;
+    h.area.leave();
+    expect(h.page.round).toBe(round + 1);
+  });
+
+  it.each([
+    ['offline', 'historyOffline'], ['limit', 'historyLimit'], ['not_covered', 'historyNotCovered'], ['unknown', 'historyUnknown'],
+  ])('says after the error %s what happened and what is kept, and goes on', async (error, said) => {
+    const h = house({ state: { ...IDLE, done: 2, of: 6, error } });
+    await h.open();
+    expect(h.said()).toContain(`${said} ${said}Why historyKept`);
+    expect(h.buttons()).toEqual(['historyGoOn', 'historyFetchOwn']);
+    // Going on with old forecasts asks like every run.
+    FakeElement.asked = null;
+    h.area.actions.press('historyGoOn');
+    await settle();
+    expect(FakeElement.asked).not.toBeNull();
+    expect(h.orders()).toEqual([]);
+    await answer('historyNo');
+    h.area.leave();
+  });
+
+  it('goes on without a question after a run from Home Assistant alone', async () => {
+    const h = house();
+    await h.open();
+    h.area.actions.press('historyFetchOwn');
+    await settle();
+    h.state = { ...IDLE, error: 'unknown' };
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(h.buttons()).toEqual(['historyGoOn']);
+    FakeElement.asked = null;
+    h.area.actions.press('historyGoOn');
+    await settle();
+    expect(FakeElement.asked).toBeNull();
+    expect(h.orders().at(-1).forecasts).toBe(false);
+    h.area.leave();
+  });
+
+  it('names the panels without statistics with the reason', async () => {
+    const h = house({ missing: ['x'] });
+    await h.open();
+    expect(h.area.without.textContent).toBe('noStatisticsOf Roof 1');
+    h.area.leave();
+  });
+
+  it('says when the history cannot be read, and asks again', async () => {
+    const h = house();
+    h.page.hass.callWS = async () => Promise.reject(new Error('gone'));
+    await h.open();
+    expect(h.said()).toContain('historyUnread gone');
+    h.area.leave();
+  });
+
+  it('is an area of the setup, which is for administrators only', () => {
+    expect(addressOf('/setup/history', true)).toEqual({ tab: 'setup', area: 'history', plantId: null });
+    expect(addressOf('/setup/history', false)).toMatchObject({ tab: 'today', area: null });
   });
 });
