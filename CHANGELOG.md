@@ -9,6 +9,10 @@ release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- *Today* no longer calls the battery empty when it is only down to a high reserve. Above 20 % charge it says that the battery is keeping its reserve.
+
 ## [v0.1.0-beta.7] — 2027-01-02
 
 ![Seven cards on a dashboard, with an invented house: the power right now and where it goes, the course of the day, the facades with "Shade now", where the power comes from, consumption, the money of today and the charge of the battery.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/beta-7.png)
