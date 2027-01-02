@@ -18,6 +18,8 @@ release notes.
 
 ### Changed
 
+- **What came from the grid is shown as the meter says,** also when your sensors together say more than the house used: then sun and battery are cut instead, as panels report every few minutes and before the losses of the inverter.
+- **Without the day your plant started, *Energy* no longer says how much of it is still to be earned back,** as nobody knows how many days are missing. One sentence says where to set it.
 - Bright Side now writes what it has learned about shade to a file of its own, once an hour instead of every quarter of an hour, which is easier on an SD card.
 
 ## [v0.1.0-beta.5] — 2027-01-02
