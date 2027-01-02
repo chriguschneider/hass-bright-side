@@ -308,6 +308,18 @@ describe('the other periods', () => {
     expect(tab.offset).toBe(0);
   });
 
+  it('say of how many days the money is known, when it is not all', async () => {
+    const old = { day: '2026-06-08', ...FLOW, cost: null, earned: null, saved: null };
+    const days = [old, { day: '2026-06-12', ...FLOW, ...MONEY }, { day: '2026-06-13', ...FLOW, ...MONEY }];
+    const note = words('moneyOfDays', { count: '2' });
+    const some = await shown(FULL, { more: { period: { first: '2025-01-01', days, sums: {} } } });
+    await some.go('month', 0);
+    expect(some.said()).toContain(note);
+    const all = await shown(FULL, { more: { period: { first: '2025-01-01', days: days.slice(1), sums: {} } } });
+    await all.go('month', 0);
+    expect(all.said()).not.toContain(note);
+  });
+
   it('say once that days from hourly means are too small', async () => {
     const days = [{ day: '2026-06-08', ...FLOW, ...MONEY, rough: true }, { day: '2026-06-12', ...FLOW, ...MONEY }];
     const { go, said } = await shown(FULL, { more: { period: { first: '2025-01-01', days, sums: {} } } });

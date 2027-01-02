@@ -592,7 +592,11 @@ export class EnergyTab extends PagedView {
         })),
         series: { full: { name: words('broughtKey'), tone: 'sun' }, ...(beside ? { pale: { name: words('yearBeforeKey'), tone: 'grid', faded: false } } : {}) },
       });
-      this.foot('money', [...this.rowsOfMoney(sums, set), ...this.rowsOfPlant(energy, today)], this.notesOfPlant(energy));
+      // Older days come without what they cost: say what the sum is of.
+      const known = view.days.filter((date) => isKnown(brought(days.get(date)))).length;
+      const priceless = view.days.some((date) => days.has(date) && !isKnown(brought(days.get(date))));
+      this.foot('money', [...this.rowsOfMoney(sums, set), ...this.rowsOfPlant(energy, today)],
+        [known && priceless ? words('moneyOfDays', { count: this.page.number(known) }) : null, ...this.notesOfPlant(energy)]);
     }
     return there;
   }
