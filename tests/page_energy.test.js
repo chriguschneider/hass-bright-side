@@ -456,3 +456,44 @@ describe('the suggestion on the tab Energy', () => {
     expect(said).not.toContain(words('quipAlive'));
   });
 });
+
+describe('prices that are known ahead', () => {
+  const SPOT = { ...FULL, buy: 'sensor', sell: 'number' };
+  /** Hours from 15:00 today; the price of tomorrow is lowest at 03:00, highest at 18:00. */
+  const known = (hours) => Array.from({ length: hours }, (_, i) => {
+    const clock = (15 + i) % 24;
+    return { start: iso(START + (15 + i) * HOUR), buy: clock === 3 ? 0.1 : clock === 18 ? 0.5 : 0.3, sell: 0.08 };
+  });
+  const foot = (tab) => tab.foots.prices.said;
+
+  it('stand in the hours to come, not in those that are over', () => {
+    const hours = dayHours({ from: START, to: START + DAY, today: today(), expected: null, known: known(9), now: NOW }, SPOT);
+    expect(hours[14].buy).toBe(0.3);
+    expect(hours[15]).toMatchObject({ ahead: true, buy: 0.3, sell: 0.08 });
+    expect(dayHours({ from: START, to: START + DAY, today: today(), now: NOW }, SPOT)[15].buy).toBeNull();
+  });
+
+  it('are drawn pale and named', async () => {
+    const { said } = await shown(SPOT, { more: { known: known(9) } });
+    expect(said('prices')).toContain('Pale: known');
+    expect(said('prices')).toContain('15:00, known');
+    expect((await shown(SPOT, { more: { known: [] } })).said('prices')).not.toContain('Pale: known');
+  });
+
+  it('say of tomorrow what is known', async () => {
+    const sentence = async (given) => foot((await shown(SPOT, { more: { known: given } })).tab);
+    expect(await sentence(known(9 + 24))).toContain('Tomorrow: cheapest to buy at 03:00, dearest at 18:00.');
+    expect(await sentence(known(9 + 20))).toContain('Tomorrow, as far as known: cheapest to buy at 03:00, dearest at 18:00.');
+    expect(await sentence(known(33).map((h) => ({ ...h, buy: 0.3 })))).toContain('Tomorrow buying a kWh costs CHF\u00a00.30 all day.');
+    expect(await sentence(known(9))).toContain('The prices of tomorrow are not known yet.');
+    expect(await sentence([])).toContain('No prices to come are known.');
+  });
+
+  it('speak of feeding in when only that comes from a sensor, and of both when they differ', async () => {
+    const values = known(33).map((h) => ({ ...h, sell: h.buy }));
+    const only = await shown({ ...FULL, buy: 'number', sell: 'sensor' }, { more: { known: values } });
+    expect(foot(only.tab)).toContain('Tomorrow: feeding in brings most at 18:00, least at 03:00.');
+    const both = await shown({ ...FULL, buy: 'sensor', sell: 'sensor' }, { more: { known: values } });
+    expect(foot(both.tab)).not.toContain('feeding in');
+  });
+});

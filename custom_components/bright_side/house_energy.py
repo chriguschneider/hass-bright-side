@@ -38,9 +38,15 @@ part and every value is null while it is not known**, never 0::
                  and of all tomorrow}
     suggestion   only there in the mode *suggest* (ADR-0016): {state: "suggest" |
                  "leave" | "unknown", missing: null or house | battery | late |
-                 prices | forecast | usual | price_history, gain: money, stretches:
+                 prices | forecast | usual | price_history, gain: money,
+                 prices (not with "unknown"): "fixed" | "known" | "past" |
+                 "mixed", where the prices to come are from, stretches:
                  [{action: "keep" | "sell" | "charge", start, end, energy: Wh}]}.
                  ``set.battery_mode`` is there then too.
+    known        what the price sensors name ahead in their attributes (ADR-0016),
+                 from the next hour to the end of tomorrow: [{start, buy, sell}],
+                 only hours one of them names; a fixed price is filled in. Empty
+                 where no list agrees with the state of its sensor.
     period       from start to end, both included, as in ``bright_side/history``:
                  {first: the first day there is, days: [{day, FLOW without sun,
                  cost, earned, saved}] without the days nothing is known of, and
@@ -93,7 +99,9 @@ from .flows import (
     Hour,
     Question,
     Sensors,
+    Setting,
     capacity,
+    coming_prices,
     flow_now,
     late,
     percent,
@@ -396,6 +404,28 @@ def _expected(of: _Snapshot, known: _Ahead | None) -> dict[str, Any] | None:
             "tomorrow": left(next_midnight, end),
         },
     }
+
+
+def _known(
+    now: datetime,
+    end: datetime,
+    buy: tuple[Setting, Mapping[datetime, float]],
+    sell: tuple[Setting, Mapping[datetime, float]],
+) -> list[dict[str, Any]]:
+    """The hours after the running one that a price sensor names."""
+    hours = sorted(at for at in {*buy[1], *sell[1]} if now < at < end)
+    return [
+        {
+            "start": at.isoformat(),
+            **{
+                name: _round(
+                    known.get(at) if setting.entity else setting.fixed, 5
+                )
+                for name, (setting, known) in (("buy", buy), ("sell", sell))
+            },
+        }
+        for at in hours
+    ]
 
 
 def _period(of: _Snapshot, today: dict[str, Any] | None) -> dict[str, Any]:
@@ -740,6 +770,10 @@ class HouseEnergy:
             for n in range(3)
         )
         behind = late(hass, sensors)
+        buy_known, sell_known = (
+            coming_prices(hass, setting, now)
+            for setting in (sensors.buy, sensors.sell)
+        )
         wanted = None
         if self.suggests and sensors.has_battery:
             daily = await self._async_daily_prices(today)
@@ -751,6 +785,8 @@ class HouseEnergy:
                 buy_daily=daily.get("buy", {}),
                 sell_daily=daily.get("sell", {}),
                 late="percent" in behind,
+                buy_known=buy_known,
+                sell_known=sell_known,
             )
         snapshot = _Snapshot(
             now=now,
@@ -786,6 +822,12 @@ class HouseEnergy:
                 "buy": _round(buy, 5),
                 "sell": _round(sell, 5),
             },
+            "known": _known(
+                now,
+                midnights[2],
+                (sensors.buy, buy_known),
+                (sensors.sell, sell_known),
+            ),
             **answer,
             "paid_off": await self._async_paid_off(today),
         }

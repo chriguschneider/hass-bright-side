@@ -63,3 +63,14 @@ describe('the suggestion for the battery', () => {
     expect(names({}).join()).not.toContain('What is done');
   });
 });
+
+describe('where the prices of a suggestion come from', () => {
+  it('is said under it', () => {
+    const note = (prices) => adviceOf(page(), answer({ state: 'leave', stretches: [], prices }), NOW).note;
+    expect(note('fixed')).toBe('A suggestion. Bright Side switches nothing.');
+    expect(note('known')).toContain('the coming prices your sensor names');
+    expect(note('past')).toContain('as usual at that hour in the last 7 days');
+    expect(note('mixed')).toContain('Where a coming price is not known');
+    for (const prices of ['known', 'past', 'mixed']) expect(adviceOf(page('de'), answer({ state: 'leave', stretches: [], prices }), NOW).note).not.toContain('ß');
+  });
+});

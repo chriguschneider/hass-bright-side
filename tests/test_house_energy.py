@@ -33,6 +33,7 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 )
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
+from custom_components.bright_side.battery_advice import _price, _source
 from custom_components.bright_side.const import DOMAIN
 from custom_components.bright_side.coordinator import ForecastEnergy
 from custom_components.bright_side.diagnostics import (
@@ -40,7 +41,7 @@ from custom_components.bright_side.diagnostics import (
 )
 from custom_components.bright_side.engine.energy_days import DayEnergy
 from custom_components.bright_side.engine.history import Day, History
-from custom_components.bright_side.flows import Sensors, _price_of
+from custom_components.bright_side.flows import Sensors, Setting, _price_of
 from custom_components.bright_side.house_energy import HouseEnergy
 
 from .conftest import PANELS, shine
@@ -901,6 +902,7 @@ async def test_flat_prices_leave_the_battery_alone(
         "missing": None,
         "gain": None,
         "stretches": [],
+        "prices": "fixed",
     }
 
 
@@ -1165,3 +1167,86 @@ async def test_a_fetch_tells_nothing_private(
     for text in (told, json.dumps(diagnostics, default=str)):
         for secret in ("secret", "717", str(round(24 * 717.1))):
             assert secret not in text
+
+
+# --- Prices the sensor names ahead (ADR-0016) ------------------------------------
+
+
+def listed(now_price: float = 10.0) -> dict[str, Any]:
+    """Hourly prices of today and tomorrow in ct, ``now_price`` in every hour today."""
+    start = midnight(TODAY).astimezone(UTC)
+    return {
+        "unit_of_measurement": "ct/kWh",
+        "prices": [
+            {
+                "start": (start + n * HOUR).isoformat(),
+                "price": now_price if n < 24 else 40.0,
+            }
+            for n in range(48)
+        ],
+    }
+
+
+@pytest.mark.parametrize(("state_now", "hours"), [("10.0", 34), ("12.0", 0)])
+async def test_known_prices_are_answered(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    state_now: str,
+    hours: int,
+) -> None:
+    freezer.move_to(NOON)
+    await set_up(
+        hass,
+        config_entry,
+        SIGNED | {"buy_price": None, "buy_price_entity": TARIFF},
+    )
+    hass.states.async_set(TARIFF, state_now, listed())
+    known = (await answer(config_entry))["known"]
+    # From 14:00 to the end of tomorrow; another state than the list says: none.
+    assert len(known) == hours
+    if hours:
+        # Converted like the state, and the fixed price of the other filled in.
+        assert known[0] == {
+            "start": "2026-06-21T13:00:00+00:00",
+            "buy": 0.1,
+            "sell": 0.1,
+        }
+        assert known[-1]["buy"] == 0.4
+
+
+async def test_a_suggestion_needs_no_week_when_the_prices_are_known(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    freezer.move_to(NOON)
+    result = await suggesting(
+        hass,
+        config_entry,
+        battery_mode="suggest",
+        buy_price=None,
+        buy_price_entity=TARIFF,
+    )
+    assert result["suggestion"]["missing"] == "prices" or result["suggestion"][
+        "missing"
+    ] == "price_history"
+
+    hass.states.async_set(TARIFF, "10.0", listed())
+    said = (await answer(config_entry))["suggestion"]
+    assert said["state"] in ("leave", "suggest")
+    assert said["prices"] == "known"
+
+
+def test_past_prices_only_stand_in_where_none_is_known() -> None:
+    at = midnight(TODAY).astimezone(UTC)
+    sensor = Setting(entity=TARIFF)
+    assert _price(sensor, 0.5, {at: 0.2}, {3: 0.9}, at, 3, False) == (0.2, "known")
+    assert _price(sensor, 0.5, {}, {3: 0.9}, at, 3, False) == (0.9, "past")
+    assert _price(sensor, 0.5, {at: 0.2}, {}, at, 3, True) == (0.5, None)
+    assert _price(Setting(fixed=0.3), None, {}, {}, at, 3, False) == (0.3, None)
+    assert [_source(s) for s in (set(), {"past"}, {"past", "known"})] == [
+        "fixed",
+        "past",
+        "mixed",
+    ]

@@ -9,6 +9,9 @@ import { html } from './picture.js';
 
 const KEYS = { keep: 'adviceKeep', sell: 'adviceSell', charge: 'adviceCharge' };
 
+// Where the prices to come are from; with fixed ones there is nothing to say.
+const NOTES = { known: 'adviceNoteKnown', past: 'adviceNotePast', mixed: 'adviceNoteMixed' };
+
 /** "between 18:00 and 20:00", with "tomorrow" where it is. */
 function spanOf({ hass, words }, today, start, end) {
   const zone = hass.config?.time_zone;
@@ -36,7 +39,7 @@ export function adviceOf(page, answer, time = Date.now()) {
   const advice = answer?.suggestion;
   if (!advice) return null;
   if (advice.state === 'unknown') return { said: words(`adviceMissing_${advice.missing}`), note: '' };
-  const note = words('adviceNote');
+  const note = words(NOTES[advice.prices] ?? 'adviceNote');
   if (advice.state === 'leave') return { said: words('adviceLeave'), note };
   if (advice.stretches.some((s) => Date.parse(s.end) <= time)) return null;
   const today = dateIn(time, hass.config?.time_zone);

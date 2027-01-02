@@ -46,6 +46,7 @@ from .engine.balance import Flow, Slots, flow
 from .engine.money import Money, money
 from .engine.plant import BLACKOUT_ELEVATION
 from .engine.sun import sun_position
+from .engine.tariff import known_prices
 from .readings import number, number_of, watts
 
 if TYPE_CHECKING:
@@ -217,6 +218,37 @@ def price(hass: HomeAssistant, setting: Setting) -> float | None:
     if setting.entity:
         return _price_of(number(hass, setting.entity))
     return setting.fixed
+
+
+# The least a state may differ from the list of its own sensor, per kWh: a
+# twentieth of a hundredth of the currency.
+_ROUNDING = 0.0005
+
+
+def coming_prices(
+    hass: HomeAssistant, setting: Setting, now: datetime
+) -> dict[datetime, float]:
+    """The prices a price sensor names from this hour on, by the hour in UTC.
+
+    From its attributes, converted like its state. Empty for a fixed number and
+    where no list agrees with the state.
+    """
+    if not setting.entity:
+        return {}
+    state = hass.states.get(setting.entity)
+    if state is None or (given := number_of(state)) is None:
+        return {}
+    unit = given[1]
+    one = _price_of((1.0, unit))
+    assert one is not None
+    found = known_prices(
+        state.attributes,
+        state.state,
+        now,
+        dt_util.get_default_time_zone(),
+        _ROUNDING / one,
+    )
+    return {hour: one * value for hour, value in found.items()}
 
 
 def capacity(hass: HomeAssistant, setting: Setting) -> float | None:

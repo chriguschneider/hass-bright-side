@@ -8,7 +8,7 @@ is missing there is no suggestion, and the answer says what.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, tzinfo
 from statistics import median
 
@@ -25,6 +25,8 @@ USUAL_DAYS_NEEDED = 3
 
 # Local hour of the day -> price.
 type Daily = Mapping[int, float]
+# Start of an hour in UTC -> price.
+type Known = Mapping[datetime, float]
 
 
 def daily_prices(
@@ -62,6 +64,9 @@ class Wanted:
     sell_daily: Daily
     # The charge has not reported for a while.
     late: bool
+    # What the sensors themselves name for hours to come, by the hour in UTC.
+    buy_known: Known = field(default_factory=dict)
+    sell_known: Known = field(default_factory=dict)
 
 
 class Memo:
@@ -71,13 +76,27 @@ class Memo:
 
 
 def _price(
-    setting: Setting, now: float | None, daily: Daily, hour: int, running: bool
-) -> float | None:
+    setting: Setting, now: float | None, known: Known, daily: Daily, at: datetime,
+    hour: int, running: bool,
+) -> tuple[float | None, str | None]:
+    """The price of an hour, and where that of a sensor comes from.
+
+    Known ahead before usual: ``daily`` only stands in for what no sensor names.
+    """
     if setting.entity is None:
-        return setting.fixed
+        return setting.fixed, None
     if running and now is not None:
-        return now
-    return daily.get(hour)
+        return now, None
+    if (value := known.get(at)) is not None:
+        return value, "known"
+    return daily.get(hour), "past"
+
+
+def _source(sources: set[str]) -> str:
+    """Where the prices to come are from: fixed, known, past or mixed."""
+    if len(sources) > 1:
+        return "mixed"
+    return next(iter(sources), "fixed")
 
 
 def _without(missing: str) -> dict:
@@ -137,21 +156,30 @@ def advice(
     if min(usual_days) < USUAL_DAYS_NEEDED or any(h.house is None for h in coming):
         return _without("usual")
     hours = []
+    sources: set[str] = set()
     for hour in coming:
         clock = hour.start.astimezone(zone).hour
         running = hour.start <= now
-        buy = _price(wanted.buy, wanted.buy_now, wanted.buy_daily, clock, running)
-        sell = _price(wanted.sell, wanted.sell_now, wanted.sell_daily, clock, running)
+        buy, bought = _price(
+            wanted.buy, wanted.buy_now, wanted.buy_known, wanted.buy_daily,
+            hour.start, clock, running,
+        )  # fmt: skip
+        sell, sold = _price(
+            wanted.sell, wanted.sell_now, wanted.sell_known, wanted.sell_daily,
+            hour.start, clock, running,
+        )  # fmt: skip
         if buy is None or sell is None:
             return _without("price_history")
+        sources |= {source for source in (bought, sold) if source}
         hours.append(Priced(hour, buy, sell))
+    prices = _source(sources)
     if memo is None:
-        return _said(suggest(battery, hours))
+        return _said(suggest(battery, hours)) | {"prices": prices}
     # One pair that is replaced, never changed: answers run beside each other.
     key = _key(battery, hours)
     if (kept := memo.kept) is None or kept[0] != key:
         kept = memo.kept = key, _said(suggest(battery, hours))
-    return kept[1]
+    return kept[1] | {"prices": prices}
 
 
 def _said(found: Suggestion | None) -> dict:

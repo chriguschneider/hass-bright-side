@@ -241,7 +241,7 @@ export class Course {
       entries: items.map((i) => ({
         label: i.label, name: i.name,
         ...(i.parts ? { parts: i.parts.map((v) => fit.of(v)) } : { full: fit.of(i.value), pale: series.pale ? fit.of(i.before) : null }),
-        missing: i.missing, current: i.key === current, again: i.again,
+        missing: i.missing, current: i.key === current, again: i.again, ahead: i.ahead,
       })),
       series, beside, now, numbers, unit: fit.unit, label,
       ...(line ? { line: { ...line, values: line.values.map((v) => fit.of(v)) } } : {}),

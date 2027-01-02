@@ -11,7 +11,7 @@ import { adviceNodes, adviceOf } from './page-advice.js';
 import { before } from './page-calendar.js';
 import { dateIn } from './page-day.js';
 import {
-  aboutUsual, againstUsual, broughtOf, dayHours, daysOf, disagreed, disagrees, hasPrices, hintOf, isKnown, lasts, meanOf, paidState, partsOf, shareOf,
+  aboutUsual, againstUsual, broughtOf, dayHours, daysOf, disagreed, disagrees, hasPrices, hintOf, isKnown, lasts, meanOf, paidState, partsOf, pricesBetween, shareOf,
   sumsOf, takesLong, wholeDay,
 } from './page-energy-model.js';
 import { amountOf, Course, PagedView } from './page-paged.js';
@@ -247,7 +247,8 @@ export class EnergyTab extends PagedView {
     const zone = this.page.hass.config?.time_zone;
     const span = dayRange(today, zone);
     const now = Date.now();
-    return { ...span, now, hours: dayHours({ ...span, today: energy.today, expected: energy.expected, now }, energy.set) };
+    const { today: was, expected, known } = energy;
+    return { ...span, now, hours: dayHours({ ...span, today: was, expected, known, now }, energy.set) };
   }
 
   /** Today, by the hour; returns which boxes there are. */
@@ -322,7 +323,7 @@ export class EnergyTab extends PagedView {
 
     if (hasPrices(set)) {
       there.push('prices');
-      this.prices(energy, hours, { marker, title: title('pricesTitle'), label });
+      this.prices(energy, hours, { marker, title: title('pricesTitle'), label, today });
       there.push('money');
       const brought = broughtOf(sums, set);
       this.course('money', { title: title('moneyTitle'), value: this.money(brought), text: words(broughtKey(set, true)) });
@@ -363,7 +364,7 @@ export class EnergyTab extends PagedView {
   }
 
   /** Prices by the hour when one of them comes from a sensor, otherwise a sentence. */
-  prices(energy, hours, { marker, title, label }) {
+  prices(energy, hours, { marker, title, label, today }) {
     const { words, clock } = this.page;
     const { set, now: present } = energy;
     const sentence = [
@@ -390,17 +391,48 @@ export class EnergyTab extends PagedView {
       total: drawn ? 0 : null,
       unit: { unit: energy.currency, digits: 2, of: (value) => value ?? null },
       beside: Boolean(set.buy && set.sell), now: marker,
-      items: drawn ? hours.map((h) => ({
-        key: h.time, label: label(h), name: clock(h.time),
-        value: set.sell ? h.sell : h.buy, before: set.sell && set.buy ? h.buy : null,
-        shown: this.money(h[main], true), says: [clock(h.time), ...priced(h)],
-      })) : [],
+      items: drawn ? hours.map((h) => {
+        // A price to come is one a sensor names: pale, and said to be known.
+        const ahead = h.ahead && (isKnown(h.buy) || isKnown(h.sell));
+        const said = ahead ? words('known') : h.ahead ? words('notYet') : null;
+        return {
+          key: h.time, label: label(h), name: ahead ? `${clock(h.time)}, ${said}` : clock(h.time), ahead,
+          value: set.sell ? h.sell : h.buy, before: set.sell && set.buy ? h.buy : null,
+          shown: this.money(h[main], true), says: [clock(h.time), said, ...priced(h)],
+        };
+      }) : [],
       // The second price is no weaker than the first: it is not pale.
-      series: set.sell && set.buy
-        ? { full: { name: words('selling'), tone: 'sun' }, pale: { name: words('buying'), tone: 'grid', faded: false } }
-        : { full: { name: words(set.sell ? 'selling' : 'buying'), tone: set.sell ? 'sun' : 'grid' } },
+      series: {
+        ...(set.sell && set.buy
+          ? { full: { name: words('selling'), tone: 'sun' }, pale: { name: words('buying'), tone: 'grid', faded: false } }
+          : { full: { name: words(set.sell ? 'selling' : 'buying'), tone: set.sell ? 'sun' : 'grid' } }),
+        expected: { name: words('paleKnown') },
+      },
     });
-    this.foot('prices', [], [words('pricesToday')]);
+    this.foot('prices', [], this.tomorrowPrices(energy, today));
+  }
+
+  /** What the sensors name of tomorrow, a sentence for each price that differs. */
+  tomorrowPrices(energy, today) {
+    const { words, clock, hass } = this.page;
+    const { set, known } = energy;
+    const zone = hass.config?.time_zone;
+    const { from, to } = dayRange(dateIn(dayRange(today, zone).to + 12 * HOUR, zone), zone);
+    const said = [];
+    let hours = null;
+    for (const name of ['buy', 'sell']) {
+      const found = set[name] === 'sensor' ? pricesBetween(known, name, from, to) : null;
+      if (!found) continue;
+      const { low, high, same, whole } = found;
+      // Both often move together: then once is enough.
+      const when = [low.time, high.time, same, whole].join();
+      if (when === hours) continue;
+      hours = when;
+      const key = `${name}Tomorrow${same ? 'Same' : ''}${whole ? '' : 'Part'}`;
+      said.push(words(key, { low: clock(low.time), high: clock(high.time), value: this.money(low.value, true) }));
+    }
+    if (said.length) return said;
+    return [words(known?.length ? 'tomorrowNotKnown' : 'noPricesAhead')];
   }
 
   rowsOfMoney(sums, set) {
