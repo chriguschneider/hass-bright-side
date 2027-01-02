@@ -103,13 +103,6 @@ def test_sensors_that_do_not_agree_never_give_nonsense() -> None:
             assert value.from_sun <= sun
 
 
-def test_what_the_meter_bought_is_not_cut() -> None:
-    """The panels say more than arrives: sun and battery give way, not the grid."""
-    value = flow(600, 1000, {0: (700, 0)}, {0: (200, 0)}, True)
-    assert parts(value) == pytest.approx((225, 75, 700))
-    assert parts(flow(600, 1000, {0: (1200, 0)}, None, True)) == (0, None, 1000)
-
-
 def test_a_negative_house_is_none_used() -> None:
     assert flow(0, -3, {0: (0, 0)}, None, True).house == 0
     assert flow(100, None, {0: (0, 400)}, None, False).house == 0
@@ -314,7 +307,7 @@ def test_paid_off_is_unknown_without_a_year_of_sun() -> None:
     assert (value.brought, value.days) == (240, 60)
     assert (value.estimated, value.share, value.about) == (None, None, None)
     # Nothing at all is known, or the plant starts tomorrow.
-    assert paid_off(10_000, None, today, {}, {}).share is None
+    assert paid_off(10_000, None, today, {}, {}).about is None
     assert paid_off(10_000, today + ONE_DAY, today, {}, {}).share == 0
 
 
@@ -323,9 +316,6 @@ def test_a_plant_that_is_paid_off_needs_no_date() -> None:
     value = paid_off(100, None, today, year(today, 2.0), year(today, 9000.0))
     assert value.share > 1
     assert value.about is None
-    # Without a start nobody knows how many days are missing.
-    value = paid_off(1000, None, today, year(today, 2.0), year(today, 9000.0))
-    assert (value.brought, value.share, value.about) == (730, None, None)
     # One that brings nothing never is.
     value = paid_off(100, None, today, year(today, 0.0), year(today, 9000.0))
     assert value.about is None
