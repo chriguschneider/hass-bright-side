@@ -201,6 +201,26 @@ describe('what stands on a card', () => {
     expect(links(card)).toEqual([]);
   });
 
+  it.each(['consumption', 'sources', 'battery', 'money'])('%s keeps a sum for a quarter hour while asking fails, then says so', async (show) => {
+    const { hass } = house();
+    const answered = hass.callWS;
+    let failing = false;
+    hass.callWS = async (message) => {
+      if (failing && message.type === 'bright_side/energy') throw Object.assign(new Error('gone'), { code: 'not_found' });
+      return answered(message);
+    };
+    const card = cardFor(hass, { show });
+    await settle();
+    failing = true;
+    await vi.advanceTimersByTimeAsync(14 * MINUTE);
+    expect(said(card)).not.toContain('This cannot be shown.');
+    await vi.advanceTimersByTimeAsync(2 * MINUTE);
+    expect(said(card)).toContain('This cannot be shown.');
+    failing = false;
+    await vi.advanceTimersByTimeAsync(2 * MINUTE);
+    expect(said(card)).not.toContain('This cannot be shown.');
+  });
+
   it('names the plant in the address when one is chosen', async () => {
     const card = cardFor(house().hass, { show: 'money', entry_id: 'demo' });
     await settle();

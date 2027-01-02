@@ -242,9 +242,11 @@ function contentOf(card, feed, page) {
   if (kind.reads.includes('energy')) {
     const got = feed.data.energy;
     const answer = got?.answer;
+    // What flows now is soon old; a sum of the day only once asking for it fails.
+    const ages = show === 'now' || Boolean(feed.errors.energy);
     const fresh = answer?.set && got.day === new Intl.DateTimeFormat('en-CA', {
       timeZone: hass.config?.time_zone, year: 'numeric', month: '2-digit', day: '2-digit',
-    }).format(Date.now()) && (show !== 'now' || Date.now() - got.time < STALE);
+    }).format(Date.now()) && (!ages || Date.now() - got.time < STALE);
     const [met, sentence] = NEEDS[show];
     if (answer?.set && !met(answer.set)) return needs(sentence);
     if (!fresh) return feed.errors.energy ? failed(feed.errors.energy) : loading();
