@@ -4,7 +4,6 @@ import { icon, logo } from './icons.js';
 import { ask, button, isPlain, keep, neighbour, outcome } from './look.js';
 import { html, quipped } from './picture.js';
 
-export { Chart, topOf } from './chart.js';
 export { button, failure, gently, keep, outcome, shapes } from './look.js';
 
 /** Where surfaces, sources and sensors are set up. */
