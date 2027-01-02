@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta, tzinfo
 from statistics import median
 
 from .engine.reserve import Battery, Coming
-from .engine.suggest import Priced, suggest
+from .engine.suggest import Priced, Suggestion, suggest
 from .flows import Setting
 
 _HOUR = timedelta(hours=1)
@@ -64,6 +64,12 @@ class Wanted:
     late: bool
 
 
+class Memo:
+    """The last suggestion, so the search does not run for every question."""
+
+    kept: tuple[tuple, dict] | None = None
+
+
 def _price(
     setting: Setting, now: float | None, daily: Daily, hour: int, running: bool
 ) -> float | None:
@@ -78,6 +84,31 @@ def _without(missing: str) -> dict:
     return {"state": "unknown", "missing": missing, "gain": None, "stretches": []}
 
 
+def _key(battery: Battery, hours: Sequence[Priced]) -> tuple:
+    """What a suggestion rests on, coarse enough to hold for a while.
+
+    The charge to 1 %, the sun and the house of an hour to 100 Wh, also of the
+    hour that runs, whose rest gets shorter with every question.
+    """
+    coming = []
+    for hour in hours:
+        start, end = hour.coming.start, hour.coming.end
+        whole = (end - start) / _HOUR
+        assert hour.coming.sun is not None and hour.coming.house is not None
+        sun, house = (
+            round(wh / whole / 100) for wh in (hour.coming.sun, hour.coming.house)
+        )
+        coming.append((end, sun, house, hour.buy, hour.sell))
+    return (
+        battery.capacity,
+        round(battery.charge / battery.capacity * 100),
+        battery.reserve,
+        battery.charging,
+        battery.discharging,
+        *coming,
+    )
+
+
 def advice(
     wanted: Wanted,
     battery: Battery | None,
@@ -85,6 +116,7 @@ def advice(
     usual_days: Sequence[int],
     now: datetime,
     zone: tzinfo,
+    memo: Memo | None = None,
 ) -> dict:
     """The part ``suggestion`` of the answer.
 
@@ -113,7 +145,16 @@ def advice(
         if buy is None or sell is None:
             return _without("price_history")
         hours.append(Priced(hour, buy, sell))
-    found = suggest(battery, hours)
+    if memo is None:
+        return _said(suggest(battery, hours))
+    # One pair that is replaced, never changed: answers run beside each other.
+    key = _key(battery, hours)
+    if (kept := memo.kept) is None or kept[0] != key:
+        kept = memo.kept = key, _said(suggest(battery, hours))
+    return kept[1]
+
+
+def _said(found: Suggestion | None) -> dict:
     if found is None:
         return {"state": "leave", "missing": None, "gain": None, "stretches": []}
     return {

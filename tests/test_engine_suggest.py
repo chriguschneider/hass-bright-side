@@ -13,7 +13,9 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from custom_components.bright_side import battery_advice
 from custom_components.bright_side.battery_advice import (
+    Memo,
     Wanted,
     advice,
     daily_prices,
@@ -122,6 +124,36 @@ def test_where_feeding_in_brings_the_buying_price_nothing_is_sold() -> None:
     sun = [0] * 7 + [1500] * 10 + [0] * 7
     found = suggest(battery(10_000), priced(coming(sun * 2, [600] * 48), 0.3, 0.3))
     assert found is None or {s.action for s in found.stretches} == {"keep"}
+
+
+@pytest.mark.parametrize("charge", [1000, 5000, 10_000])
+def test_nothing_bought_is_sold_again(charge: float) -> None:
+    """Cheap to buy first and dear to sell later, or the other way round."""
+    for buy, sell in (
+        ([0.05] * 6 + [0.4] * 6, [0.02] * 8 + [1.5] * 4),
+        ([0.4] * 6 + [0.05] * 6, [1.5] * 4 + [0.02] * 8),
+    ):
+        hours = priced(coming([0] * 12, [300] * 12), buy, sell)
+        found = suggest(battery(charge), hours)
+        # Empty, with the dear hours first, there is nothing worth saying.
+        assert found is not None or (charge == 1000 and buy[0] > sell[-1])
+        if found is None:
+            continue
+        assert not _both(found.plan)
+        assert len({s.action for s in found.stretches} & {"sell", "charge"}) <= 1
+
+
+def test_a_charged_battery_feeds_nothing_into_the_grid_by_itself() -> None:
+    """So a plan that charges cannot sell what it bought, as reserve.py has it."""
+    sun = [0, 3000, 0, 8000, 100, 0]
+    hours = coming(sun, [500] * 6)
+    for charge in (1000, 5000, 10_000):
+        for hour in outlook(battery(charge), hours).hours:
+            given = sun[(hour.start - START) // HOUR]
+            assert hour.exported <= max(given - 500, 0)
+    for hour, action in product(hours, (("self", 0), ("keep", 0), ("charge", 1))):
+        moved = act(battery(9000), hour, 9000, action)
+        assert moved.exported <= max(hour.sun - hour.house, 0)
 
 
 def test_a_sunny_day() -> None:
@@ -263,6 +295,32 @@ def test_what_is_missing_is_said(missing: str, change: dict) -> None:
     }
 
 
+def test_the_search_runs_again_only_when_something_changed(monkeypatch) -> None:
+    searched = []
+    monkeypatch.setattr(
+        battery_advice, "suggest", lambda *given: searched.append(given)
+    )
+    memo = Memo()
+
+    def ask(minute: int, charge: float = 5000, sun: float = 0, sell: float = 0.05):
+        # The running hour: what is left of it, in energy too.
+        rest = 1 - minute / 60
+        hours = [
+            Coming(START + minute * HOUR / 60, START + HOUR, sun * rest, 600 * rest),
+            *coming([0], [600], START + HOUR),
+        ]
+        given = wanted(sell_now=sell)
+        advice(given, battery(charge), hours, [12, 12], START + HOUR * 0.99, UTC, memo)
+        return len(searched)
+
+    assert ask(1) == 1
+    assert ask(2) == 1
+    assert ask(40, charge=5040) == 1
+    assert ask(41, charge=5100) == 2
+    assert ask(42, charge=5100, sun=900) == 3
+    assert ask(43, charge=5100, sun=900, sell=0.5) == 4
+
+
 # --- Against every plan there is -----------------------------------------------
 
 _CHOICES = (
@@ -318,6 +376,11 @@ def _stretches(given: Battery, hours: list[Priced], plan) -> int:
     return found
 
 
+def _both(plan) -> bool:
+    """Buying from the grid and selling from the battery in one plan."""
+    return {"sell", "charge"} <= {mode for mode, _ in plan}
+
+
 @pytest.mark.parametrize("seed", range(25))
 def test_against_brute_force(seed: int) -> None:
     random = Random(seed)
@@ -335,7 +398,7 @@ def test_against_brute_force(seed: int) -> None:
     best = max(
         _count(given, hours, plan)
         for plan in product(_CHOICES, repeat=5)
-        if _stretches(given, hours, plan) <= 2
+        if _stretches(given, hours, plan) <= 2 and not _both(plan)
     )
     found = suggest(given, hours)
     if found is None:
@@ -344,6 +407,7 @@ def test_against_brute_force(seed: int) -> None:
         return
     check_limits(given, hours, found.plan)
     assert _stretches(given, hours, found.plan) <= 2
+    assert not _both(found.plan)
     assert _count(given, hours, found.plan) - alone == pytest.approx(found.gain)
     assert found.gain >= 0.2
     # The steps of the search and what it tidies away cost a little.

@@ -11,7 +11,7 @@ less what storing loses, plus what the charge left at the end saves later.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from math import inf
@@ -41,7 +41,7 @@ _ACTIONS: tuple[tuple[str, float], ...] = (
     *((CHARGE, share) for share in SHARES),
 )
 # Steps of the charge. Finer changes nothing that can be followed by hand.
-_LEVELS = 60
+_LEVELS = 48
 # An hour at an end of a stretch that moves less is no part of it, in Wh, and a
 # stretch that brings less than this is left out.
 _LEAST_WH = 50.0
@@ -170,9 +170,7 @@ class _Worth:
 
     def hour(self, hour: Priced, moved: Moved, alone: float) -> float:
         """With the losses; ``alone`` is what the battery does by itself here."""
-        return (
-            self.money(hour, moved) - self.losses(hour, moved.battery, alone) / 1000
-        )
+        return self.money(hour, moved) - self.losses(hour, moved.battery, alone) / 1000
 
     def losses(self, hour: Priced, moved: float, alone: float) -> float:
         """Of storing, and of what is sold out of the store beyond by itself.
@@ -217,8 +215,12 @@ def _amount(mode: str, moved: float, alone: float) -> float:
     return 0.0
 
 
-def _search(worth: _Worth) -> list[Action]:
-    """The best plan with at most ``MOST_STRETCHES``, over steps of the charge."""
+def _search(worth: _Worth) -> list[list[Action]]:
+    """The best plans with at most ``MOST_STRETCHES``, over steps of the charge.
+
+    One without charging from the grid and one without selling: no plan has both.
+    What the hours do is worked out once for the two.
+    """
     battery, hours = worth.battery, worth.hours
     low = min(battery.reserve, battery.charge, battery.capacity)
     high = max(battery.capacity, battery.charge)
@@ -230,28 +232,25 @@ def _search(worth: _Worth) -> list[Action]:
         n = min(max(int(at), 0), _LEVELS - 1)
         return n, min(max(at - n, 0.0), 1.0)
 
-    def between(values: list[float], n: int, part: float) -> float:
-        return values[n] + (values[n + 1] - values[n]) * part
-
-    states = [(u, m) for u in range(MOST_STRETCHES + 1) for m in range(len(_MODES))]
-    end = [worth.end(charge) for charge in levels]
-    # ahead[t][used, mode before]: the worth from hour t on, by charge.
-    ahead: list[dict[tuple[int, int], list[float]]] = [
-        {} for _ in range(len(hours) + 1)
-    ]
-    ahead[-1] = dict.fromkeys(states, end)
-    for t in range(len(hours) - 1, -1, -1):
-        hour, after = hours[t], ahead[t + 1]
+    # For every hour, per charge and mode: (worth of this hour, place after it).
+    every: list[list[list[list[tuple[float, int, float]]]]] = []
+    # Charging for the house alone has to beat the losses. With one buying price
+    # it never does, and one search is enough.
+    bought = [h.buy for h in hours]
+    charging = max(bought) > min(bought) + worth.lost
+    actions = [a for a in _ACTIONS if charging or a[0] != CHARGE]
+    for hour in hours:
         coming = hour.coming
         assert coming.sun is not None and coming.house is not None
         length = (coming.end - coming.start) / _HOUR
         over = coming.sun - coming.house
-        # Per charge and mode: (worth of this hour, place of the charge after).
         moves: list[list[list[tuple[float, int, float]]]] = []
+        # With sun over, selling is the same as by itself.
+        possible = [(m, s) for m, s in actions if over <= 0 or m != SELL]
         for charge in levels:
             alone = _moved(battery, over, length, charge, SELF, 0.0)
             given: list[list[tuple[float, int, float]]] = [[] for _ in _MODES]
-            for mode, share in _ACTIONS:
+            for mode, share in possible:
                 moved = _moved(battery, over, length, charge, mode, share)
                 # An hour that does nothing else is no part of a stretch.
                 if mode != SELF and abs(moved - alone) < _SAME:
@@ -259,31 +258,59 @@ def _search(worth: _Worth) -> list[Action]:
                 reward = worth.plain(hour, over - moved, moved, alone)
                 given[_MODES.index(mode)].append((reward, *place(charge + moved)))
             moves.append(given)
+        every.append(moves)
+    return [
+        _best(worth, every, levels, place, without)
+        for without in ((CHARGE, SELL) if charging else (CHARGE,))
+    ]
+
+
+def _best(
+    worth: _Worth,
+    every: list[list[list[list[tuple[float, int, float]]]]],
+    levels: list[float],
+    place: Callable[[float], tuple[int, float]],
+    without: str,
+) -> list[Action]:
+    """The best plan that never does ``without``."""
+    battery, hours = worth.battery, worth.hours
+    modes = [n for n, mode in enumerate(_MODES) if mode != without]
+    states = [(u, m) for u in range(MOST_STRETCHES + 1) for m in modes]
+    # ahead[t][used, mode before]: the worth from hour t on, by charge.
+    ahead: list[dict[tuple[int, int], list[float]]] = [
+        {} for _ in range(len(hours) + 1)
+    ]
+    ahead[-1] = dict.fromkeys(states, [worth.end(charge) for charge in levels])
+    for t in range(len(hours) - 1, -1, -1):
+        after, moves = ahead[t + 1], every[t]
         # The best of every mode, by how many stretches are used after it.
         best: dict[tuple[int, int], list[float]] = {}
         for used, mode in states:
             if mode and not used:
                 continue
             values = after[used, mode]
-            best[used, mode] = [
-                max(
-                    (
-                        reward + values[n] + (values[n + 1] - values[n]) * part
-                        for reward, n, part in given[mode]
-                    ),
-                    default=-inf,
-                )
-                for given in moves
-            ]
+            found = best[used, mode] = []
+            # Written out like ``_moved``: the most of the time goes here.
+            for given in moves:
+                most = -inf
+                for reward, n, part in given[mode]:
+                    low = values[n]
+                    value = reward + low + (values[n + 1] - low) * part
+                    if value > most:
+                        most = value
+                found.append(most)
         for used, before in states:
             # Nothing was done before the first stretch.
             since = before if used else 0
             choices = [
                 best[then, mode]
-                for mode in range(len(_MODES))
+                for mode in modes
                 if (then := used + (mode not in (0, since))) <= MOST_STRETCHES
             ]
             ahead[t][used, before] = [max(v) for v in zip(*choices, strict=True)]
+
+    def between(values: list[float], n: int, part: float) -> float:
+        return values[n] + (values[n + 1] - values[n]) * part
 
     plan: list[Action] = []
     charge, used, before = battery.charge, 0, 0
@@ -292,6 +319,8 @@ def _search(worth: _Worth) -> list[Action]:
         alone = act(battery, hour.coming, charge, (SELF, 0.0)).battery
         # By itself comes first, so it wins every tie.
         for action in _ACTIONS:
+            if action[0] == without:
+                continue
             mode = _MODES.index(action[0])
             then = used + (mode not in (0, before))
             if then > MOST_STRETCHES:
@@ -355,7 +384,13 @@ def suggest(battery: Battery, hours: Sequence[Priced]) -> Suggestion | None:
     worth = _Worth(battery, hours)
     nothing = [(SELF, 0.0)] * len(hours)
     alone = worth.of(nothing)[0]
-    plan = _tidy(worth, _search(worth))
+    # Never both: a contract to feed in often pays for the own sun only, so
+    # nothing bought from the grid may be meant to be sold. Tidying only takes
+    # out, so this stays so.
+    plan = max(
+        (_tidy(worth, found) for found in _search(worth)),
+        key=lambda found: worth.of(found)[0],
+    )
     value, amounts = worth.of(plan)
     gain = value - alone
     # The share is of what by itself is worth without what storing loses.

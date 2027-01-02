@@ -71,7 +71,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import dt as dt_util
 
-from .battery_advice import PRICE_DAYS, Wanted, advice, daily_prices
+from .battery_advice import PRICE_DAYS, Memo, Wanted, advice, daily_prices
 from .card import loaded_entry
 from .const import (
     BATTERY_SUGGESTS,
@@ -149,6 +149,7 @@ class _Snapshot:
     end: date
     # None while nothing is to be suggested.
     wanted: Wanted | None = None
+    memo: Memo | None = None
 
 
 def _local_day(at: datetime, zone: tzinfo) -> date:
@@ -430,6 +431,7 @@ def _answer(of: _Snapshot) -> dict[str, Any]:
             else [u.weekdays + u.recent for u in ahead.usual.values()],
             of.now,
             of.zone,
+            of.memo,
         )
     return answer
 
@@ -464,6 +466,7 @@ class HouseEnergy:
         self._entry = entry
         given = entry.options.get(CONF_ENERGY, {})
         self.sensors = Sensors.of(given)
+        self._memo = Memo()
         self.suggests = given.get(CONF_BATTERY_MODE) == BATTERY_SUGGESTS
         # Prices of the days before, read once a day.
         self._daily: tuple[date, dict[str, dict[int, float]]] | None = None
@@ -733,6 +736,7 @@ class HouseEnergy:
             start=start,
             end=end,
             wanted=wanted,
+            memo=self._memo,
         )
         answer = await hass.async_add_executor_job(_answer, snapshot)
         return {

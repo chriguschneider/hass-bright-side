@@ -36,6 +36,11 @@ nothing belongs to no stretch. At most two stretches. A plan is worth:
   above zero of the hours, less the same 10 %, so that nothing is emptied only
   because the calculation ends.
 
+**No plan both charges from the grid and sells from the battery**, in either
+order: many contracts pay for feeding in only what the own sun made. It is
+searched once without charging and once without selling, and the better plan is
+taken.
+
 The plan found is calculated once more without the steps of the search, and said
 only when it is worth at least **0.20 of the currency and 5 %** more than the
 battery by itself.
@@ -51,6 +56,8 @@ of tomorrow, or fewer than 3 days say what is usual.
 
 ## Consequences
 
+- Known limit: what was charged from the grid earlier the same day is not
+  known to the calculation, so it can still suggest selling it.
 - Where feeding in brings about what buying costs, every round through the
   battery only loses, so *keep* can be suggested at flat prices.
 - It is a suggestion in words. No action is called and nothing prepares it;
