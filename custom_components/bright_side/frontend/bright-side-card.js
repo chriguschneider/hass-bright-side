@@ -753,6 +753,7 @@ export class BrightSideCard extends Base {
     const { _plant: plant, _cells: cells, _day: day, _sun: sun, _shading: shading } = this;
     return {
       plant, cells, day, sun, shading, values: this._values(), blocked: this._blocked(Date.now()), dark: this._dark,
+      outlook: this._outlook ?? null,
       settled: Boolean(this._settled),
     };
   }

@@ -26,8 +26,10 @@ from pytest_homeassistant_custom_component.typing import (
 
 from custom_components.bright_side.const import (
     CONF_NO_HUMOUR,
+    CONF_SEASON,
     CONF_SIDEBAR,
     CONF_STATION,
+    CONF_SUMMER_STATES,
     CONF_UPDATE_INTERVAL,
     DOMAIN,
 )
@@ -259,7 +261,16 @@ async def test_inputs_without_forecast_and_station(
 ) -> None:
     await _switch(hass, sunny_plant, True)
     client = await hass_ws_client(hass, hass_read_only_access_token)
-    assert (await _ask(client, "page"))["result"] == {
+    result = (await _ask(client, "page"))["result"]
+    # What the tab Weather reads; the season depends on the day of the run.
+    assert result.pop("season")["by"] == "calendar"
+    entities = result.pop("entities")
+    assert sorted(entities) == ["summer", "sunshine_today", "threshold", "winter"]
+    for name, entity_id in entities.items():
+        domain = "number" if name in ("summer", "winter") else "sensor"
+        assert entity_id.startswith(f"{domain}.")
+        assert hass.states.get(entity_id) is not None
+    assert result == {
         "plants": [{"entry_id": sunny_plant.entry_id, "title": "Bright Side"}],
         "forecast": None,
         "station": None,
@@ -274,6 +285,32 @@ async def test_inputs_without_forecast_and_station(
         "error": None,
         "bias": None,
     }
+
+
+@pytest.mark.parametrize(("state", "season"), [("on", "summer"), ("off", "winter")])
+async def test_the_page_hears_which_threshold_holds(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    state: str,
+    season: str,
+) -> None:
+    hass.states.async_set("binary_sensor.warm_half", state)
+    hass.config_entries.async_update_entry(
+        sunny_plant,
+        options={
+            **sunny_plant.options,
+            CONF_SEASON: "binary_sensor.warm_half",
+            CONF_SUMMER_STATES: ["on"],
+        },
+    )
+    await hass.async_block_till_done()
+
+    client = await hass_ws_client(hass)
+    result = (await _ask(client, "page"))["result"]
+    assert result["season"] == {"now": season, "by": "entity"}
+    # The season entity itself is not named.
+    assert "warm_half" not in str(result)
 
 
 async def test_everybody_hears_that_somebody_has_no_humour(

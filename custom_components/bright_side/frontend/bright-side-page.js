@@ -20,6 +20,7 @@ import { PAGE_STYLE } from './page-style.js';
 import { SolarTab, VIEWS } from './page-solar.js';
 import { pageTextFor } from './page-text.js';
 import { TodayTab } from './page-today.js';
+import { WeatherTab } from './page-weather.js';
 import { html } from './picture.js';
 
 export const PAGE_TAG = 'bright-side-page';
@@ -36,8 +37,8 @@ const AGAIN = 30_000;
 // below which their symbols do not fit beside the name in every language.
 const ONE_COLUMN = 760;
 const SYMBOLS_FIT = 940;
-const TABS = { today: TodayTab, solar: SolarTab, setup: SetupTab };
-const NAMES = { today: 'tabToday', solar: 'tabSolar', setup: 'tabSetup' };
+const TABS = { today: TodayTab, solar: SolarTab, weather: WeatherTab, setup: SetupTab };
+const NAMES = { today: 'tabToday', solar: 'tabSolar', weather: 'tabWeather', setup: 'tabSetup' };
 // What can stand after the name of a tab: the areas of the setup, the views of Solar.
 const PARTS = { setup: AREAS, solar: VIEWS };
 // Addresses from before Solar was one tab; people have bookmarks.
@@ -83,6 +84,8 @@ export class BrightSidePage extends Base {
   count = 0;
   // Whether the short references are shown, here and in the pop-ups.
   quips = false;
+  // Whether the plant has a facade, and with it the tab Weather.
+  facades = false;
   // How often everything was read anew: what failed is asked for again then.
   round = 0;
   number = (value, digits) => numberIn(this.hass, value, digits);
@@ -113,6 +116,8 @@ export class BrightSidePage extends Base {
     if (!before) this.start();
     // The states stay as they were; only this says that they are old.
     else if (before.connected !== hass.connected) this.update();
+    // What a tab shows and the card does not watch.
+    else if (this.tabs.get(this.tab)?.watches?.some((id) => before.states[id] !== hass.states[id])) this.update();
   }
 
   get hass() {
@@ -174,6 +179,7 @@ export class BrightSidePage extends Base {
       // Of another plant: its switch says nothing about this one.
       this.info = undefined;
       this.evening = undefined;
+      this.facades = false;
       this.build();
       this.refresh();
     }
@@ -258,8 +264,9 @@ export class BrightSidePage extends Base {
   showTabs() {
     if (!this.nav || !this.tab) return;
     const { words, count } = this;
-    keep(this.nav, [this.tab, this.plantId, this.admin, count, this._route?.prefix], () =>
-      Object.keys(TABS).filter((tab) => tab !== 'setup' || this.admin).map((tab) => {
+    const shown = (tab) => (tab !== 'setup' || this.admin) && (tab !== 'weather' || this.facades);
+    keep(this.nav, [this.tab, this.plantId, this.admin, count, this.facades, this._route?.prefix], () =>
+      Object.keys(TABS).filter(shown).map((tab) => {
         const name = words(NAMES[tab]);
         const link = this.go(this.address(tab), '', tab);
         const chosen = tab === this.tab;
@@ -358,14 +365,23 @@ export class BrightSidePage extends Base {
     // What "Needs you" names as weak; a panel that is silent has its own sign.
     this.card.setWeak?.(insight?.settled ? this.review.looks.filter((look) => !look.silent).map((look) => look.cell.key) : []);
     this.card.setListed?.(insight?.settled ? this.review.looks.map((look) => look.cell.key) : []);
+    if (insight) this.facades = Boolean(insight.plant?.facades?.length);
     this.showTabs();
     if (!insight) return void this.showTrouble(trouble);
+    // A bookmark of Weather for a plant that has no facade (any more).
+    if (this.tab === 'weather' && !this.facades) return void this.leaveFor(this.address('today'));
     // After midnight the curve is that of yesterday.
     if (this.evening && this.evening.day !== dateIn(Date.now(), this._hass.config?.time_zone) && !this.asking) this.refresh();
     if (!this.tabs.has(this.tab)) this.tabs.set(this.tab, new TABS[this.tab](this));
     const tab = this.tabs.get(this.tab);
     this.show(tab.before ?? [], tab.root);
     tab.update();
+  }
+
+  /** Another address in place of this one, without a step back to it. */
+  leaveFor(path) {
+    history.replaceState(history.state, '', path);
+    window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: true } }));
   }
 
   /** Which panels need a look: for the first tab and the number on it. */

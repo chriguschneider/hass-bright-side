@@ -24,9 +24,19 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from .arrangement import SCHEMA, UnknownSurface
-from .card import CARD_URL, _units, async_announce, loaded_entry
-from .const import CONF_NO_HUMOUR, CONF_SIDEBAR, CONF_STATION, DOMAIN
-from .coordinator import IntegrationConfigEntry
+from .card import CARD_URL, _ids, _units, async_announce, loaded_entry
+from .const import (
+    CONF_NO_HUMOUR,
+    CONF_SEASON,
+    CONF_SIDEBAR,
+    CONF_STATION,
+    DOMAIN,
+)
+from .coordinator import (
+    THRESHOLD_SUMMER,
+    THRESHOLD_WINTER,
+    IntegrationConfigEntry,
+)
 from .engine.attention import attention
 from .engine.score import WINDOW
 from .history import _last_readable
@@ -158,6 +168,27 @@ def _attention(entry: IntegrationConfigEntry) -> dict[str, Any]:
     }
 
 
+def _weather(hass: HomeAssistant, entry: IntegrationConfigEntry) -> dict[str, Any]:
+    """What the tab Weather reads and changes, and the season that holds."""
+    ids = _ids(hass, entry.entry_id)
+    keys = {
+        "summer": f"shading_threshold_{THRESHOLD_SUMMER}",
+        "winter": f"shading_threshold_{THRESHOLD_WINTER}",
+        "threshold": "shading_threshold",
+        "sunshine_today": "sunshine_today",
+    }
+    return {
+        "entities": {
+            name: ids.get(f"{entry.entry_id}_{key}") for name, key in keys.items()
+        },
+        "season": {
+            "now": entry.runtime_data.coordinator.season(dt_util.now()),
+            # The season entity is not named: nobody needs it here.
+            "by": "entity" if entry.options.get(CONF_SEASON) else "calendar",
+        },
+    }
+
+
 @callback
 @websocket_api.websocket_command(
     {vol.Required("type"): f"{DOMAIN}/page", vol.Optional("entry_id"): cv.string}
@@ -200,6 +231,7 @@ def _ws_page(
                 else None
             ),
             **_attention(entry),
+            **_weather(hass, entry),
         },
     )
 

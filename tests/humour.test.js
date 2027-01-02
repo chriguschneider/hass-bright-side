@@ -20,8 +20,8 @@ const cells = cellsOf(GABLE);
 const [first, second, third] = cells;
 
 const QUIPS = {
-  en: { all: 'We are all individuals', weak: 'Just a flesh wound', shade: 'You know nothing, Jon Snow', dark: 'The dark side', sun: 'I’ll be back' },
-  de: { all: 'Wir sind alle Individuen', weak: 'Nur eine Fleischwunde', shade: 'Du weisst nichts, Jon Schnee', dark: 'Die dunkle Seite', sun: 'Ich komme wieder' },
+  en: { all: 'We are all individuals', weak: 'Just a flesh wound', shade: 'You know nothing, Jon Snow', dark: 'The dark side', sun: 'I’ll be back', eye: 'The Eye is upon you', north: 'The North remembers' },
+  de: { all: 'Wir sind alle Individuen', weak: 'Nur eine Fleischwunde', shade: 'Du weisst nichts, Jon Schnee', dark: 'Die dunkle Seite', sun: 'Ich komme wieder', eye: 'Das Auge sieht dich', north: 'Der Norden vergisst nicht' },
 };
 const everyQuip = Object.values(QUIPS).flatMap((q) => Object.values(q));
 const none = (said) => everyQuip.filter((q) => said.includes(q));

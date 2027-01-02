@@ -254,6 +254,21 @@ export const PAGE_STYLE = `
   .save .note { flex: 1 1 auto; min-height: 44px; outline: none; }
   :host(.small) .save .note { min-height: 0; }
 
+  /* Weather */
+  .facades { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--bs-gap); }
+  .tag { display: inline-block; padding: 0 8px; border-radius: 8px; background: var(--bs-soft); font-size: 13px; font-weight: 400; white-space: nowrap; }
+  .tag.on { background: var(--bs-notice-soft); font-weight: 600; }
+  .facade .sentence { margin: 8px 0 0; }
+  :host .facade .stat .say { min-height: 0; }
+  .facade .bars .limit span:empty { display: none; }
+  .setting { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 8px 0; border-top: 1px solid var(--divider-color); }
+  .setting .text { flex: 1 1 200px; }
+  .setting .control { display: flex; flex: 1 1 240px; align-items: center; justify-content: flex-end; gap: 12px; min-width: 0; }
+  .setting input { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: var(--bs-act-text); cursor: pointer; }
+  .setting .value { min-width: 5.5em; text-align: end; }
+  .thresholds > p { margin-bottom: 8px; }
+  .thresholds > .moves { margin: 8px 0 0; overflow-wrap: anywhere; }
+
   /* A phone held sideways has no height to give away. */
   @media (max-height: 480px) { header { position: static; } }
 `;

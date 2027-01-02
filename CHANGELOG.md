@@ -11,12 +11,13 @@ release notes.
 
 ### Added
 
+- **A new tab *Weather* tells you which facade to shade.** For every facade it shows the direct sun now and one plain sentence: shade now, later today from about when to when, or leave it open. You can change the summer and winter thresholds right there, and see the hours of sun of the last 30 days. The tab appears when your plant has a facade, and it moves no blind.
 - ***Solar → Yield* shows your house from above with the energy of every panel,** for today, yesterday, 7 and 30 days; tap a panel for its course of the day. The house and the list below it write all panels in the same unit, Wh while the best one is below 1 kWh and kWh with two decimals from then on (none from 100 kWh), so that the difference between two panels shows.
 - **The chart of the day shows what was forecast the evening before.** On *Today* and under *Solar → Forecast* there is now one bar per hour: the pale one is the forecast of the evening before, the full one beside it what was measured, and the dashed line the latest forecast. Pick an hour, with a finger or the arrow keys, to read its values. Today and tomorrow share their height and scale. The pale bars begin with the first evening on which Bright Side could keep the forecast. The line *Estimated this morning* left *Today*; the pop-up of the card keeps it.
 
 ### Changed
 
-- **The page has three tabs: *Today*, *Solar* and *Setup*.** The former tabs *Panels*, *Shade* and *Forecast* are now the views *Yield*, *Shade* and *Forecast* of *Solar*, and show the same as before. Bookmarks of the old addresses still work.
+- **The page has the tabs *Today*, *Solar*, *Weather* and *Setup*.** The former tabs *Panels*, *Shade* and *Forecast* are now the views *Yield*, *Shade* and *Forecast* of *Solar*, and show the same as before. Bookmarks of the old addresses still work.
 - **The house on *Today* shows your roofs instead of every single panel.** Each surface has one field with its name, its energy of today and a bar: how much of what the whole day should bring is there already. The bar needs a weather forecast. When panels of a surface are listed under *Needs you*, their number is in its corner, and pointing at one lights up the other. Tap a surface to see its panels under *Solar → Yield*. The card on a dashboard stays as it was, with every panel.
 
 ## [v0.1.0-beta.3] — 2027-01-02
