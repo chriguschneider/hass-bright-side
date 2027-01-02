@@ -34,6 +34,20 @@ wherever it is tapped. The tabs are drawn from what it knows
 is asked twice. Past days are read from the hourly statistics when somebody
 chooses them, and once a day at most.
 
+**On the page the card shows surfaces, not panels** (`surfaces.js`, #117). *Today*
+is for what somebody can act on, and a single panel is of interest only when it is
+listed under *Needs you*. So the card there has one field per surface, and every
+panel is under *Solar*. This differs from ADR-0011 in two ways, on the page only:
+
+- A tap on a surface opens *Solar → Yield* and no pop-up, so a surface is a link
+  with an address. Facades and the energy of today keep their pop-ups.
+- The bar in a field is the energy until now, divided by that plus what
+  `bright_side/forecast` expects of its panels for the rest of today. Without a
+  forecast that reaches to the end of the day there is none.
+
+The card on a dashboard keeps every panel. A card element from before an update
+does so on the page too, until the window is loaded anew.
+
 **Every tab has an address** (`/bright-side/panels`), so that the back button,
 a reload and a bookmark work. With more than one plant the address also names
 the plant, and a picker appears.

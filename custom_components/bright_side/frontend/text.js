@@ -66,6 +66,9 @@ const EN = {
   knownShade: 'known shade',
   weakShade: 'clearly weaker than the others',
   weakToday: 'was weak today',
+  // A surface on the page
+  ofToday: '{value}\u00a0% of what today should bring',
+  needsYou: 'needs you: {count}',
   inSun: 'in the sun',
   notInSun: 'no direct sun',
   unknown: 'unknown',
@@ -223,6 +226,8 @@ const DE = {
   knownShade: 'bekannter Schatten',
   weakShade: 'deutlich schwächer als die anderen',
   weakToday: 'war heute schwach',
+  ofToday: '{value}\u00a0% von dem, was heute kommen soll',
+  needsYou: 'braucht dich: {count}',
   inSun: 'in der Sonne',
   notInSun: 'keine direkte Sonne',
   unknown: 'unbekannt',

@@ -17,6 +17,7 @@ release notes.
 ### Changed
 
 - **The page has three tabs: *Today*, *Solar* and *Setup*.** The former tabs *Panels*, *Shade* and *Forecast* are now the views *Yield*, *Shade* and *Forecast* of *Solar*, and show the same as before. Bookmarks of the old addresses still work.
+- **The house on *Today* shows your roofs instead of every single panel.** Each surface has one field with its name, its energy of today and a bar: how much of what the whole day should bring is there already. The bar needs a weather forecast. When panels of a surface are listed under *Needs you*, their number is in its corner, and pointing at one lights up the other. Tap a surface to see its panels under *Solar → Yield*. The card on a dashboard stays as it was, with every panel.
 
 ## [v0.1.0-beta.3] — 2027-01-02
 

@@ -188,6 +188,7 @@ custom_components/bright_side/
 │   ├── changes.js       # hears about changes made elsewhere, says what went wrong
 │   ├── fresh.js         # loads an open window anew after an update
 │   ├── picture.js       # draws the layout
+│   ├── surfaces.js      # the same with one field per surface, for the page
 │   ├── colors.js        # the colours, light and dark
 │   ├── look.js          # buttons, questions, loading, errors
 │   ├── chart.js         # measured, expected and unknown over the day

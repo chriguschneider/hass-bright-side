@@ -5,7 +5,7 @@ import { mark } from './icons.js';
 import { courseIn, DayChart, isChosen } from './page-day.js';
 import { box, button, failure, keep, lines, outcome, rows, SETTINGS } from './page-parts.js';
 import { verdictOf } from './page-review.js';
-import { html, quipped } from './picture.js';
+import { html, quipped, surfaceOf } from './picture.js';
 
 // Minutes after which a forecast that is read every hour is late.
 const LATE = 180;
@@ -25,9 +25,9 @@ export class TodayTab {
   all = false;
   // Until when `note` is true enough to be there.
   until = null;
-  // The panel that is lit: under the mouse, with the focus of the keyboard, or
-  // tapped. Its key and that of its row are the same.
-  pointed = { hover: null, focus: null, tap: null };
+  // What is lit: under the mouse, with the focus of the keyboard, or tapped. The
+  // keys of the rows; a surface on the house has all of its own.
+  pointed = { hover: [], focus: [], tap: [] };
   // The rows of "Needs you" by the key of their panel.
   listed = new Map();
 
@@ -47,7 +47,7 @@ export class TodayTab {
 
   /** Somebody goes to another tab. */
   leave() {
-    this.pointed = { hover: null, focus: null, tap: null };
+    this.pointed = { hover: [], focus: [], tap: [] };
     this.light();
     this.until = null;
     this.note.replaceChildren();
@@ -60,9 +60,7 @@ export class TodayTab {
     this.fillVerdict(verdictOf(review, values, { settled, missing: settled && !day, offline: lost && clock(lost) }));
     this.fillLooks(settled ? review.looks : []);
     // A panel that left the list is not lit any more.
-    for (const [by, key] of Object.entries(this.pointed)) {
-      if (key && !this.listed.has(key)) this.pointed[by] = null;
-    }
+    for (const [by, keys] of Object.entries(this.pointed)) this.pointed[by] = keys.filter((key) => this.listed.has(key));
     this.light();
     this.fillDay();
     this.fillData(values, insight.cells.length);
@@ -91,31 +89,32 @@ export class TodayTab {
     return { title: words(title, { panel: nameOf(cell) }), text: said.join(' ') };
   }
 
-  /** From a row or from the card: which panel `by` is on, null for none. */
-  point({ by, key }) {
-    const own = this.listed.has(key) ? key : null;
-    if (this.pointed[by] === own) return;
+  /** From a row or from the card: which panel or surface `by` is on, null for none. */
+  point({ by, key, surface }) {
+    const own = [...this.listed.keys()].filter((k) => k === key || surfaceOf(k) === surface);
+    if (String(this.pointed[by]) === String(own)) return;
     this.pointed[by] = own;
     this.light();
   }
 
-  /** A tap on a row lights its panel and brings it into view, a second one ends that. */
+  /** A tap on a row lights its surface and brings it into view, a second one ends that. */
   tap(key) {
-    const on = this.pointed.tap !== key;
-    this.pointed.tap = on ? key : null;
+    const on = !this.pointed.tap.includes(key);
+    this.pointed.tap = on ? [key] : [];
     // The browser may report a hover for the finger; that is not a mouse.
-    this.pointed.hover = null;
+    this.pointed.hover = [];
     this.light(on);
   }
 
   light(reveal = false) {
     const { hover, focus, tap } = this.pointed;
-    const key = hover ?? focus ?? tap;
-    for (const [own, row] of this.listed) row.classList.toggle('spot', own === key);
-    this.page.card.highlight?.(key, { reveal });
+    const keys = [hover, focus, tap].find((some) => some.length) ?? [];
+    for (const [own, row] of this.listed) row.classList.toggle('spot', keys.includes(own));
+    // All of them are on the same surface.
+    this.page.card.highlight?.(keys[0] ?? null, { reveal });
   }
 
-  /** What makes a row belong to its panel. */
+  /** What makes a row belong to its surface. */
   link(row, key) {
     const over = (own) => (event) => {
       if (event.pointerType === 'mouse') this.point({ by: 'hover', key: own });

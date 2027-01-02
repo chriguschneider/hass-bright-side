@@ -20,7 +20,7 @@ const LETTER = 6.2;
 // Room is reserved for this many letters of a name at the most; when it is
 // written, it is cut to the room its block really has.
 const TITLE_LETTER = 8.2;
-const TITLE_LETTERS = 22;
+const TITLE_LETTERS = { least: 0, most: 22 };
 const NUMBERED = { w: WIDE.w, h: 44 };
 const BAR = 9;
 // In the editor a bar holds the name of its facade, and a finger has to hit it.
@@ -198,7 +198,7 @@ export function placesOf(surface, changes = {}) {
 }
 
 /** One surface as a block with its own origin. */
-function blockOf(surface, kind, config, turn, names, numbered) {
+function blockOf(surface, kind, config, turn, names, numbered, letters) {
   const changes = changesOf(config, surface);
   const side = kind === 'flat' ? BOTTOM : sideOf(surface.azimuth, turn);
   const cell = changes.upright ? UPRIGHT : numbered ? NUMBERED : WIDE;
@@ -244,7 +244,7 @@ function blockOf(surface, kind, config, turn, names, numbered) {
   const pitch = { x: cell.w + GAP, y: cell.h + GAP };
   const inner = { w: across * pitch.x - GAP, h: down * pitch.y - GAP };
   const top = names || numbered ? HEADER : PAD;
-  const named = numbered ? Math.min(surface.name.length, TITLE_LETTERS) * TITLE_LETTER
+  const named = numbered ? Math.min(Math.max(surface.name.length, letters.least), letters.most) * TITLE_LETTER
     : names ? surface.name.length * LETTER : 0;
   const w = Math.max(inner.w, named) + 2 * PAD;
   const h = inner.h + top + PAD;
@@ -340,12 +340,13 @@ const lies = (sides) => (b) => sides.includes(b.side);
  * facade. `around` is the space left free around every surface.
  *
  * `numbered` is for the page: room for the name of every surface and for the
- * number above the value of every panel.
+ * number above the value of every panel. `letters` is for how many letters of a
+ * name there is room at the least and at the most.
  */
-export function layoutOf(plant, config = {}, { latitude, names = false, numbered = false, spots: wanted = false, around: free = 0 } = {}) {
+export function layoutOf(plant, config = {}, { latitude, names = false, numbered = false, spots: wanted = false, around: free = 0, letters = TITLE_LETTERS } = {}) {
   const turn = turnOf(plant.surfaces, latitude, config.rotate);
   const kinds = kindsOf(plant.surfaces);
-  const blocks = plant.surfaces.map((s, i) => blockOf(s, kinds[i], config, turn, names, numbered));
+  const blocks = plant.surfaces.map((s, i) => blockOf(s, kinds[i], config, turn, names, numbered, letters));
   const roofs = blocks.filter((b) => b.kind === 'roof');
   const walls = blocks.filter((b) => b.kind === 'wall');
   const flats = blocks.filter((b) => b.kind === 'flat');
