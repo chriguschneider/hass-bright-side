@@ -2,9 +2,8 @@
 // the page with a way back, and beside it what concerns the page itself.
 //
 // On top of the list is whether what the calculation needs arrives. Here the
-// house is arranged, the weather source and the station are chosen and older
-// days are fetched. The roofs and the facades are still set up in Home
-// Assistant; their area shows what is set and leads there.
+// roofs and the facades are set up, the house is arranged, the weather source and
+// the station are chosen and older days are fetched.
 
 import { isArranged } from './config.js';
 import { saveOptions } from './flow.js';
@@ -12,7 +11,8 @@ import { icon } from './icons.js';
 import { Arrange, isDrafted } from './page-arrange.js';
 import { HistoryArea } from './page-history.js';
 import { InputState, SOURCES, StationArea, WeatherArea } from './page-inputs.js';
-import { arrow, box, keep, lines, rows, SETTINGS, toggle, wayBack } from './page-parts.js';
+import { arrow, box, keep, lines, SETTINGS, toggle, wayBack } from './page-parts.js';
+import { SurfacesArea } from './page-surfaces.js';
 import { html, svg } from './picture.js';
 
 /** The areas in the order of all pages of this family: what it is about first. */
@@ -48,7 +48,7 @@ export class SetupTab {
     this.list = html('section', { className: 'box areas' });
     this.inputs = new InputState(page);
     // Those that read and write for themselves while they are open.
-    this.parts = { weather: new WeatherArea(page), station: new StationArea(page), history: new HistoryArea(page) };
+    this.parts = { surfaces: new SurfacesArea(page), weather: new WeatherArea(page), station: new StationArea(page), history: new HistoryArea(page) };
     const { words, admin } = page;
     this.about = box(words('thisPage'),
       admin ? toggle({
@@ -105,18 +105,24 @@ export class SetupTab {
   }
 
   update() {
-    const { area, insight } = this.page;
-    this.fillHumour();
+    const { area, thing, insight } = this.page;
+    // Without a roof there is nothing but the area to add one in, and no house to show.
+    if (insight) this.fillHumour();
+    this.parts.surfaces.follow();
     // Built once and kept: a field that is being filled in stays as it is.
     if (area === 'arrange' && !this.arrange) this.arrange = new Arrange(this.page);
     this.arrange?.update();
-    if (area !== this.area) this.open(area);
+    if (area !== this.area || thing !== this.thing) this.open(area, thing);
     if (!area) {
       this.parts.history.peek();
       this.inputs.update();
       this.fillList(insight.plant);
-    } else if (this.parts[area]) this.parts[area].update();
-    else if (area === 'surfaces') this.fillSurfaces(insight.plant);
+    } else if (this.parts[area]) {
+      this.parts[area].update();
+      // A roof can get another name while it is open.
+      const { title } = this.parts[area];
+      if (title && thing === this.page.thing && this.title.textContent !== title) this.title.textContent = title;
+    }
   }
 
   /** Somebody goes to another tab, or the page goes away. */
@@ -124,24 +130,30 @@ export class SetupTab {
     for (const part of Object.values(this.parts)) part.leave();
   }
 
-  /** Show the list or an area. The focus goes along, unless the page has just been opened. */
-  open(area) {
+  /** Show the list, an area or a thing in it. The focus goes along, unless the page has just been opened. */
+  open(area, thing) {
     const { words } = this.page;
-    const before = this.area;
+    const { area: before, thing: left } = this;
     const moved = before !== undefined;
     this.area = area;
-    if (this.parts[before]) this.parts[before].leave();
+    this.thing = thing;
+    if (area !== before && this.parts[before]) this.parts[before].leave();
     if (!area) {
       this.root.replaceChildren(this.overview);
       this.fillList(this.page.insight.plant);
       if (moved) this.list.querySelector(`[data-focus="${before}"]`)?.focus({ preventScroll: true });
       return;
     }
-    const title = html('h2', { tabIndex: -1, textContent: words(`${area}Title`) });
+    this.title = html('h2', { tabIndex: -1, textContent: (thing && this.parts[area].title) || words(`${area}Title`) });
     this.inside = (area === 'arrange' ? this.arrange : this.parts[area])?.root ?? html('div');
     this.root.replaceChildren(html('div', { className: 'area-head' },
-      wayBack(words('tabSetup'), () => this.page.navigate(this.page.address('setup'))), title), this.inside);
-    if (moved) title.focus({ preventScroll: true });
+      thing ? wayBack(words(`${area}Title`), () => this.page.navigate(this.page.address('setup', this.page.plantId, area)))
+        : wayBack(words('tabSetup'), () => this.page.navigate(this.page.address('setup')))), this.title, this.inside);
+    if (!moved) return;
+    // Back on the row it was opened from, which is there once the list is filled.
+    this.parts[area]?.update();
+    const row = area === before && left && !thing && this.root.querySelector(`[data-focus="${CSS.escape(left)}"]`);
+    (row || this.title).focus({ preventScroll: true });
   }
 
   /** What is set in an area, in one line. */
@@ -168,19 +180,5 @@ export class SetupTab {
       row.append(html('i', { className: 'round' }, icon(AREAS[area])), lines(words(`${area}Title`), text), arrow());
       return row;
     }));
-  }
-
-  /** The roofs and the facades as they are, and the way to where they are set up. */
-  fillSurfaces(plant) {
-    const { words, go, number } = this.page;
-    const angles = ({ azimuth, tilt }) => words('angles', { azimuth: number(azimuth), tilt: number(tilt) });
-    const pairs = [
-      ...plant.surfaces.map((s) => [s.name, [
-        s.panels.length ? words(s.panels.length === 1 ? 'countPanel' : 'countPanels', { count: s.panels.length }) : null, angles(s),
-      ].filter(Boolean).join(', ')]),
-      ...(plant.facades ?? []).map((f) => [f.name, angles(f)]),
-    ];
-    keep(this.inside, pairs, () => [html('section', { className: 'box' },
-      html('p', { className: 'muted', textContent: words('surfacesText') }), rows(pairs), go(SETTINGS, words('openSettings'), 'settings', 'button main'))]);
   }
 }

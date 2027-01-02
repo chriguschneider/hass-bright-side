@@ -509,6 +509,7 @@ describe('the page', () => {
     // An area of the setup is not the name of a plant.
     expect(addressOf('/setup/history', false)).toEqual({ tab: 'today', area: null, plantId: null });
     expect(addressOf('/setup/history/abc', false)).toEqual({ tab: 'today', area: null, plantId: 'abc' });
+    expect(addressOf('/setup/surfaces/roof/new/abc', false)).toEqual({ tab: 'today', area: null, plantId: 'abc' });
   });
 
   it('has an address for every view of Solar, also of a second plant', () => {

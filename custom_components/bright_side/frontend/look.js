@@ -131,43 +131,61 @@ export const withdraw = () => [...asked].forEach((end) => end());
  */
 export function ask(opener, { question, text, no, yes, harmless = false }) {
   return new Promise((resolve) => {
-    const inside = opener.closest?.('dialog')?.parentNode ?? opener.getRootNode();
-    const dialog = html('dialog', { className: 'question', attributes: { 'aria-labelledby': 'bs-question', 'aria-describedby': 'bs-consequence' } });
-    let may = false;
-    const answer = (said) => () => {
-      may = said;
-      dialog.close();
-    };
-    const keepIt = button({ text: no, run: answer(false) });
-    dialog.append(
-      html('h2', { id: 'bs-question', textContent: question }),
-      html('p', { id: 'bs-consequence', textContent: text }),
-      html('div', { className: 'buttons' }, keepIt, button({ text: yes, className: harmless ? 'main' : 'danger', run: answer(true) })),
-    );
-    // Neither a pop-up around it nor Home Assistant has to hear of its keys.
-    for (const name of ['keydown', 'cancel', 'click']) {
-      dialog.addEventListener(name, (event) => {
-        event.stopPropagation();
-        if (name === 'click' && event.target === dialog && beside(dialog, event)) dialog.close();
-      });
-    }
-    const end = () => {
-      asked.delete(end);
-      dialog.remove();
-      resolve(may);
-    };
-    dialog.addEventListener('close', (event) => {
-      event.stopPropagation();
-      // It was taken back, and the focus is somewhere else by now.
-      if (!asked.has(end)) return;
-      end();
-      back(opener, inside)?.focus({ preventScroll: true });
+    const keepIt = button({ text: no, run: () => open.close(false) });
+    const open = modal(opener, {
+      attributes: { 'aria-labelledby': 'bs-question', 'aria-describedby': 'bs-consequence' },
+      children: [
+        html('h2', { id: 'bs-question', textContent: question }),
+        html('p', { id: 'bs-consequence', textContent: text }),
+        html('div', { className: 'buttons' }, keepIt, button({ text: yes, className: harmless ? 'main' : 'danger', run: () => open.close(true) })),
+      ],
+      ended: (said) => resolve(Boolean(said)),
     });
-    asked.add(end);
-    (inside.body ?? inside).append(dialog);
-    dialog.showModal();
     keepIt.focus();
   });
+}
+
+/**
+ * Open a dialog above everything. `close(value)` of what is returned ends it,
+ * and `ended` gets that value, undefined when it was closed in another way or
+ * taken back. With `firm` it stays when somebody taps beside it, and while that
+ * returns false it does not listen to Escape either.
+ */
+export function modal(opener, { attributes, children, ended, firm }) {
+  const inside = opener.closest?.('dialog')?.parentNode ?? opener.getRootNode();
+  const dialog = html('dialog', { className: 'question', attributes });
+  let value;
+  dialog.append(...children);
+  // Neither a pop-up around it nor Home Assistant has to hear of its keys.
+  for (const name of ['keydown', 'cancel', 'click']) {
+    dialog.addEventListener(name, (event) => {
+      event.stopPropagation();
+      if (name === 'cancel' && firm?.() === false) event.preventDefault();
+      if (name === 'click' && !firm && event.target === dialog && beside(dialog, event)) dialog.close();
+    });
+  }
+  const end = () => {
+    asked.delete(end);
+    dialog.remove();
+    ended(value);
+  };
+  dialog.addEventListener('close', (event) => {
+    event.stopPropagation();
+    // It was taken back, and the focus is somewhere else by now.
+    if (!asked.has(end)) return;
+    end();
+    back(opener, inside)?.focus({ preventScroll: true });
+  });
+  asked.add(end);
+  (inside.body ?? inside).append(dialog);
+  dialog.showModal();
+  return {
+    dialog,
+    close: (said) => {
+      value = said;
+      dialog.close();
+    },
+  };
 }
 
 /** What a question or a pop-up was opened from, or what took its place inside of `inside` meanwhile. */

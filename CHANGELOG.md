@@ -9,6 +9,14 @@ release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **Set up roofs, panels and facades on the page, under *Setup → Surfaces and sensors*.** Add, change and take out: name, direction, tilt, rated power, the sensors of the panels, and whether they are counted from right to left. If you swap a sensor, you are asked whether it is a new panel; if it is not, the panel keeps its learned shade and its past days. With one panel more or less the rated power follows, so the others keep theirs too. Before anything learned is lost, a question says what. Even the first roof can be added here.
+
+### Changed
+
+- **On the page nothing about roofs and facades leads to the settings of Home Assistant any more.** Only efficiency, horizon and *Use for the light calculation* of a roof are still there, under *Setup → All other options*.
+
 ## [v0.1.0-beta.4] — 2027-01-02
 
 ![The page with an invented house. On top, on a computer: the yield of the last 30 days, day by day, and the house from above with the energy of every panel. Below, three phones: the shade over the year on every panel, forecast beside measured for a week, and the tab Weather saying which windows to shade now.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/beta-4.png)
