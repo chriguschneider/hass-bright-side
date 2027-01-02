@@ -422,7 +422,7 @@ export class EnergyTab extends PagedView {
     const { words, number } = this.page;
     const { state } = paidState(paid);
     return [
-      state === 'early' ? words('paidEarly', { count: number(paid.days) }) : null,
+      state === 'early' ? words(energy.set.plant_since ? 'paidEarly' : 'paidSince', { count: number(paid.days) }) : null,
       state === 'open' ? words('paidOpen') : null,
       state !== 'early' && paid.estimated > 0 ? words('paidEstimated', { value: this.money(paid.estimated) }) : null,
     ];
