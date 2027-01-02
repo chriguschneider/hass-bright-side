@@ -346,8 +346,12 @@ only administrators can change something.
   the tab is that of the entries under *Needs you*. The house there carries the
   number of every panel, and after sunset the orange corner stays on those that
   were weak. Point at an entry, or tap it on a phone, and its panel lights up.
-- **Solar** has three views. *Yield* compares every panel with the best one of
-  its surface: today, yesterday, over 7 or 30 days. *Shade* maps what was
+- **Solar** has three views. *Yield* shows your house from above with the energy
+  of every panel, and below it a list that compares each with the best one of its
+  surface: today, yesterday, over 7 or 30 days. All panels are written in one
+  unit, Wh while the best one is below 1 kWh, then kWh, so that small differences
+  show. Tap a panel for its course of the day. On a phone a house with many
+  panels can be moved sideways. *Shade* maps what was
   learned about every panel: the direction of the sun from left to right, its
   height upwards. The larger the square, the more sun is blocked; hatched is not
   learned yet. *Forecast* shows today, tomorrow and how good the last 30 days

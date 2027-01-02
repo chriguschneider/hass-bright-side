@@ -24,3 +24,20 @@ export function clockIn(hass, time, short = false) {
   const parts = writer.formatToParts(time);
   return parts.filter((p) => !short || p.type !== 'dayPeriod').map((p) => p.value).join('').trim();
 }
+
+/**
+ * One unit for a whole set of energies in kWh, so that they can be compared,
+ * chosen by the best of them: { unit, digits, of(kwh) } with `of` giving the
+ * number in that unit, null staying null. The limits are those of the rounded
+ * number, so that nothing is ever written as 1000 Wh or 100.00 kWh.
+ */
+export function energyUnit(values) {
+  const best = Math.max(0, ...[...values].map((v) => v ?? 0));
+  const small = Math.round(best * 1000) < 1000;
+  const factor = small ? 1000 : 1;
+  return {
+    unit: small ? 'Wh' : 'kWh',
+    digits: small || Math.round(best * 100) >= 10_000 ? 0 : 2,
+    of: (kwh) => (kwh === null || kwh === undefined ? null : kwh * factor),
+  };
+}

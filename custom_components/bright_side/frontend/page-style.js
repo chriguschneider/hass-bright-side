@@ -182,18 +182,22 @@ export const PAGE_STYLE = `
   .surfaces { columns: 2 340px; column-gap: var(--bs-gap); margin-bottom: calc(-1 * var(--bs-gap)); }
   .surfaces .box { break-inside: avoid; margin-bottom: var(--bs-gap); padding-inline: 8px; }
   .surfaces .top { padding: 0 8px; }
-  .panel-row { display: grid; grid-template-columns: minmax(2.5em, max-content) minmax(40px, 1fr) 3.4em 3.2em 20px; align-items: center; gap: 8px; width: 100%;
+  .panel-row { display: grid; grid-template-columns: minmax(2.5em, max-content) minmax(40px, 1fr) 4.8em 3.2em 20px; align-items: center; gap: 8px; width: 100%;
     min-height: 44px; padding: 0 4px 0 8px; border: 0; border-radius: 8px; background: none; font: inherit; color: inherit; text-align: start;
     cursor: pointer; }
   /* A mark beside a name does not move the bar: lengths are compared. */
-  .box:has(.label .mark) .panel-row { grid-template-columns: minmax(3.5em, max-content) minmax(40px, 1fr) 3.4em 3.2em 20px; }
+  .box:has(.label .mark) .panel-row { grid-template-columns: minmax(3.5em, max-content) minmax(40px, 1fr) 4.8em 3.2em 20px; }
+  /* Every pixel of a phone counts for a house of many panels. */
+  :host(.small) .drawing { padding-inline: 8px; }
+  :host(.small) .drawing h2 { padding-inline: 8px; }
   .panel-row > .symbol { color: var(--secondary-text-color); }
   .label { display: flex; align-items: center; gap: 8px; max-width: 11em; }
   .label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .track { height: 8px; border-radius: 4px; background: var(--bs-soft); overflow: hidden; }
-  .track.none { visibility: hidden; }
-  .track.unknown { background: ${UNKNOWN}; }
-  .track s { display: block; height: 100%; border-radius: 4px; background: var(--bs-sun); }
+  /* Only those of the list: the house has tracks of its own. */
+  .panel-row .track { height: 8px; border-radius: 4px; background: var(--bs-soft); overflow: hidden; }
+  .panel-row .track.none { visibility: hidden; }
+  .panel-row .track.unknown { background: ${UNKNOWN}; }
+  .panel-row .track s { display: block; height: 100%; border-radius: 4px; background: var(--bs-sun); }
   .number { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .share { color: var(--secondary-text-color); }
 

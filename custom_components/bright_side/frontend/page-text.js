@@ -85,6 +85,7 @@ const EN = {
   // Yield
   period: 'Period',
   yesterday: 'Yesterday',
+  everyPanel: 'Every panel, in\u00a0{unit}',
   week: '7 days',
   month: '30 days',
   inAll: '{value}\u00a0kWh in all',
@@ -262,6 +263,7 @@ const DE = {
   viewForecast: 'Prognose',
   period: 'Zeitraum',
   yesterday: 'Gestern',
+  everyPanel: 'Jedes Panel, in\u00a0{unit}',
   week: '7 Tage',
   month: '30 Tage',
   inAll: 'zusammen {value}\u00a0kWh',

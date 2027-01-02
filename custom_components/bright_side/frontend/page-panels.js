@@ -1,8 +1,9 @@
-// A view of Solar: the energy of every panel, and its share of the best panel
-// of the same surface.
+// A view of Solar: the energy of every panel on the house and in a list, and its
+// share of the best panel of the same surface.
 
-import { languageOf } from './format.js';
+import { energyUnit, languageOf } from './format.js';
 import { mark } from './icons.js';
+import { House } from './page-house.js';
 import { arrow, choice, failure, keep, shapes } from './page-parts.js';
 import { loadPeriod, PERIODS, tableOf } from './page-periods.js';
 import { html } from './picture.js';
@@ -23,7 +24,10 @@ export class PanelsTab {
     this.about = html('p', { className: 'about', attributes: { role: 'status' } });
     this.table = html('div', { className: 'surfaces' });
     this.instead = html('div');
-    this.root = html('div', { className: 'stack' }, html('div', { className: 'bar-above' }, this.choice.root, this.about), this.instead, this.table);
+    this.house = new House(words, (key, opener) => page.card.openCell(key, opener));
+    this.title = html('h2');
+    this.drawing = html('section', { className: 'box drawing', hidden: true }, this.title, this.house.root);
+    this.root = html('div', { className: 'stack' }, html('div', { className: 'bar-above' }, this.choice.root, this.about), this.instead, this.drawing, this.table);
   }
 
   choose(period) {
@@ -62,7 +66,7 @@ export class PanelsTab {
 
   wait() {
     this.about.textContent = '';
-    this.table.hidden = true;
+    this.table.hidden = this.drawing.hidden = true;
     keep(this.instead, 'loading', () => [shapes(this.page.words, ['100%', '180px'], ['100%', '180px'])]);
   }
 
@@ -71,7 +75,7 @@ export class PanelsTab {
     const today = this.period === 'today';
     const { past } = this;
     const failed = Boolean(today ? insight.settled && !insight.day : past.failed);
-    this.table.hidden = failed;
+    this.table.hidden = this.drawing.hidden = failed;
     keep(this.instead, [failed, this.period], () => (!failed ? [] : [failure(words, {
       what: words(today ? 'noDay' : 'noPastError'), why: words('noDayWhy'), retry: () => (today ? card.retry() : this.load(this.period)),
     })]));
@@ -88,8 +92,8 @@ export class PanelsTab {
         ...(today || past.period === 'yesterday' ? [] : [words('daysWithValues', { count: past.days, all: PERIODS[past.period] })])];
     const text = said.join(' · ');
     if (this.about.textContent !== text) this.about.textContent = text;
-    // A panel of a month has other numbers than one of a winter morning.
-    const digits = Math.max(...[...kwh.values()].map((v) => v ?? 0), 0) >= 10 ? 1 : 2;
+    // One unit on the house and in the list, or nothing could be compared.
+    const { unit, digits, of } = energyUnit(kwh.values());
     const looks = new Set(today && insight.settled ? review.looks.map((l) => l.cell.key) : []);
     const shown = table.map(({ surface, total: sum, rows }) => ({
       name: surface.name,
@@ -97,28 +101,51 @@ export class PanelsTab {
       rows: rows.map(({ cell, kwh: value, share }) => ({
         key: cell.key,
         label: cell.label ?? words('whole'),
-        amount: number(value, digits),
+        amount: value === null ? '–' : `${number(of(value), digits)}\u00a0${unit}`,
+        written: number(of(value), digits),
         share: share === null ? null : Math.round(share * 100),
         unknown: value === null,
         look: looks.has(cell.key),
       })),
     }));
     keep(this.table, shown, () => shown.map((surface) => this.surface(surface)));
+    this.draw(shown, unit);
+  }
+
+  draw(shown, unit) {
+    const { insight, words, hass } = this.page;
+    const title = words('everyPanel', { unit });
+    if (this.title.textContent !== title) this.title.textContent = title;
+    const cells = new Map(shown.flatMap(({ name, rows }) => rows.map((row) => [row.key, {
+      text: row.written,
+      share: row.share === null ? null : row.share / 100,
+      state: row.unknown ? 'unknown' : row.look ? 'weak' : undefined,
+      label: this.said(name, row),
+    }])));
+    this.house.show({ plant: insight.plant, latitude: hass.config?.latitude, cells });
+  }
+
+  /** A panel in words, the same on the house and in the list. */
+  said(name, { label, amount, share, unknown, look }) {
+    const { words, number } = this.page;
+    return [
+      `${name} ${label}: ${unknown ? words('noData') : amount}`,
+      share === null ? null : words('ofBest', { value: number(share) }),
+      look ? words('looks') : null,
+    ].filter(Boolean).join(', ');
   }
 
   surface({ name, total, rows }) {
     const { words, number } = this.page;
     return html('section', { className: 'box' },
       html('div', { className: 'top' }, html('h2', { textContent: name }), html('span', { className: 'value', textContent: total })),
-      ...rows.map(({ key, label, amount, share, unknown, look }) => {
+      ...rows.map((panel) => {
+        const { key, label, amount, share, unknown, look } = panel;
         const fill = html('s');
         fill.style.width = `${share ?? 0}%`;
         const row = html('button', { type: 'button', className: 'panel-row', attributes: {
           'aria-haspopup': 'dialog',
-          'aria-label': [
-            `${name} ${label}: ${unknown ? words('noData') : `${amount}\u00a0kWh`}`, share === null ? null : words('ofBest', { value: number(share) }),
-            look ? words('looks') : null,
-          ].filter(Boolean).join(', '),
+          'aria-label': this.said(name, panel),
         } },
           html('span', { className: 'label' }, html('span', { textContent: label }), look ? mark('notice') : null),
           html('span', { className: unknown ? 'track unknown' : share === null ? 'track none' : 'track' }, fill),

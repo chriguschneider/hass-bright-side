@@ -11,6 +11,7 @@ release notes.
 
 ### Added
 
+- ***Solar → Yield* shows your house from above with the energy of every panel,** for today, yesterday, 7 and 30 days; tap a panel for its course of the day. The house and the list below it write all panels in the same unit, Wh while the best one is below 1 kWh and kWh with two decimals from then on (none from 100 kWh), so that the difference between two panels shows.
 - **The chart of the day shows what was forecast the evening before.** On *Today* and under *Solar → Forecast* there is now one bar per hour: the pale one is the forecast of the evening before, the full one beside it what was measured, and the dashed line the latest forecast. Pick an hour, with a finger or the arrow keys, to read its values. Today and tomorrow share their height and scale. The pale bars begin with the first evening on which Bright Side could keep the forecast. The line *Estimated this morning* left *Today*; the pop-up of the card keeps it.
 
 ### Changed

@@ -212,7 +212,7 @@ describe('a period of the past', () => {
     const tab = new PanelsTab({
       words: (key, values) => (values?.value === undefined ? key : `${key} ${values.value}`), number: (v) => String(v),
       hass: { callWS, config: { time_zone: 'UTC' }, locale: { language: 'en' } },
-      insight: { cells, settled: true, day: {}, values: { kwh: new Map() } }, review: { looks: [] },
+      insight: { plant: GABLE, cells, settled: true, day: {}, values: { kwh: new Map() } }, review: { looks: [] },
     });
     tab.choose('month');
     expect([tab.about.textContent, tab.table.hidden]).toEqual(['', true]);
@@ -242,7 +242,7 @@ describe('a period that cannot be read', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const page = {
       words: (key) => key, number: String, round: 1, hass: { callWS, config: { time_zone: 'UTC' }, locale: { language: 'en' } },
-      insight: { cells: cellsOf(STRINGS), settled: true, day: {}, values: { kwh: new Map() } }, review: { looks: [] },
+      insight: { plant: STRINGS, cells: cellsOf(STRINGS), settled: true, day: {}, values: { kwh: new Map() } }, review: { looks: [] },
     };
     const tab = new PanelsTab(page);
     const asked = async (what) => {
