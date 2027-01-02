@@ -382,6 +382,90 @@ def test_the_store_keeps_its_format() -> None:
     assert known(restored) == [0.3, 0.4, 0.5]
 
 
+# --- Accepted by the owner --------------------------------------------------
+
+
+def accepted(value: float) -> ShadingMap:
+    """A map in which the owner called today's ``value`` normal."""
+    shading = ShadingMap()
+    shading.learn(WHERE, "today", value)
+    assert shading.accept(WHERE, "today")
+    return shading
+
+
+def read_by_beta_3(stored: dict) -> dict[str, tuple[str, float, int, list[float]]]:
+    """The fields ``ShadingMap.from_dict`` of v0.1.0-beta.3 takes from a bin."""
+    return {
+        str(key): (
+            str(b["day"]),
+            float(b["total"]),
+            int(b["count"]),
+            [float(v) for v in b["history"]],
+        )
+        for key, b in stored.items()
+    }
+
+
+def test_an_accepted_bin_is_not_filled_from_the_past() -> None:
+    live = accepted(0.4)
+    before = live.as_dict()[KEY]
+    past = days("past", *PAST)
+    past.learn(Sun(90, 20), "a", 0.3)
+    past.learn(Sun(90, 20), "b", 0.3)
+    live.add_past(past)
+    assert live.as_dict()[KEY] == before
+    assert live.transmission(WHERE) == pytest.approx(0.4)
+    assert live.blocked()["9/3"] == pytest.approx(0.7)
+
+
+def test_accepted_after_the_past_it_counts_as_before() -> None:
+    live = ShadingMap()
+    live.add_past(days("past", *PAST))
+    live.learn(WHERE, "today", 0.9)
+    assert live.accept(WHERE, "today")
+    assert live.as_dict()[KEY]["history"] == [0.9, 0.9]
+    assert live.transmission(WHERE) == pytest.approx(0.9)
+
+
+def test_live_days_still_change_an_accepted_bin() -> None:
+    """A tree that was felled is noticed; the past stays out all the same."""
+    live = accepted(0.2)
+    for n in range(KEEP_DAYS):
+        live.learn(WHERE, f"live{n}", 1.0)
+    assert live.transmission(WHERE) == pytest.approx(1.0)
+    before = live.as_dict()
+    live.add_past(days("past", *PAST))
+    assert live.as_dict() == before
+
+
+def test_the_acceptance_is_stored() -> None:
+    restored = ShadingMap.from_dict(json.loads(json.dumps(accepted(0.4).as_dict())))
+    restored.add_past(days("past", *PAST))
+    assert restored.transmission(WHERE) == pytest.approx(0.4)
+    assert restored.as_dict() == accepted(0.4).as_dict()
+
+
+def test_a_refused_acceptance_leaves_no_mark() -> None:
+    live = days("live", 0.4)
+    assert not live.accept(WHERE, "today")
+    live.add_past(days("past", *PAST))
+    assert known(live) == [*PAST[-KEEP_DAYS:], 0.4]
+
+
+def test_accepted_without_a_mark_is_filled_as_before() -> None:
+    """What was stored before there was a mark."""
+    stored = {KEY: {"day": "today", "total": 0.4, "count": 1, "history": [0.4, 0.4]}}
+    live = ShadingMap.from_dict(stored)
+    assert live.as_dict() == stored
+    live.add_past(days("past", *PAST))
+    assert known(live) == [*PAST[-7:], 0.4, 0.4, 0.4]
+
+
+def test_an_earlier_version_reads_an_accepted_map() -> None:
+    stored = json.loads(json.dumps(accepted(0.4).as_dict()))
+    assert read_by_beta_3(stored) == {KEY: ("today", 0.4, 1, [0.4, 0.4])}
+
+
 def test_the_light_does_not_see_it() -> None:
     """ADR-0004: learned shade never feeds back."""
     past = learner()
