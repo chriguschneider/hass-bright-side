@@ -33,6 +33,7 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 )
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
+from custom_components.bright_side.battery_advice import _price, _source
 from custom_components.bright_side.const import DOMAIN
 from custom_components.bright_side.coordinator import ForecastEnergy
 from custom_components.bright_side.diagnostics import (
@@ -40,7 +41,7 @@ from custom_components.bright_side.diagnostics import (
 )
 from custom_components.bright_side.engine.energy_days import DayEnergy
 from custom_components.bright_side.engine.history import Day, History
-from custom_components.bright_side.flows import Sensors, _price_of
+from custom_components.bright_side.flows import Sensors, Setting, _price_of
 from custom_components.bright_side.house_energy import HouseEnergy
 
 from .conftest import PANELS, shine
@@ -845,6 +846,111 @@ def test_the_signature_follows_what_the_days_rest_on() -> None:
         assert Sensors.of(SIGNED | other).signature != of.signature
 
 
+# --- The suggestion for the battery (ADR-0016) ---------------------------------
+
+
+async def suggesting(
+    hass: HomeAssistant, entry: MockConfigEntry, **options: Any
+) -> dict[str, Any]:
+    """36 days of a house that uses 500 W, and a forecast."""
+    start, end = midnight(TODAY - 36 * ONE_DAY), midnight(TODAY)
+    record(hass, HOUSE, start, end, 500, fine=False)
+    record(hass, BATTERY, start, end, by_day(2000), fine=False)
+    given = SIGNED | {"house_power_entity": HOUSE} | options
+    await set_up(
+        hass, entry, {key: v for key, v in given.items() if v is not None}
+    )
+    sunny(entry)
+    state(hass, SOC, 100, "%")
+    state(hass, HOUSE, 500)
+    state(hass, BATTERY, 0)
+    state(hass, METER, 0)
+    return await answer(entry)
+
+
+async def test_show_says_nothing_about_a_suggestion(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    result = await suggesting(hass, config_entry)
+    assert "suggestion" not in result
+    assert "battery_mode" not in result["set"]
+
+
+async def test_a_fixed_price_to_sell_at_is_worth_it(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    events = async_capture_events(hass, EVENT_CALL_SERVICE)
+    result = await suggesting(
+        hass, config_entry, battery_mode="suggest", buy_price=0.2, sell_price=0.9
+    )
+    assert result["set"]["battery_mode"] == "suggest"
+    said = result["suggestion"]
+    assert said["state"] == "suggest"
+    assert said["gain"] > 0.2
+    assert {s["action"] for s in said["stretches"]} <= {"sell", "charge", "keep"}
+    assert len(said["stretches"]) <= 2
+    # Reading only.
+    assert not events
+
+
+async def test_flat_prices_leave_the_battery_alone(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    result = await suggesting(hass, config_entry, battery_mode="suggest")
+    assert result["suggestion"] == {
+        "state": "leave",
+        "missing": None,
+        "gain": None,
+        "stretches": [],
+        "prices": "fixed",
+    }
+
+
+async def test_a_price_from_a_sensor_needs_three_days(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    result = await suggesting(
+        hass,
+        config_entry,
+        battery_mode="suggest",
+        sell_price=None,
+        sell_price_entity=TARIFF,
+    )
+    assert result["suggestion"]["missing"] == "price_history"
+
+    # States of the five days before, then the next day asks anew.
+    for back in range(5, 0, -1):
+        freezer.move_to(midnight(TODAY - back * ONE_DAY) + HOUR * 0)
+        state(hass, TARIFF, 10 + back, "ct/kWh")
+        await async_wait_recording_done(hass)
+    freezer.move_to(NOON)
+    state(hass, TARIFF, 10, "ct/kWh")
+    await async_wait_recording_done(hass)
+    config_entry.runtime_data.energy._daily = None
+    said = (await answer(config_entry))["suggestion"]
+    assert said["state"] in ("leave", "suggest")
+
+
+@pytest.mark.parametrize(
+    ("options", "missing"),
+    [
+        ({"sell_price": None}, "prices"),
+        ({"battery_capacity": None}, "battery"),
+        ({"house_power_entity": None, "grid_power_entity": None}, "house"),
+    ],
+)
+async def test_what_is_missing_for_a_suggestion(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    options: dict,
+    missing: str,
+) -> None:
+    result = await suggesting(hass, config_entry, battery_mode="suggest", **options)
+    assert result["suggestion"]["missing"] == missing
+
+
 # --- Older days, with a fetch of the past -------------------------------------
 
 
@@ -1061,3 +1167,86 @@ async def test_a_fetch_tells_nothing_private(
     for text in (told, json.dumps(diagnostics, default=str)):
         for secret in ("secret", "717", str(round(24 * 717.1))):
             assert secret not in text
+
+
+# --- Prices the sensor names ahead (ADR-0016) ------------------------------------
+
+
+def listed(now_price: float = 10.0) -> dict[str, Any]:
+    """Hourly prices of today and tomorrow in ct, ``now_price`` in every hour today."""
+    start = midnight(TODAY).astimezone(UTC)
+    return {
+        "unit_of_measurement": "ct/kWh",
+        "prices": [
+            {
+                "start": (start + n * HOUR).isoformat(),
+                "price": now_price if n < 24 else 40.0,
+            }
+            for n in range(48)
+        ],
+    }
+
+
+@pytest.mark.parametrize(("state_now", "hours"), [("10.0", 34), ("12.0", 0)])
+async def test_known_prices_are_answered(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    state_now: str,
+    hours: int,
+) -> None:
+    freezer.move_to(NOON)
+    await set_up(
+        hass,
+        config_entry,
+        SIGNED | {"buy_price": None, "buy_price_entity": TARIFF},
+    )
+    hass.states.async_set(TARIFF, state_now, listed())
+    known = (await answer(config_entry))["known"]
+    # From 14:00 to the end of tomorrow; another state than the list says: none.
+    assert len(known) == hours
+    if hours:
+        # Converted like the state, and the fixed price of the other filled in.
+        assert known[0] == {
+            "start": "2026-06-21T13:00:00+00:00",
+            "buy": 0.1,
+            "sell": 0.1,
+        }
+        assert known[-1]["buy"] == 0.4
+
+
+async def test_a_suggestion_needs_no_week_when_the_prices_are_known(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    freezer.move_to(NOON)
+    result = await suggesting(
+        hass,
+        config_entry,
+        battery_mode="suggest",
+        buy_price=None,
+        buy_price_entity=TARIFF,
+    )
+    assert result["suggestion"]["missing"] == "prices" or result["suggestion"][
+        "missing"
+    ] == "price_history"
+
+    hass.states.async_set(TARIFF, "10.0", listed())
+    said = (await answer(config_entry))["suggestion"]
+    assert said["state"] in ("leave", "suggest")
+    assert said["prices"] == "known"
+
+
+def test_past_prices_only_stand_in_where_none_is_known() -> None:
+    at = midnight(TODAY).astimezone(UTC)
+    sensor = Setting(entity=TARIFF)
+    assert _price(sensor, 0.5, {at: 0.2}, {3: 0.9}, at, 3, False) == (0.2, "known")
+    assert _price(sensor, 0.5, {}, {3: 0.9}, at, 3, False) == (0.9, "past")
+    assert _price(sensor, 0.5, {at: 0.2}, {}, at, 3, True) == (0.5, None)
+    assert _price(Setting(fixed=0.3), None, {}, {}, at, 3, False) == (0.3, None)
+    assert [_source(s) for s in (set(), {"past"}, {"past", "known"})] == [
+        "fixed",
+        "past",
+        "mixed",
+    ]

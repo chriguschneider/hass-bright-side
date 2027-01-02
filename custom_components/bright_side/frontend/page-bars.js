@@ -112,7 +112,8 @@ function seriesOf(entries, series) {
  * beside each other as soon as one bar has both. `parts` are up to three
  * values on top of each other instead. `missing` hatches the bar: what is not
  * a number there is unknown, and never 0. `again` marks the bar as one that was
- * recalculated. `numbers: false` writes no values above the bars.
+ * recalculated. `ahead` draws a bar pale that is still to come, named by
+ * `series.expected`. `numbers: false` writes no values above the bars.
  *
  * `series` says what they are: { full, pale, parts: [] }, each { name, tone,
  * faded }, `tone` being 'sun', 'panel', 'moon', 'battery', 'grid', 'other' or
@@ -156,7 +157,7 @@ export function bars({
       const value = sizeOf(s.values[i]);
       // Side by side every series keeps its place, so that the bars line up.
       if (!value && !beside) return null;
-      const faded = s.faded || (pile && now !== null && i > now);
+      const faded = s.faded || entry.ahead || (pile && now !== null && i > now);
       const bar = html('i', { className: value ? `tone-${s.tone}${faded ? ' faded' : ''}` : '' });
       bar.style.height = percent(value / top);
       return bar;
@@ -214,8 +215,8 @@ export function bars({
     // From the bottom of a sum upwards; otherwise what is so before what it is compared with.
     ...(pile ? drawn : [...drawn].reverse()).filter((s) => s.keep || s.values.some((v) => sizeOf(v) > 0))
       .map((s) => key(`tone-${s.tone}${s.faded ? ' faded' : ''}`, s.name)),
-    // A sum is pale after now: that says more than a colour, and is named.
-    pile && now !== null && entries.some((_, i) => i > now && total(i) > 0) ? key('tone-other faded', series.expected?.name) : null,
+    // A bar to come is pale, which is named: a sum after now, or one that says so.
+    entries.some((e, i) => (e.ahead || (pile && now !== null && i > now)) && highest(i) > 0) ? key('tone-other faded', series.expected?.name) : null,
     lined ? key(`dashed tone-${line.tone ?? 'text'}`, line.name) : null,
     isKnown(threshold?.value) ? key('dotted', threshold.name) : null,
     entries.some((e) => e.missing) ? key('unknown', words('noData')) : null,

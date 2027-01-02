@@ -316,6 +316,13 @@ rule is in `engine/consumption.py` (ADR-0015).
   outlook of the battery has not been compared with a real one yet, and it leaves
   out losses.
 
+## The suggestion for the battery
+
+Not measured. The 10 % lost between storing and taking out, the threshold of
+0.20 of the currency and 5 %, and the 3 days a usual price and consumption need
+are choices on the cautious side (ADR-0016). What a suggestion would really have
+brought is not compared yet.
+
 ## The suggested efficiency
 
 It should not depend on the height of the sun. Replayed with hourly means of the

@@ -36,6 +36,17 @@ part and every value is null while it is not known**, never 0::
                  not at all.
                  left_over: {today, tomorrow}: exported from now until midnight,
                  and of all tomorrow}
+    suggestion   only there in the mode *suggest* (ADR-0016): {state: "suggest" |
+                 "leave" | "unknown", missing: null or house | battery | late |
+                 prices | forecast | usual | price_history, gain: money,
+                 prices (not with "unknown"): "fixed" | "known" | "past" |
+                 "mixed", where the prices to come are from, stretches:
+                 [{action: "keep" | "sell" | "charge", start, end, energy: Wh}]}.
+                 ``set.battery_mode`` is there then too.
+    known        what the price sensors name ahead in their attributes (ADR-0016),
+                 from the next hour to the end of tomorrow: [{start, buy, sell}],
+                 only hours one of them names; a fixed price is filled in. Empty
+                 where no list agrees with the state of its sensor.
     period       from start to end, both included, as in ``bright_side/history``:
                  {first: the first day there is, days: [{day, FLOW without sun,
                  cost, earned, saved}] without the days nothing is known of, and
@@ -68,8 +79,16 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.util import dt as dt_util
 
+from .battery_advice import PRICE_DAYS, Memo, Wanted, advice, daily_prices
 from .card import loaded_entry
-from .const import CONF_ENERGY, CONF_PLANT_COST, CONF_PLANT_SINCE, DOMAIN
+from .const import (
+    BATTERY_SUGGESTS,
+    CONF_BATTERY_MODE,
+    CONF_ENERGY,
+    CONF_PLANT_COST,
+    CONF_PLANT_SINCE,
+    DOMAIN,
+)
 from .engine.balance import Flow, total, total_flow
 from .engine.consumption import PAST_DAYS, Hours, Usual, usual
 from .engine.energy_days import DayEnergy, EnergyDays
@@ -80,11 +99,14 @@ from .flows import (
     Hour,
     Question,
     Sensors,
+    Setting,
     capacity,
+    coming_prices,
     flow_now,
     late,
     percent,
     price,
+    price_history,
     read_hours,
     reserve,
 )
@@ -137,6 +159,9 @@ class _Snapshot:
     days: EnergyDays
     start: date
     end: date
+    # None while nothing is to be suggested.
+    wanted: Wanted | None = None
+    memo: Memo | None = None
 
 
 def _local_day(at: datetime, zone: tzinfo) -> date:
@@ -279,7 +304,18 @@ def _sun_of(quarters: Mapping[datetime, float], start: datetime) -> float | None
     return sum(known) / 4 if len(known) == 4 else None
 
 
-def _expected(of: _Snapshot) -> dict[str, Any] | None:
+@dataclass(frozen=True, slots=True)
+class _Ahead:
+    """The hours from midnight to the end of tomorrow, and those still to come."""
+
+    usual: dict[date, Usual]
+    hours: list[datetime]
+    sun: dict[datetime, float | None]
+    house: dict[datetime, float | None]
+    coming: list[Coming]
+
+
+def _ahead(of: _Snapshot) -> _Ahead | None:
     if of.sensors.house_known is None:
         return None
     midnight, next_midnight, end = of.midnights
@@ -310,6 +346,20 @@ def _expected(of: _Snapshot) -> dict[str, Any] | None:
                 house=None if h is None else h * rest,
             )
         )
+    return _Ahead(days, hours, sun, house, coming)
+
+
+def _expected(of: _Snapshot, known: _Ahead | None) -> dict[str, Any] | None:
+    if known is None:
+        return None
+    midnight, next_midnight, end = of.midnights
+    days, hours, sun, house, coming = (
+        known.usual,
+        known.hours,
+        known.sun,
+        known.house,
+        known.coming,
+    )
     battery = _battery(of) if of.sensors.has_battery else None
     unknown = of.sensors.has_battery and battery is None
     ahead = outlook(battery, [] if unknown else coming)
@@ -356,6 +406,28 @@ def _expected(of: _Snapshot) -> dict[str, Any] | None:
     }
 
 
+def _known(
+    now: datetime,
+    end: datetime,
+    buy: tuple[Setting, Mapping[datetime, float]],
+    sell: tuple[Setting, Mapping[datetime, float]],
+) -> list[dict[str, Any]]:
+    """The hours after the running one that a price sensor names."""
+    hours = sorted(at for at in {*buy[1], *sell[1]} if now < at < end)
+    return [
+        {
+            "start": at.isoformat(),
+            **{
+                name: _round(
+                    known.get(at) if setting.entity else setting.fixed, 5
+                )
+                for name, (setting, known) in (("buy", buy), ("sell", sell))
+            },
+        }
+        for at in hours
+    ]
+
+
 def _period(of: _Snapshot, today: dict[str, Any] | None) -> dict[str, Any]:
     names = _VALUES
     days: list[dict[str, Any]] = []
@@ -383,11 +455,25 @@ def _period(of: _Snapshot, today: dict[str, Any] | None) -> dict[str, Any]:
 def _answer(of: _Snapshot) -> dict[str, Any]:
     """Everything that takes a while; no Home Assistant in here."""
     today = _today(of.today)
-    return {
+    ahead = _ahead(of)
+    answer = {
         "today": today,
-        "expected": _expected(of),
+        "expected": _expected(of, ahead),
         "period": _period(of, today),
     }
+    if of.wanted is not None:
+        answer["suggestion"] = advice(
+            of.wanted,
+            _battery(of),
+            None if ahead is None else ahead.coming,
+            []
+            if ahead is None
+            else [u.weekdays + u.recent for u in ahead.usual.values()],
+            of.now,
+            of.zone,
+            of.memo,
+        )
+    return answer
 
 
 def _paid_off(
@@ -420,6 +506,10 @@ class HouseEnergy:
         self._entry = entry
         given = entry.options.get(CONF_ENERGY, {})
         self.sensors = Sensors.of(given)
+        self._memo = Memo()
+        self.suggests = given.get(CONF_BATTERY_MODE) == BATTERY_SUGGESTS
+        # Prices of the days before, read once a day.
+        self._daily: tuple[date, dict[str, dict[int, float]]] | None = None
         self.plant_cost: float | None = given.get(CONF_PLANT_COST)
         since = given.get(CONF_PLANT_SINCE)
         self.plant_since = date.fromisoformat(since) if since else None
@@ -549,6 +639,42 @@ class HouseEnergy:
             self._today = key, hours
             return hours
 
+    async def _async_daily_prices(self, today: date) -> dict[str, dict[int, float]]:
+        """The usual price of every hour, of the prices that come from a sensor."""
+        if self._daily is not None and self._daily[0] == today:
+            return self._daily[1]
+        asked = {
+            name: setting
+            for name, setting in (
+                ("buy", self.sensors.buy),
+                ("sell", self.sensors.sell),
+            )
+            if setting.entity
+        }
+        if not asked or not self._entry.runtime_data.history.available:
+            return {}
+        start, end = (
+            dt_util.start_of_local_day(day).astimezone(UTC)
+            for day in (today - timedelta(days=PRICE_DAYS), today)
+        )
+        zone = dt_util.get_default_time_zone()
+
+        def read() -> dict[str, dict[int, float]]:
+            return {
+                name: daily_prices(
+                    price_history(self._hass, setting, start, end), start, end, zone
+                )
+                for name, setting in asked.items()
+            }
+
+        try:
+            daily = await get_instance(self._hass).async_add_executor_job(read)
+        except Exception as err:
+            self._log_failure(err)
+            return {}
+        self._daily = today, daily
+        return daily
+
     def _sun_expected(self) -> dict[datetime, float]:
         """The forecast of the plant by quarters of an hour, in W."""
         data = self._entry.runtime_data.coordinator.data
@@ -587,7 +713,9 @@ class HouseEnergy:
 
     def _set(self) -> dict[str, Any]:
         sensors = self.sensors
+        mode = {"battery_mode": BATTERY_SUGGESTS} if self.suggests else {}
         return {
+            **mode,
             "house": sensors.house_known,
             "grid": bool(sensors.grid.entities),
             "battery": bool(sensors.battery.entities),
@@ -641,6 +769,25 @@ class HouseEnergy:
             dt_util.start_of_local_day(today + timedelta(days=n)).astimezone(UTC)
             for n in range(3)
         )
+        behind = late(hass, sensors)
+        buy_known, sell_known = (
+            coming_prices(hass, setting, now)
+            for setting in (sensors.buy, sensors.sell)
+        )
+        wanted = None
+        if self.suggests and sensors.has_battery:
+            daily = await self._async_daily_prices(today)
+            wanted = Wanted(
+                buy=sensors.buy,
+                sell=sensors.sell,
+                buy_now=buy,
+                sell_now=sell,
+                buy_daily=daily.get("buy", {}),
+                sell_daily=daily.get("sell", {}),
+                late="percent" in behind,
+                buy_known=buy_known,
+                sell_known=sell_known,
+            )
         snapshot = _Snapshot(
             now=now,
             zone=dt_util.get_default_time_zone(),
@@ -655,6 +802,8 @@ class HouseEnergy:
             days=data.history.energies.copy(),
             start=start,
             end=end,
+            wanted=wanted,
+            memo=self._memo,
         )
         answer = await hass.async_add_executor_job(_answer, snapshot)
         return {
@@ -662,7 +811,7 @@ class HouseEnergy:
             "missing": [
                 part for part, (is_set, v) in asked.items() if is_set and v is None
             ],
-            "late": late(hass, sensors),
+            "late": behind,
             "statistics": statistics,
             "currency": hass.config.currency,
             "now": {
@@ -673,6 +822,12 @@ class HouseEnergy:
                 "buy": _round(buy, 5),
                 "sell": _round(sell, 5),
             },
+            "known": _known(
+                now,
+                midnights[2],
+                (sensors.buy, buy_known),
+                (sensors.sell, sell_known),
+            ),
             **answer,
             "paid_off": await self._async_paid_off(today),
         }

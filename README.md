@@ -236,6 +236,32 @@ the first time; check them. To take everything out again, empty the fields.
 Power sensors need statistics (`state_class: measurement`) for everything but the
 present moment.
 
+**A suggestion for the battery** is off until you choose *Suggest what to do* in
+the battery step. With both prices, *Energy* and *Today* then say when keeping,
+selling from the battery or charging it from the grid brings more than leaving it
+alone until the end of tomorrow, how much, and from when to when. It is said from
+0.20 of your currency and 5 % more, with 10 % losses counted. For the hours to
+come it takes the prices your sensor names ([below](#prices-known-ahead)), and
+only where there is none the usual one at that hour in the last 7 days; the line
+under the suggestion says which. It is a suggestion: nothing is switched.
+
+#### Prices known ahead
+
+Many price sensors carry the coming hours in their attributes. Bright Side reads
+them from the sensor you chose, with nothing to set up: *Energy* draws the rest
+of today pale and says when tomorrow is cheapest and dearest.
+
+- Read is any attribute that is a list of hours, half hours or quarter hours,
+  either objects with a start (such as `start`, `start_time`, `startsAt`,
+  `time`) and a price (such as `value`, `price`, `total`, `price_per_kwh`,
+  `value_inc_vat`), or pairs of time and price. The names of the attributes do
+  not matter. Quarter and half hours are averaged to the hour; an hour that is
+  not complete is left out.
+- The list has to agree with the sensor: its entry for now, or the mean of the
+  current hour, is the state. A list with another price or another unit (the
+  state in ct, the list in EUR) is left alone.
+- A list without times, such as 24 numbers, is not read.
+
 Bright Side only reads. Consumption, charge, prices and money stay in Home
 Assistant, and are neither in the logs nor in the diagnostics file you attach to
 an issue.
@@ -420,7 +446,8 @@ something.
   power was home-made, from sun and battery, and how much came from the grid;
   what the house used, beside what is usual on that weekday; how full the battery
   is, when it is full and how long it lasts; the prices by the hour when one of
-  them is a sensor; and what the plant earned and saved, what it still owes and
+  them is a sensor, with the [known hours to come](#prices-known-ahead) in pale;
+  and what the plant earned and saved, what it still owes and
   about when it is paid off. Today is shown by the hour, with what is expected
   until midnight in pale. Of past days only the sums are kept. A box without its
   sensors is not there, and one line tells an administrator what would add one.

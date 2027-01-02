@@ -11,8 +11,10 @@ release notes.
 
 ### Added
 
+- **Bright Side can suggest when to keep, sell or charge your battery.** Choose *Suggest what to do* in the battery step of the options. With a battery and both prices, *Energy* and *Today* then say in a sentence or two what is worth more than leaving the battery alone until the end of tomorrow, from when to when, how much and what it brings, or that it does best by itself. It is a suggestion only: nothing is switched.
 - **Older days bring house, grid and battery with them.** *Setup → History* now fetches them too, also if you set them up after an earlier fetch: run it once more. Where only hourly averages are left and one sensor counts both ways, bought and sold come out a little too small, and *Energy* says so. What those days cost stays unknown.
 - ***Today* shows the power right now and leads on.** With a sensor for house, grid or battery, *Now* says what the sun gives and how it divides into house, battery and grid, or where the power of the house comes from when the sun gives too little. Tiles for consumption, where the power comes from, the battery, the facades and the money of today lead to their tabs. The status says when the sun covers the whole house or the battery is empty. When at least 2 kWh will be left over tomorrow, *Needs you* says so with what that brings sold or used at home; *Done* hides it until the next day in that browser. It only reads, and without such a sensor *Today* stays as it was. A difference of under 5 % or 100 Wh to a usual day is written as about the same, here and on *Energy*.
+- **Prices that are known ahead show up.** If your price sensor carries the coming hours in its attributes, as many dynamic tariff integrations do, *Energy* draws the rest of today pale and says when tomorrow is cheapest and dearest. The suggestion for the battery uses these prices instead of guessing from the past week. Nothing to set up; where your sensor names none, everything stays as before.
 
 ### Changed
 

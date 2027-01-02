@@ -3,6 +3,7 @@
 // sensors is not there.
 
 import { mark, icon } from './icons.js';
+import { adviceOf } from './page-advice.js';
 import { bars, topOfScale } from './page-bars.js';
 import { dateIn } from './page-day.js';
 import { broughtKey, moneyOf, sentences, versusUsual, whenOf } from './page-energy.js';
@@ -141,12 +142,16 @@ export function tilesOf(page, answer, time = Date.now()) {
   }
 
   if (set.battery || set.percent) {
+    // A suggestion takes the place of the outlook; without one the tile stays.
+    // Where its prices are from is said on Energy.
+    const advice = adviceOf(page, answer, time);
+    const suggested = advice?.suggests ? `${advice.said} ${words('adviceNote')}` : null;
     if (set.percent) {
       const reserve = present.reserve;
       const drawn = hours.some((h) => isKnown(h.percent) || isKnown(h.percentExpected));
       const charging = isKnown(present.charged) && present.charged > (present.discharged ?? 0);
       tile('energy', 'battery', 'battery', 'batteryTitle', isKnown(present.percent) ? percentOf(number, present.percent) : '–',
-        sentences(isKnown(reserve) ? words('reserveKey', { value: number(reserve) }) : null,
+        suggested ?? sentences(isKnown(reserve) ? words('reserveKey', { value: number(reserve) }) : null,
           battery(page, answer, charging, time) || (isKnown(reserve) ? null : words('chargeNow'))),
         drawn ? {
           entries: hours.map((h) => ({ ...named(), full: h.percent, pale: h.percentExpected, missing: h.missing })),
@@ -154,7 +159,7 @@ export function tilesOf(page, answer, time = Date.now()) {
           threshold: reserve > 0 ? { value: reserve, text: '' } : null,
         } : null);
     } else {
-      tile('energy', 'battery', 'battery', 'batteryTitle', energy(sums?.discharged), sentences(words('fromBatterySoFar')));
+      tile('energy', 'battery', 'battery', 'batteryTitle', energy(sums?.discharged), suggested ?? sentences(words('fromBatterySoFar')));
     }
   }
 
