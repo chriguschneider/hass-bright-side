@@ -9,16 +9,38 @@ release notes.
 
 ## [Unreleased]
 
-### Added
+## [v0.1.0-beta.6] — 2027-01-02
 
-- **Bright Side can suggest when to keep, sell or charge your battery.** Choose *Suggest what to do* in the battery step of the options. With a battery and both prices, *Energy* and *Today* then say in a sentence or two what is worth more than leaving the battery alone until the end of tomorrow, from when to when, how much and what it brings, or that it does best by itself. It is a suggestion only: nothing is switched.
-- **Older days bring house, grid and battery with them.** *Setup → History* now fetches them too, also if you set them up after an earlier fetch: run it once more. Where only hourly averages are left and one sensor counts both ways, bought and sold come out a little too small, and *Energy* says so. What those days cost stays unknown.
-- ***Today* shows the power right now and leads on.** With a sensor for house, grid or battery, *Now* says what the sun gives and how it divides into house, battery and grid, or where the power of the house comes from when the sun gives too little. Tiles for consumption, where the power comes from, the battery, the facades and the money of today lead to their tabs. The status says when the sun covers the whole house or the battery is empty. When at least 2 kWh will be left over tomorrow, *Needs you* says so with what that brings sold or used at home; *Done* hides it until the next day in that browser. It only reads, and without such a sensor *Today* stays as it was. A difference of under 5 % or 100 Wh to a usual day is written as about the same, here and on *Energy*.
-- **Prices that are known ahead show up.** If your price sensor carries the coming hours in its attributes, as many dynamic tariff integrations do, *Energy* draws the rest of today pale and says when tomorrow is cheapest and dearest. The suggestion for the battery uses these prices instead of guessing from the past week. Nothing to set up; where your sensor names none, everything stays as before.
+![The page with an invented house. On top, on a computer: what the sun gives right now, where it goes, and tiles for the house, the battery, the facades and the money. Below, three phones: a suggestion to sell from the battery this evening, the prices of today with the known hours in pale, and a year of where the power came from.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/beta-6.png)
 
-### Changed
+**Bright Side can now suggest when to keep, sell or charge your battery.** *Today* shows the power right now, prices your sensor already knows show up ahead, and older days can now include your house, grid and battery.
 
-- Bright Side now writes what it has learned about shade to a file of its own, once an hour instead of every quarter of an hour, which is easier on an SD card.
+**This is a beta** for people who have panels facing at least two directions and like to test: in *Settings → Marketplace* (HACS before Home Assistant 2026.11) add `https://github.com/chriguschneider/hass-bright-side` under *Custom repositories*, choose *Include pre-releases* in the ⋮ menu of Bright Side and install or update it.
+
+**What you need to do:** restart Home Assistant after the update. For older days with house, grid and battery, run *Setup → History* on the page, also if you have fetched before. Check first that your sensors and their directions are right, as days once fetched are kept. For the battery suggestion, open *Settings → Devices & services → Bright Side → Configure* and choose *Suggest what to do* in the battery step; it needs the charge, capacity and power of the battery, both prices, a weather source and a few days of consumption. Everything you have set and what was learned stays.
+
+**Good to know:** when your sensors together say more than the house used, the share from the grid is still shown a little too small. Nothing is ever switched: Bright Side only reads and suggests.
+
+### Details
+
+#### Added
+
+- **A suggestion for your battery, if you want it.** *Energy* and *Today* say what brings more than leaving the battery alone until the end of tomorrow: keep, sell or charge from the grid, from when to when, how much and what it brings, or that it does best by itself. It is only said when it is worth it, and it is off until you choose it. It does not know what was charged from the grid earlier the same day.
+- **Prices that are known ahead.** If your price sensor carries the coming hours, as many dynamic tariffs do, *Energy* draws the rest of today in pale and says when tomorrow is cheapest and dearest. The suggestion uses these prices too. There is nothing to set up.
+- ***Today* shows the power right now.** *Now* says what the sun gives and where it goes, or where the power of the house comes from. Tiles lead to consumption, battery, facades and money. *Needs you* tells you when at least 2 kWh will be left over tomorrow. It needs a sensor for house, grid or battery; without one, *Today* stays as it was.
+- **Older days with house, grid and battery.** *Setup → History* now fetches them too. Their cost stays unknown. Where only hourly averages are left and one sensor counts both ways, bought and sold come out a little too small, and *Energy* says so.
+
+#### Changed
+
+- A difference of under 5 % or 100 Wh to a usual day is now written as about the same.
+
+#### Fixed
+
+- Over a week, month or year, *Energy* no longer says that your sensors do not fit together because of days it knows too little about.
+
+#### Under the hood
+
+- What Bright Side learns about shade is now written once an hour to a file of its own, which is easier on an SD card. If you go back to beta.5, the learned shade looks empty there; it is back with the next update.
 
 ## [v0.1.0-beta.5] — 2027-01-02
 
@@ -194,7 +216,8 @@ Needs Home Assistant 2026.2.0 or newer. Values, entity names and options may sti
 - Throttling is only noticed when a full battery causes it and battery charge, PV input and inverter output are configured.
 - Forecast and light are less accurate in winter; numbers are in [`docs/validation.md`](https://github.com/chriguschneider/hass-bright-side/blob/master/docs/validation.md).
 
-[Unreleased]: https://github.com/chriguschneider/hass-bright-side/compare/v0.1.0-beta.5...HEAD
+[Unreleased]: https://github.com/chriguschneider/hass-bright-side/compare/v0.1.0-beta.6...HEAD
+[v0.1.0-beta.6]: https://github.com/chriguschneider/hass-bright-side/releases/tag/v0.1.0-beta.6
 [v0.1.0-beta.5]: https://github.com/chriguschneider/hass-bright-side/releases/tag/v0.1.0-beta.5
 [v0.1.0-beta.4]: https://github.com/chriguschneider/hass-bright-side/releases/tag/v0.1.0-beta.4
 [v0.1.0-beta.3]: https://github.com/chriguschneider/hass-bright-side/releases/tag/v0.1.0-beta.3

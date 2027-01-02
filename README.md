@@ -215,8 +215,8 @@ Illuminance in lux cannot be converted to W/m² well enough for this check.
 ### House, grid, battery and prices
 
 Optional. The tabs *Today* and *Energy* of the [page in the sidebar](#page-in-the-sidebar)
-show it, and from the day you set it up Bright Side keeps what your house used,
-where that came from and what it cost.
+show it. Bright Side keeps what your house used, where that came from and what
+it cost, from 7 days before you set it up; *Setup → History* fetches older days.
 
 Open *Configure* on the integration page and switch on *Go on to house, grid,
 battery and prices*. Four short steps follow, and every field may stay empty:
@@ -237,7 +237,8 @@ Power sensors need statistics (`state_class: measurement`) for everything but th
 present moment.
 
 **A suggestion for the battery** is off until you choose *Suggest what to do* in
-the battery step. With both prices, *Energy* and *Today* then say when keeping,
+the battery step. With both prices, a weather source and at least 3 days of
+consumption, *Energy* and *Today* then say when keeping,
 selling from the battery or charging it from the grid brings more than leaving it
 alone until the end of tomorrow, how much, and from when to when. It is said from
 0.20 of your currency and 5 % more, with 10 % losses counted. For the hours to
@@ -428,7 +429,8 @@ something.
   are the course of the day and your house with one field per surface.
   With a sensor for [house, grid or battery](#house-grid-battery-and-prices),
   *Now* says what the sun gives and where it goes, or where the power comes from,
-  and tiles for consumption, battery, facades and money lead to their tabs. When
+  and tiles for consumption, sources, battery, facades and money lead to
+  their tabs. When
   at least 2 kWh will be left over tomorrow, *Needs you* says from about when and
   what it is worth; *Done* hides that until the next day, in this browser only.
 - **Solar** has three views. *Yield* shows what the plant delivered by day,
@@ -465,8 +467,9 @@ something.
 - **Setup → History** fetches older days, as far as the statistics of Home
   Assistant go, at most back to 1 January of the year before last. *Only from
   Home Assistant* sends nothing. *Fetch with old forecasts* asks first (see
-  [Weather forecast](#weather-forecast)) and needs a chosen weather source. House, grid
-  and battery of those days are fetched too if they are set up, without money.
+  [Weather forecast](#weather-forecast)) and needs a chosen weather source. House,
+  grid and battery come along if they are set up, without money; check their
+  sensors and directions first, as days once fetched are kept.
   Either way the shade is learned from the days from before Bright Side was
   added. What *Learn again* threw away does not come back; if you pressed it or
   *This is normal shade* before 0.1.0-beta.4, you may have to press it again
