@@ -624,6 +624,8 @@ describe('while the values of today are being read', () => {
   });
 });
 
+const widthOf = (text) => [...text].reduce((sum, c) => sum + (/[.,: ]/.test(c) ? 0.3 : 0.6), 0);
+
 describe('the house of Yield', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -707,5 +709,62 @@ describe('the house of Yield', () => {
       // It fits into its panel.
       expect(size * house.longest).toBeLessThanOrEqual(39.1);
     }
+  });
+
+  const sixty = (arrangement) => ({
+    ...EAST_WEST,
+    arrangement,
+    surfaces: EAST_WEST.surfaces.map((s) => ({ ...s, panels: count(30).map((label) => ({ label, power: `sensor.${s.id}_${label}` })) })),
+  });
+  const plants = { small: GABLE, automatic: sixty(), saved: sixty({ surfaces: { east_roof: { columns: 4 }, west_roof: { columns: 4 } } }) };
+  // Unknown, three figures of Wh, and the widest of kWh.
+  const energies = { unknown: null, short: 0.165, long: 12.34 };
+
+  for (const [plant, of] of Object.entries(plants)) {
+    for (const width of [300, 1100]) {
+      for (const [length, energy] of Object.entries(energies)) {
+        it(`never lays a number over a value: ${plant} plant, ${width} px, ${length} values`, () => {
+          const at = page(of, () => energy);
+          // A marked panel, whose corner the number has to keep clear of too.
+          at.review.looks = [{ cell: at.insight.cells[0] }];
+          const tab = shown(at);
+          const { house } = tab;
+          house.place.clientWidth = width;
+          house.fit();
+          const { root, cells: drawn } = house.picture;
+          const scale = Math.min(1.8, Math.max(width, parseFloat(root.style.minWidth) || 0) / house.picture.width);
+          const value = parseFloat(root.style.values['--value-size']);
+          const size = parseFloat(root.style.values['--id-size']);
+          expect(value * scale).toBeGreaterThanOrEqual(8.9);
+          if (root.classList.contains('unnumbered')) return;
+          expect(size * scale).toBeGreaterThanOrEqual(6);
+          for (const cell of drawn.values()) {
+            const number = cell.element.children.find((c) => c.attributes.class === 'id');
+            if (number.attributes.display === 'none') continue;
+            const own = parseFloat(number.style.values['--id-size']);
+            expect(own * scale).toBeGreaterThanOrEqual(6);
+            const line = Number(number.attributes.y);
+            const below = Number(cell.value.attributes.y);
+            expect(below - 0.8 * value - (line + 0.2 * size)).toBeGreaterThanOrEqual(1.4);
+            // The panel is 44 high and its value stands 11 above its lower edge.
+            expect(line - 0.8 * size).toBeGreaterThanOrEqual(below - 33 + 1.9);
+            // The corner begins 9.5 right of the middle, the panel ends 21 to either side.
+            const middle = Number(cell.value.attributes.x);
+            const half = (own * widthOf(number.textContent)) / 2;
+            const at = Number(number.attributes.x);
+            expect(at - half).toBeGreaterThanOrEqual(middle - 19.2);
+            expect(at + half).toBeLessThanOrEqual(middle + (cell.element.classList.contains('weak') ? 9.1 : 21));
+          }
+        });
+      }
+    }
+  }
+
+  it('drops the numbers before a value gets small, and keeps the names', () => {
+    const tab = shown(page(plants.saved, () => 0.165));
+    tab.house.place.clientWidth = 150;
+    tab.house.fit();
+    expect(tab.house.picture.root.classList.contains('unnumbered')).toBe(true);
+    expect(cellOf(tab, 'east_roof', '7').element.attributes['aria-label']).toMatch(/^East roof 7: /);
   });
 });

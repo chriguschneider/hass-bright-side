@@ -7,10 +7,23 @@ import { html, Picture, PICTURE_STYLE } from './picture.js';
 
 // Largest scale, as that of the house on the first tab.
 const LARGEST = 1.8;
-// The value of a panel: size in units, the pixels wanted and those it needs.
-const VALUE = { size: 14, readable: 11, least: 9 };
+// The value of a panel: size in units, the largest that suits its height, the
+// pixels wanted and those it needs.
+const VALUE = { size: 14, most: 20, readable: 11, least: 9 };
+// The number above it: its size in units at the most, and in pixels at the
+// least, as on every picture.
+const NUMBER = { size: 13, smallest: 6 };
+// A line of text reaches this far above and below its baseline, in font sizes.
+const ABOVE = 0.8;
+const BELOW = 0.2;
+// In units: what a number keeps free at the top of its panel. In a marked panel
+// it also keeps clear of the corner: how far it may reach to the right of the
+// middle, and to the left.
+const TOP_FREE = 2;
+const BEFORE_MARK = 9;
+const TO_EDGE = 19;
 // Widths of tabular figures and of what stands between them, in font sizes.
-const widthOf = (text) => [...text].reduce((sum, c) => sum + (/\d/.test(c) ? 0.6 : 0.3), 0);
+const widthOf = (text) => [...text].reduce((sum, c) => sum + (/[.,: ]/.test(c) ? 0.3 : 0.6), 0);
 
 // A panel without a share has nothing to compare with: no bar, not an empty one.
 const STYLE = `${PICTURE_STYLE}
@@ -47,9 +60,8 @@ export class House {
     if (drawn !== this.drawn) this.draw(plant, arrangement, latitude, drawn);
     this.picture.setCells(cells);
     for (const [key, { element }] of this.picture.cells) element.classList.toggle('lone', (cells.get(key)?.share ?? null) === null);
-    const longest = Math.max(1, ...[...cells.values()].map((c) => widthOf(c.text)));
-    if (longest === this.longest) return;
-    this.longest = longest;
+    this.longest = Math.max(1, ...[...cells.values()].map((c) => widthOf(c.text)));
+    // Also when only a corner came or went: a number has to keep clear of it.
     this.fit();
   }
 
@@ -75,7 +87,6 @@ export class House {
     this.size?.observe(this.place);
     // Somebody may stand on a panel while the house is drawn anew.
     picture.cells.get(focused)?.element.focus();
-    this.longest = 0;
   }
 
   /**
@@ -89,7 +100,7 @@ export class House {
     if (!picture || !width) return;
     // A panel is as wide as its bar and 10 units; 3 of them stay free.
     const room = Math.min(...[...picture.cells.values()].map((c) => c.room)) + 7;
-    const widest = room / this.longest;
+    const widest = Math.min(VALUE.most, room / this.longest);
     const least = Math.min(LARGEST, VALUE.least / widest);
     const drawn = Math.max(width, Math.ceil(least * picture.width));
     picture.root.style.minWidth = drawn > width ? `${drawn}px` : '';
@@ -98,5 +109,37 @@ export class House {
     const size = Math.min(Math.max(VALUE.size, VALUE.readable / scale), widest);
     picture.root.style.setProperty('--value-size', `${size.toFixed(1)}px`);
     picture.root.classList.remove('far');
+    this.placeNumbers(scale, Number(size.toFixed(1)));
+  }
+
+  /**
+   * The number of a panel gives way to its value: it stands above it without
+   * touching, smaller where the panel is not high enough for both, and not at
+   * all when it would be too small to read. Its name stays in the label.
+   */
+  placeNumbers(scale, value) {
+    const { picture } = this;
+    const cells = [...picture.cells.values()].map((cell) => ({
+      ...cell, number: [...cell.element.children].find((child) => child.getAttribute('class') === 'id'),
+    })).filter((cell) => cell.number);
+    if (!cells.length) return;
+    // A pixel between them at the least.
+    const gap = Math.max(1.5, 1 / scale);
+    // From the baseline of the value up to the top of the panel: 33 units.
+    const size = Math.floor(10 * Math.max(0, Math.min(NUMBER.size, Math.max(10.5, 9 / scale), 33 - ABOVE * value - gap - TOP_FREE))) / 10;
+    picture.root.style.setProperty('--id-size', `${size}px`);
+    picture.root.classList.toggle('unnumbered', size * scale < NUMBER.smallest);
+    for (const { element, number, value: written } of cells) {
+      // A number beside a corner moves over, and gets smaller only when that is not enough.
+      const marked = element.classList.contains('weak') || element.classList.contains('known');
+      const em = widthOf(number.textContent);
+      const own = marked ? Math.min(size, Math.floor((10 * (BEFORE_MARK + TO_EDGE)) / em) / 10) : size;
+      const over = marked ? Math.max(0, (own * em) / 2 - BEFORE_MARK) : 0;
+      number.setAttribute('x', Number(written.getAttribute('x')) - Math.ceil(10 * over) / 10);
+      number.style.setProperty('--id-size', `${own}px`);
+      number.setAttribute('display', own * scale < NUMBER.smallest ? 'none' : 'inline');
+      const above = Number(written.getAttribute('y')) - ABOVE * value - gap - BELOW * size;
+      number.setAttribute('y', Math.floor(10 * above) / 10);
+    }
   }
 }
