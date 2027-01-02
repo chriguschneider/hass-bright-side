@@ -367,6 +367,20 @@ export const PAGE_STYLE = `
   .stack .older { justify-self: start; }
   dialog.question p { overflow-wrap: anywhere; }
 
+  /* Energy: where it comes from beside what was used, the battery beside the prices, money below. */
+  .energy-boxes { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--bs-gap); }
+  .energy-boxes > .box { flex: 1 1 100%; min-width: 0; }
+  .energy-boxes > :is(.energy-share, .energy-battery) { flex: 2 1 600px; }
+  .energy-boxes > :is(.energy-consumption, .energy-prices) { flex: 1 1 280px; }
+  .course dl { margin-top: 8px; }
+  .course dd .quip { display: block; }
+  .course .stat .quip { display: block; font-size: 13px; }
+  .course .stat:has(.quip:not([hidden])) .say { min-height: 0; }
+  .course dl > div { flex-wrap: wrap; gap: 0 16px; }
+  .course dd { margin-inline-start: auto; }
+  .note-line { margin-top: 8px; }
+  .energy-hint a { color: var(--bs-act-text); }
+
   /* A phone held sideways has no height to give away. */
   @media (max-height: 480px) { header { position: static; } }
 `;

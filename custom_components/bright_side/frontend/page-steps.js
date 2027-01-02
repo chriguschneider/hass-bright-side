@@ -5,6 +5,8 @@
 import { isArranged } from './config.js';
 import { icon, mark } from './icons.js';
 import { isDrafted } from './page-arrange.js';
+import { hasEnergy } from './page-energy-model.js';
+import { groupsOf } from './page-energy-setup.js';
 import { SOURCES } from './page-inputs.js';
 import { box, lines } from './page-parts.js';
 import { html } from './picture.js';
@@ -52,6 +54,11 @@ export const STEPS = {
     parts: ['history'], needsRoof: true, symbol: 'history',
     done: ({ history }) => history.fetched,
     says: ({ history }) => history.since,
+  },
+  energy: {
+    parts: ['energy'], symbol: 'energy',
+    done: ({ energy }) => hasEnergy(energy?.set),
+    says: ({ energy, names }) => (hasEnergy(energy?.set) ? names(groupsOf(energy.set)) : ''),
   },
 };
 
@@ -151,7 +158,7 @@ export const stepOf = (words, current) => {
 /** The last one: what works now, what takes some days, and what is set. */
 export function summary(page, known, states, title) {
   const { words } = page;
-  const { plant, info } = known;
+  const { plant, info, energy } = known;
   const ready = roofed(plant);
   const source = Boolean(info?.forecast);
   title.textContent = words(ready ? 'setUp' : 'setUpNoRoof');
@@ -160,6 +167,7 @@ export function summary(page, known, states, title) {
     ...(ready ? ['nowPanels', 'nowHouse'] : []),
     ...(ready && source ? ['nowForecast'] : []),
     ...(ready && plant.facades?.length ? ['nowFacades'] : []),
+    ...(energy?.set.house ? ['nowEnergy'] : []),
   ];
   const later = ready ? ['laterVerdict', 'laterShade', ...(source ? ['laterHits'] : [])] : [];
   return [

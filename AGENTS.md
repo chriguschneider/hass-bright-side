@@ -162,6 +162,11 @@ custom_components/bright_side/
 │   ├── score.py         # hit rate and error of the forecast (ADR-0009)
 │   ├── caution.py       # cautious yield from days with a similar forecast
 │   ├── station.py       # light against a weather station (ADR-0010)
+│   ├── balance.py       # where the power of the house comes from (ADR-0015)
+│   ├── consumption.py   # what the house usually uses, by the hour
+│   ├── reserve.py       # what the next hours do to the battery, what is left over
+│   ├── money.py         # cost, earned, saved, and when the plant is paid off
+│   ├── energy_days.py   # house, grid, battery and money of every day, as kept
 │   └── plant.py         # puts it all together: Plant.evaluate()
 ├── sources/             # weather sources (ADR-0005)
 │   ├── open_meteo.py    # forecasts, only after opt-in (ADR-0006)
@@ -178,6 +183,10 @@ custom_components/bright_side/
 ├── arrangement.py       # the arrangement of the house, checked and stored once (ADR-0012)
 ├── history.py           # stores the history, fills and fetches it (ADR-0014)
 ├── energy.py            # forecast for the Energy dashboard (ADR-0008)
+├── energy_dashboard.py  # what that dashboard already knows, to fill in a form (ADR-0015)
+├── readings.py          # what a sensor says right now, in W
+├── flows.py             # house, grid, battery and prices, now and from statistics (ADR-0015)
+├── house_energy.py      # reads and remembers them, and answers bright_side/energy
 ├── diagnostics.py       # redacted diagnostics download
 ├── const.py             # DOMAIN, VERSION, constants
 ├── frontend/            # the card and the page: plain ES modules, no build step
@@ -203,7 +212,7 @@ custom_components/bright_side/
 │   ├── format.js        # numbers and times of the person who looks
 │   ├── text.js          # English and German
 │   ├── bright-side-page.js         # the page: tabs, addresses, the card on it
-│   ├── page-today.js / page-solar.js / page-weather.js / page-setup.js  # one tab each
+│   ├── page-today.js / page-solar.js / page-energy.js / page-weather.js / page-setup.js  # one tab each
 │   ├── page-panels.js / page-shade.js / page-forecast.js  # the views of page-solar.js: Yield, Shade, Forecast
 │   ├── page-paged.js    # what the views with periods share: paging, reading, the box of bars
 │   ├── page-arrange.js  # the area of the setup that arranges the house
@@ -214,6 +223,7 @@ custom_components/bright_side/
 │   ├── page-house.js    # the house with one value per panel
 │   ├── page-panel-box.js  # everything about one panel, under Shade and Yield
 │   ├── page-review.js / page-periods.js / page-course.js / page-sky.js  # what the tabs show, pure
+│   ├── page-energy-model.js / page-energy-setup.js  # what Energy and its area of the setup say, pure
 │   └── page-parts.js / page-day.js / page-form.js / page-style.js / page-text.js  # boxes, the chart of a day, form, looks, texts
 ├── brand/               # icon.png, icon@2x.png
 ├── strings.json / translations/

@@ -9,7 +9,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
-from . import arrangement, card, history, page
+from . import arrangement, card, history, house_energy, page
 from .const import CONF_PANELS, DOMAIN, SUBENTRY_SURFACE
 from .coordinator import (
     IntegrationConfigEntry,
@@ -39,6 +39,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     await card.async_register(hass)
     page.async_register(hass)
     history.async_register(hass)
+    house_energy.async_register(hass)
     add_extra_js_url(hass, hass.data[card.CARD_URL])
     return True
 
@@ -53,7 +54,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: IntegrationConfigEntry) 
     arranged = arrangement.Arrangement(hass, entry)
     await arranged.async_load()
     entry.runtime_data = IntegrationData(
-        coordinator=coordinator, arrangement=arranged, history=kept
+        coordinator=coordinator,
+        arrangement=arranged,
+        history=kept,
+        energy=house_energy.HouseEnergy(hass, entry),
     )
 
     create_devices(hass, entry)

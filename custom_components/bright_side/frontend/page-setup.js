@@ -5,11 +5,14 @@
 //
 // On top of the list is whether what the calculation needs arrives. Here the
 // roofs and the facades are set up, the house is arranged, the weather source and
-// the station are chosen and older days are fetched.
+// the station are chosen and older days are fetched. What is set for the energy of
+// the house is shown.
 
 import { isArranged } from './config.js';
 import { saveOptions } from './flow.js';
 import { icon } from './icons.js';
+import { namesOf } from './page-energy.js';
+import { EnergyArea, groupsOf } from './page-energy-setup.js';
 import { Arrange, isDrafted } from './page-arrange.js';
 import { HistoryArea } from './page-history.js';
 import { InputState, SOURCES, StationArea, WeatherArea } from './page-inputs.js';
@@ -19,7 +22,7 @@ import { SurfacesArea } from './page-surfaces.js';
 import { html, quipped, svg } from './picture.js';
 
 /** The areas in the order of all pages of this family: what it is about first. */
-export const AREAS = { arrange: 'house', surfaces: 'panels', weather: 'weather', station: 'station', history: 'history' };
+export const AREAS = { arrange: 'house', surfaces: 'panels', weather: 'weather', station: 'station', energy: 'energy', history: 'history' };
 
 // How long the sheet laughs before its text is blacked out, in milliseconds.
 const LAUGH = 800;
@@ -51,7 +54,7 @@ export class SetupTab {
     this.list = html('section', { className: 'box areas' });
     this.inputs = new InputState(page);
     // Those that read and write for themselves while they are open.
-    this.parts = { surfaces: new SurfacesArea(page), weather: new WeatherArea(page), station: new StationArea(page), history: new HistoryArea(page) };
+    this.parts = { surfaces: new SurfacesArea(page), weather: new WeatherArea(page), station: new StationArea(page), energy: new EnergyArea(page), history: new HistoryArea(page) };
     const { words, admin } = page;
     this.about = box(words('thisPage'),
       admin ? toggle({
@@ -148,15 +151,15 @@ export class SetupTab {
 
   /** What the steps read their state from. */
   get known() {
-    const { words, info, plant } = this.page;
-    return { plant, info, words, history: this.parts.history, count: (count, key) => words(count === 1 ? key : `${key}s`, { count }) };
+    const { words, info, plant, energy } = this.page;
+    return { plant, info, energy, words, names: (parts) => namesOf(this.page, parts), history: this.parts.history, count: (count, key) => words(count === 1 ? key : `${key}s`, { count }) };
   }
 
   /** Step by step without a step: go on at the first one that is open, once that can be told. */
   resume() {
     const { page } = this;
-    const { words, info, failed } = page;
-    if ((info === undefined && !failed) || !this.parts.history.peekedOnce) {
+    const { words, info, energy, failed } = page;
+    if (((info === undefined || energy === undefined) && !failed) || !this.parts.history.peekedOnce) {
       this.leave();
       [this.area, this.step, this.thing, this.active] = [undefined, undefined, undefined, []];
       keep(this.root, 'resume', () => [html('div', { className: 'stack' }, shapes(words, ['100%', '44px'], ['100%', '140px']))]);
@@ -231,7 +234,7 @@ export class SetupTab {
     keep(this.bar, marks, () => [bar(page, step, states, this.visited)]);
     if (step === 'done') {
       // Drawn anew only when something it says has changed: a link keeps the focus.
-      const said = [...marks, Object.values(STEPS).map((s) => s.says(known)), Boolean(known.info?.forecast), plant.facades?.length ?? 0, plant.surfaces.length];
+      const said = [...marks, Object.values(STEPS).map((s) => s.says(known)), Boolean(known.info?.forecast), Boolean(known.energy?.set.house), plant.facades?.length ?? 0, plant.surfaces.length];
       keep(this.host, said, () => summary(page, known, states, this.title));
       return;
     }
@@ -281,6 +284,12 @@ export class SetupTab {
         .filter(([count]) => count).map(([count, key]) => words(count === 1 ? key : `${key}s`, { count })).join(', '),
       weather: () => (!info ? '' : source ?? words('notChosen')),
       station: () => (!info ? '' : words(info.station ? 'chosen' : 'notChosen')),
+      energy: () => {
+        const { energy } = this.page;
+        if (!energy) return '';
+        const parts = groupsOf(energy.set);
+        return parts.length ? namesOf(this.page, parts) : words('notChosen');
+      },
       history: () => this.parts.history.since,
     }[area]();
   }

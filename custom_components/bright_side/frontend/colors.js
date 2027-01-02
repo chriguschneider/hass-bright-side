@@ -10,6 +10,8 @@ export const COLORS = `
     --bs-panel: var(--bright-side-panel-color, #44739e);
     --bs-on-panel: var(--bright-side-panel-text-color, #fff);
     --bs-yield: var(--bright-side-yield-color, #ff9800);
+    --bs-battery: var(--bright-side-battery-color, #44739e);
+    --bs-grid: var(--bright-side-grid-color, #90a0ab);
     --bs-disc: var(--bright-side-sun-color, #ffd700);
     --bs-ring: var(--bright-side-sun-ring-color, #ff9800);
     --bs-sun: var(--bright-side-light-color, #ff9800);

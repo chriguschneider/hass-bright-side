@@ -196,23 +196,31 @@ export class Course {
     this.title = html('h2');
     this.value = html('b', { className: 'number' });
     this.text = html('span', { className: 'say' });
-    this.stat = html('p', { className: 'stat' }, this.value, this.text);
+    this.aside = html('span', { className: 'quip', hidden: true });
+    this.stat = html('p', { className: 'stat' }, this.value, this.text, this.aside);
     this.chart = html('div');
     this.root = html('section', { className: 'box course', hidden: true }, this.title, this.stat, this.chart);
   }
 
   /**
    * `items`: [{ key, label, name, value, before, missing, again, says }], the
-   * energies in kWh. `summary`: { value, text } as long as no bar is picked.
+   * energies in kWh. With `parts` a bar is a sum of them and `value` its total.
+   * `shown` is written for a picked bar in place of the value with its unit.
+   * `line`, `threshold` and `top` are those of `bars`, in kWh like the items.
+   * `summary`: { value, text } as long as no bar is picked, `quip` beside it.
    * `series` are those of `bars`; `before` is drawn where it has a `pale`.
    * `unit` is like `energyUnit` returns it, without it the one that fits.
    * `empty` is said when there is nothing to draw and `summary.total` is there.
    * `instead`: a bar without a measured value names `before`, if nothing is missing.
    */
-  show({ title, summary, items, series, beside, now = null, current = null, unit = null, numbers = true, instead = false, label, empty }) {
+  show({
+    title, summary, items, series, beside, now = null, current = null, unit = null, numbers = true, instead = false, label, empty,
+    line = null, threshold = null, top = null, quip = null,
+  }) {
     const { words, number } = this.page;
     if (this.title.textContent !== title) this.title.textContent = title;
     this.summary = summary;
+    this.quip = quip;
     const drawn = items.some((i) => isKnown(i.value) || isKnown(i.before));
     const fit = unit ?? energyUnit(items.flatMap((i) => [i.value, i.before]));
     const most = Math.max(0, ...items.flatMap((i) => [fit.of(i.value) ?? 0, fit.of(i.before) ?? 0]));
@@ -221,14 +229,18 @@ export class Course {
     this.says = items.map((i) => {
       // Of a bar without a measured value the forecast says most, if nothing is missing.
       const value = i.value ?? (instead && !i.missing ? i.before : null);
-      return { key: i.key, value: isKnown(value) ? `${write(fit.of(value))}\u00a0${fit.unit}` : '–', text: i.says.filter(Boolean).join(' · ') };
+      const shown = i.shown ?? (isKnown(value) ? `${write(fit.of(value))}\u00a0${fit.unit}` : '–');
+      return { key: i.key, value: shown, text: i.says.filter(Boolean).join(' · ') };
     });
     const picture = {
       entries: items.map((i) => ({
-        label: i.label, name: i.name, full: fit.of(i.value), pale: series.pale ? fit.of(i.before) : null,
+        label: i.label, name: i.name,
+        ...(i.parts ? { parts: i.parts.map((v) => fit.of(v)) } : { full: fit.of(i.value), pale: series.pale ? fit.of(i.before) : null }),
         missing: i.missing, current: i.key === current, again: i.again,
       })),
       series, beside, now, numbers, unit: fit.unit, label,
+      ...(line ? { line: { ...line, values: line.values.map((v) => fit.of(v)) } } : {}),
+      ...(threshold ? { threshold } : {}), ...(top === null ? {} : { top }),
     };
     // A period without any value says so once, above.
     keep(this.chart, [picture, drawn, digits], () => {
@@ -255,5 +267,8 @@ export class Course {
     const said = this.says.find((s) => s.key === this.picked) ?? this.summary;
     this.value.textContent = said.value;
     this.text.textContent = said.text;
+    // The joke belongs to the sentence of the whole, not to a picked bar.
+    this.aside.textContent = this.quip ?? '';
+    this.aside.hidden = !this.quip || said !== this.summary;
   }
 }

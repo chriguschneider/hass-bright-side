@@ -44,6 +44,8 @@ export const BARS_STYLE = `
   .bars .tone-moon { --tone: var(--bs-moon); }
   .bars .tone-other { --tone: var(--secondary-text-color); }
   .bars .tone-text { --tone: var(--primary-text-color); }
+  .bars .tone-battery { --tone: var(--bs-battery); }
+  .bars .tone-grid { --tone: var(--bs-grid); }
   .bars i[class*='tone-'] { background: var(--tone); }
   .bars i.faded { opacity: 0.38; }
   .bars svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
@@ -113,8 +115,9 @@ function seriesOf(entries, series) {
  * recalculated. `numbers: false` writes no values above the bars.
  *
  * `series` says what they are: { full, pale, parts: [] }, each { name, tone,
- * faded }, `tone` being 'sun', 'panel', 'moon', 'other' or 'text'. Without a
- * name there is no entry in the legend.
+ * faded }, `tone` being 'sun', 'panel', 'moon', 'battery', 'grid', 'other' or
+ * 'text'. Without a name there is no entry in the legend. `series.expected` names
+ * the pale bars of a sum that come after `now`.
  * `line`: { values, name, tone }, dashed over the bars.
  * `threshold`: { value, name, text }, dotted, with its value.
  * `top` is the value at the upper edge, for charts that share a scale. With
@@ -211,6 +214,8 @@ export function bars({
     // From the bottom of a sum upwards; otherwise what is so before what it is compared with.
     ...(pile ? drawn : [...drawn].reverse()).filter((s) => s.keep || s.values.some((v) => sizeOf(v) > 0))
       .map((s) => key(`tone-${s.tone}${s.faded ? ' faded' : ''}`, s.name)),
+    // A sum is pale after now: that says more than a colour, and is named.
+    pile && now !== null && entries.some((_, i) => i > now && total(i) > 0) ? key('tone-other faded', series.expected?.name) : null,
     lined ? key(`dashed tone-${line.tone ?? 'text'}`, line.name) : null,
     isKnown(threshold?.value) ? key('dotted', threshold.name) : null,
     entries.some((e) => e.missing) ? key('unknown', words('noData')) : null,

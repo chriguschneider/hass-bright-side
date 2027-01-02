@@ -105,7 +105,8 @@ Copy `custom_components/bright_side/` into your Home Assistant
 
 *Setup* on the page has two views of the same settings, *Overview* and *Step by
 step*. A new plant without a roof opens step by step: roofs, the sensors of the
-panels, the house, facades, weather and station, and older days. Every step is
+panels, the house, facades, weather and station, older days, and the energy of
+the house. Every step is
 saved at once and can be left out and caught up with later; the bar says which
 are done, left out or open, and coming back opens the first open one. Done is
 read from the plant, also when it was set somewhere else; only what you left out
@@ -210,6 +211,34 @@ compared. The station has its own clouds, so a few percent are normal; a
 difference that stays large day after day points at a wrong efficiency or
 horizon. Nothing is downloaded, and the station never changes the light.
 Illuminance in lux cannot be converted to W/m² well enough for this check.
+
+### House, grid, battery and prices
+
+Optional. The tab *Energy* of the [page in the sidebar](#page-in-the-sidebar)
+shows it, and from the day you set it up Bright Side keeps what your house used,
+where that came from and what it cost.
+
+Open *Configure* on the integration page and switch on *Go on to house, grid,
+battery and prices*. Four short steps follow, and every field may stay empty:
+
+- **House:** its power. Without such a sensor it is calculated from sun, grid and
+  battery.
+- **Grid** and **battery:** one sensor that is positive one way and negative the
+  other, or one sensor for each way. Bright Side shows what your sensors say right
+  now and asks what a positive value means.
+- **Battery:** also its charge in percent, what can be used of it, and the reserve
+  it does not go below.
+- **Prices:** what a kWh costs and brings, each as a number or a sensor; also what
+  the plant cost and since when it runs.
+
+Where your Energy dashboard already names suitable sensors, they are filled in
+the first time; check them. To take everything out again, empty the fields.
+Power sensors need statistics (`state_class: measurement`) for everything but the
+present moment.
+
+Bright Side only reads. Consumption, charge, prices and money stay in Home
+Assistant, and are neither in the logs nor in the diagnostics file you attach to
+an issue.
 
 ### Entities
 
@@ -345,6 +374,8 @@ Card and page follow the light or dark theme by themselves. A theme can set its 
 | `bright-side-panel-color` | Panels, and in lighter tones all that rests | `#44739E` |
 | `bright-side-panel-text-color` | Numbers on the panels | `#FFFFFF` |
 | `bright-side-yield-color` | Bar in a panel | `#FF9800` |
+| `bright-side-battery-color` | On the page the power of the battery | `#44739E` |
+| `bright-side-grid-color` | On the page the power of the grid, and the buying price | `#90A0AB` |
 | `bright-side-light-color` | Day so far, energy, facades in the sun | `#FF9800` |
 | `bright-side-sun-color` | The sun | `#FFD700` |
 | `bright-side-sun-ring-color` | The ring around it | `#FF9800` |
@@ -410,6 +441,17 @@ something.
   covers the last 30 days: how far off on average, how many days were within
   25 %, how many more than 25 % off, which do not count and why, and the
   tendency. Recalculated days never count there.
+- **Energy** is there with the first sensor for house, grid or battery (see
+  [House, grid, battery and prices](#house-grid-battery-and-prices)). It pages
+  through days, weeks, months and years like *Yield*. It says which share of the
+  power was home-made, from sun and battery, and how much came from the grid;
+  what the house used, beside what is usual on that weekday; how full the battery
+  is, when it is full and how long it lasts; the prices by the hour when one of
+  them is a sensor; and what the plant earned and saved, what it still owes and
+  about when it is paid off. Today is shown by the hour, with what is expected
+  until midnight in pale. Of past days only the sums are kept. A box without its
+  sensors is not there, and one line tells an administrator what would add one.
+  The page only reads.
 - **Weather** is there when the plant has a facade. One box per facade shows the
   direct sun on it now, its hours of today and one sentence: shade now, shade
   later today from about when to when, or leave it open. *Shade now* is what the
@@ -434,6 +476,8 @@ something.
   sensors* adds, changes and takes out roofs, their panels and facades. When a new
   sensor takes the place of an old one, say so: the panel then keeps its learned
   shade and its past days. Before anything learned is lost, a question says what.
+  *House, grid, battery and prices* says what is set and what has no value, and
+  leads to the settings of the integration.
   Beside it you can take the page out of the sidebar again.
 - **Setup → History** fetches older days, back to 1 January of the year before
   last, as far as the statistics of Home Assistant go. *Only from Home
