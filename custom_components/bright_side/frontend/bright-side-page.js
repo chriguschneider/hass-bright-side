@@ -140,6 +140,19 @@ export class BrightSidePage extends Base {
     return this.card.insight;
   }
 
+  /** To Solar → Yield, with this panel chosen. */
+  showPanel(key) {
+    this.wanted = key;
+    this.navigate(this.address('solar'));
+  }
+
+  /** A panel somebody set aside leaves the list at once, before the answer that says so. */
+  leaveOut({ surface, label }) {
+    const { info } = this;
+    const needs = info?.needs?.filter((n) => n.surface !== surface.id || n.panel !== label);
+    if (needs && needs.length < info.needs.length) this.info = { ...info, needs, compared: info.compared - 1 };
+  }
+
   navigate(path) {
     history.pushState(null, '', path);
     window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } }));
@@ -351,13 +364,13 @@ export class BrightSidePage extends Base {
     this.review = insight && this.judge(insight);
     // Before the day is there the present alone would be judged.
     this.count = insight?.settled ? this.review.looks.length : 0;
-    this.quips = Boolean(insight) && mayQuip(this.info, this.review, insight.values, {
+    this.quips = Boolean(insight) && mayQuip(this.info, this.review, {
       settled: insight.settled, missing: !insight.day, offline: this.lost,
     });
     this.card.setQuips?.(this.quips);
-    // What "Needs you" names as weak; a panel that is silent has its own sign.
-    this.card.setWeak?.(insight?.settled ? this.review.looks.filter((look) => !look.silent).map((look) => look.cell.key) : []);
-    this.card.setListed?.(insight?.settled ? this.review.looks.map((look) => look.cell.key) : []);
+    const listed = insight?.settled ? this.review.looks.map((look) => look.cell.key) : [];
+    this.card.setWeak?.(listed);
+    this.card.setListed?.(listed);
     this.showTabs();
     if (!insight) return void this.showTrouble(trouble);
     // After midnight the curve is that of yesterday.
@@ -368,10 +381,9 @@ export class BrightSidePage extends Base {
     tab.update();
   }
 
-  /** Which panels need a look: for the first tab and the number on it. */
+  /** Which panels need somebody: for the first tab, Yield and the number on the tab. */
   judge(insight) {
-    const faults = new Map(insight.plant.surfaces.map((s) => [s.id, this._hass.states[s.weak_panel]?.attributes?.panels ?? []]));
-    return reviewOf(insight, faults, this._hass.config ?? {});
+    return reviewOf(insight, this.info, this._hass.config ?? {});
   }
 
   /** Without a house the page says why, in every tab, and where to change it. */

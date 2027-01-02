@@ -161,7 +161,7 @@ function today() {
   const card = { highlight: vi.fn(), mayAccept: () => false, openCell: vi.fn(), question: () => null };
   const page = { words: pageTextFor('en'), number: String, clock: String, admin: false, small: false, quips: false, card };
   const tab = new TodayTab(page);
-  tab.fillLooks([weak, cells[2]].map((cell) => ({ cell, now: true, time: 0, own: 1, best: { value: 9, cell } })));
+  tab.fillLooks([weak, cells[2]].map((cell) => ({ cell, kind: 'weak', loss: 0.6 })));
   const rows = [...tab.listed.values()];
   const lit = () => [card.highlight.mock.lastCall?.[0] ?? null, rows.map((r) => r.classList.contains('spot'))];
   return { tab, card, rows, lit };

@@ -338,12 +338,15 @@ Off by default. Go to *Settings → Devices & services → Bright Side → Confi
 and turn on *Show in the sidebar*. Everybody who is signed in can open the page,
 only administrators can change something.
 
-- **Today** begins with a verdict: do all panels run well? One that delivered
-  clearly less than its neighbours for half an hour, without a known shade, is
-  listed under *Needs you*, and so is one that does not report although it is
-  light. At night before sunrise and on dark days there is no
-  verdict. In the first weeks panels in a shade that is not learned yet show up
-  here on sunny days; if that shade is normal, say so. Beside it are the card
+- **Today** begins with how things are: how many panels run well, that the sun
+  has set, or that no shade is learned yet. *Needs you* lists only what somebody
+  can act on, judged over several days: a panel that has delivered nothing for
+  three days while its neighbours did, and one that has been weak for days
+  without a known shade. A weak hour or a shadow of the morning is not listed.
+  Each row says what to check. *Show panel* opens it under *Solar*;
+  administrators can choose *Ask again in a week*, and *Normal shade* while the
+  sun is on the panel. It takes three days with values before there is a
+  verdict, and a single panel has none. Beside it are the card
   with your house, the course of the day and which data is there. The number on
   the tab is that of the entries under *Needs you*. The house there has one field
   per surface with its name and its energy of today. The bar in it says how much

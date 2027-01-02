@@ -85,6 +85,9 @@ export class PanelsTab {
   }
 
   update() {
+    // The panel that "Needs you" leads to is chosen in today's numbers.
+    const { wanted } = this.page;
+    if (wanted) Object.assign(this, { kind: 'day', offset: 0, missed: null, picked: null });
     const { period, today, key } = this.chosen();
     const { round } = this.page;
     const fresh = (what) => what?.key === key && what.round === round;
@@ -97,6 +100,16 @@ export class PanelsTab {
     // or when the page reads everything anew.
     if (!fresh(this.data) && !fresh(this.asked) && !fresh(this.missed)) this.load(period, today, key);
     this.show();
+    if (wanted) this.open(wanted);
+  }
+
+  /** Choose a panel: its pop-up, and its row below it. */
+  open(key) {
+    this.page.wanted = null;
+    const row = this.table.querySelector(`[data-focus="${CSS.escape(key)}"]`);
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: 'center' });
+    this.page.card.openCell(key, row);
   }
 
   /** Ask for a period; the values shown stay until the answer is there. */
