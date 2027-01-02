@@ -9,6 +9,12 @@ release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **Bright Side can suggest when to keep, sell or charge your battery.** Choose *Suggest what to do* in the battery step of the options. With a battery and both prices, *Energy* and *Today* then say in a sentence or two what is worth more than leaving the battery alone until the end of tomorrow, from when to when, how much and what it brings, or that it does best by itself. It is a suggestion only: nothing is switched.
+- **Older days bring house, grid and battery with them.** *Setup → History* now fetches them too, also if you set them up after an earlier fetch: run it once more. Where only hourly averages are left and one sensor counts both ways, bought and sold come out a little too small, and *Energy* says so. What those days cost stays unknown.
+- ***Today* shows the power right now and leads on.** With a sensor for house, grid or battery, *Now* says what the sun gives and how it divides into house, battery and grid, or where the power of the house comes from when the sun gives too little. Tiles for consumption, where the power comes from, the battery, the facades and the money of today lead to their tabs. The status says when the sun covers the whole house or the battery is empty. When at least 2 kWh will be left over tomorrow, *Needs you* says so with what that brings sold or used at home; *Done* hides it until the next day in that browser. It only reads, and without such a sensor *Today* stays as it was. A difference of under 5 % or 100 Wh to a usual day is written as about the same, here and on *Energy*.
+
 ## [v0.1.0-beta.5] — 2027-01-02
 
 ![The page with an invented house. On top, on a computer: where the power of the last 30 days came from, what the house used, what the battery gave and what the plant earned and saved. Below, three phones: today by the hour with the rest of the day expected in pale, the setup step by step, and a roof that is changed on the page.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/beta-5.png)
@@ -25,9 +31,9 @@ release notes.
 
 #### Added
 
-- **Bright Side can suggest when to keep, sell or charge your battery.** Choose *Suggest what to do* in the battery step of the options. With a battery and both prices, *Energy* and *Today* then say in a sentence or two what is worth more than leaving the battery alone until the end of tomorrow, from when to when, how much and what it brings, or that it does best by itself. It is a suggestion only: nothing is switched.
-- **Older days bring house, grid and battery with them.** *Setup → History* now fetches them too, also if you set them up after an earlier fetch: run it once more. Where only hourly averages are left and one sensor counts both ways, bought and sold come out a little too small, and *Energy* says so. What those days cost stays unknown.
-- ***Today* shows the power right now and leads on.** With a sensor for house, grid or battery, *Now* says what the sun gives and how it divides into house, battery and grid, or where the power of the house comes from when the sun gives too little. Tiles for consumption, where the power comes from, the battery, the facades and the money of today lead to their tabs. The status says when the sun covers the whole house or the battery is empty. When at least 2 kWh will be left over tomorrow, *Needs you* says so with what that brings sold or used at home; *Done* hides it until the next day in that browser. It only reads, and without such a sensor *Today* stays as it was. A difference of under 5 % or 100 Wh to a usual day is written as about the same, here and on *Energy*.
+<<<<<<< HEAD
+=======
+>>>>>>> claude/156-energy-past
 - **A new tab *Energy* shows where the power of your house comes from.** For a day, a week, a month or a year: the share that was home-made from sun and battery, what came from the grid, what the house used compared with a usual day, the battery, the prices and the money, with what the plant still owes. Today is by the hour, with the rest of the day expected in pale, when the battery is full and how long it lasts. It appears with the first sensor for house, grid or battery, each box only with its sensors, and it only reads. *Setup* says what is set.
 - **You can tell Bright Side about your house, grid, battery and prices.** From the last week before you set it up, Bright Side keeps what your house used, where that came from and what it cost. Under *Settings → Devices & services → Bright Side → Configure*, switch on *Go on to house, grid, battery and prices*. Every sensor is optional, and what a positive value means is asked while you see what your sensors say. Bright Side only reads, and none of it gets into logs or diagnostics.
 - **Set up Bright Side step by step, on the page.** *Setup* now has two views of the same settings, *Overview* and *Step by step*: roofs, panel sensors, the house, facades, weather, older days and the energy of the house, one after the other. Every step is saved at once, can be left out and caught up with, and the last one says what works now and what takes a few days. A new plant without a roof starts there.
