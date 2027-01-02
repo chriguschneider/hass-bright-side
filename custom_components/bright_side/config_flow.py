@@ -15,13 +15,15 @@ from homeassistant.config_entries import (
     SubentryFlowResult,
 )
 from homeassistant.const import (
+    ATTR_UNIT_OF_MEASUREMENT,
     CONF_NAME,
     PERCENTAGE,
     Platform,
     UnitOfEnergy,
+    UnitOfIrradiance,
     UnitOfPower,
 )
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import (
     BooleanSelector,
@@ -307,6 +309,23 @@ def _energy_errors(user_input: dict[str, Any]) -> dict[str, str]:
     return {}
 
 
+def _station_errors(
+    hass: HomeAssistant, user_input: dict[str, Any], stored: str | None = None
+) -> dict[str, str]:
+    """A station that is chosen has to measure in W/m² (ADR-0010).
+
+    The selector only filters what its own list shows. A station that is
+    already ``stored`` must not keep anybody from changing another option.
+    """
+    station = user_input.get(CONF_STATION)
+    if station in (None, stored) or (state := hass.states.get(station)) is None:
+        return {}
+    unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+    if unit in (None, UnitOfIrradiance.WATTS_PER_SQUARE_METER):
+        return {}
+    return {CONF_STATION: "station_unit"}
+
+
 def _surface_errors(user_input: dict[str, Any]) -> tuple[dict[str, str], str]:
     """Return the errors and the offending horizon line."""
     if user_input.get(CONF_PEAK_POWER, 0) < MIN_PEAK_POWER:
@@ -333,7 +352,10 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Ask for the optional sensors of the plant."""
         errors: dict[str, str] = {}
-        if user_input is not None and not (errors := _plant_errors(user_input)):
+        if user_input is not None and not (
+            errors := _plant_errors(user_input)
+            or _station_errors(self.hass, user_input)
+        ):
             return self.async_create_entry(
                 title="Bright Side", data={}, options=user_input
             )
@@ -373,7 +395,11 @@ class IntegrationOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         """Show the options, and lead to what has steps of its own."""
         errors: dict[str, str] = {}
-        if user_input is not None and not (errors := _plant_errors(user_input)):
+        stored = self.config_entry.options.get(CONF_STATION)
+        if user_input is not None and not (
+            errors := _plant_errors(user_input)
+            or _station_errors(self.hass, user_input, stored)
+        ):
             self._options = dict(user_input)
             # Not in this form, so it must not get lost with it.
             if energy := self.config_entry.options.get(CONF_ENERGY):

@@ -33,6 +33,9 @@ export const BARS_STYLE = `
   .bars .pile > i { flex: none; width: 100%; border-radius: 0; }
   .bars .pile > i.last { border-radius: 3px 3px 0 0; }
   .bars .column.unknown, .bars .bar-legend .unknown { background: ${HATCH}; }
+  /* A line below the axis, so that it shows however narrow the bars are. */
+  .bars .column.again::after { content: ''; position: absolute; left: 8%; right: 8%; bottom: -5px; height: 3px; background: var(--secondary-text-color); }
+  .bars .bar-legend i.again { height: 3px; border-radius: 0; background: var(--secondary-text-color); }
   .bars .column > b { position: absolute; left: -10px; right: -10px; margin-bottom: 3px; text-align: center; color: var(--secondary-text-color);
     font-size: 12px; font-weight: 400; line-height: 1.2; white-space: nowrap; pointer-events: none; }
   .bars.reading .column:not(.read) { opacity: 0.4; }
@@ -106,7 +109,8 @@ function seriesOf(entries, series) {
  * `full` is what is so, `pale` what is expected or compared with; they stand
  * beside each other as soon as one bar has both. `parts` are up to three
  * values on top of each other instead. `missing` hatches the bar: what is not
- * a number there is unknown, and never 0.
+ * a number there is unknown, and never 0. `again` marks the bar as one that was
+ * recalculated. `numbers: false` writes no values above the bars.
  *
  * `series` says what they are: { full, pale, parts: [] }, each { name, tone,
  * faded }, `tone` being 'sun', 'panel', 'moon', 'other' or 'text'. Without a
@@ -127,7 +131,7 @@ function seriesOf(entries, series) {
  */
 export function bars({
   entries, series = {}, line = null, threshold = null, now = null, unit = '', small = false, onPick = () => {},
-  label = '', write = inNumbers, words = textFor('en'), top: given = null, beside: both = false, picked: first = null,
+  label = '', write = inNumbers, words = textFor('en'), top: given = null, beside: both = false, picked: first = null, numbers = true,
 }) {
   const count = entries.length;
   const pile = entries.some((e) => e.parts?.length);
@@ -142,7 +146,7 @@ export function bars({
   const withUnit = (value) => [write(value), unit].filter(Boolean).join('\u00a0');
   const current = entries.findIndex((e) => e.current);
   // A line would run through the numbers above the bars.
-  const values = count <= VALUES && !lined;
+  const values = numbers && count <= VALUES && !lined;
 
   const columns = entries.map((entry, i) => {
     const pieces = drawn.map((s) => {
@@ -155,7 +159,7 @@ export function bars({
       return bar;
     }).filter(Boolean);
     if (pile && pieces.length) pieces.at(-1).className += ' last';
-    const column = html('span', { className: `column${pile ? ' pile' : ''}${entry.missing ? ' unknown' : ''}` }, ...pieces);
+    const column = html('span', { className: `column${pile ? ' pile' : ''}${entry.missing ? ' unknown' : ''}${entry.again ? ' again' : ''}` }, ...pieces);
     const said = pile ? (entry.missing || !entry.parts?.some(isKnown) ? null : total(i)) : [entry.full, entry.missing ? null : entry.pale].find(isKnown);
     if (values && isKnown(said)) {
       const number = html('b', { textContent: write(said) });
@@ -210,6 +214,7 @@ export function bars({
     lined ? key(`dashed tone-${line.tone ?? 'text'}`, line.name) : null,
     isKnown(threshold?.value) ? key('dotted', threshold.name) : null,
     entries.some((e) => e.missing) ? key('unknown', words('noData')) : null,
+    entries.some((e) => e.again) ? key('again', words('recalculated')) : null,
   ].filter(Boolean);
 
   // Everything in words, for who does not see the bars.
@@ -219,7 +224,7 @@ export function bars({
   const rows = entries.map((entry, i) => {
     // A bar of which nothing at all is known says so, whatever the series are.
     const cells = heads.length ? heads.map((s) => cell(entry, s.values[i])) : [cell(entry, null)];
-    return { name: entry.name ?? entry.label, cells };
+    return { name: [entry.name ?? entry.label, entry.again ? words('recalculated') : null].filter(Boolean).join(', '), cells };
   });
   const head = (textContent, scope) => html('th', { textContent, attributes: { scope } });
   // In a box of its own: a table is never narrower than what it holds.

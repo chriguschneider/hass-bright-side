@@ -15,6 +15,7 @@ from custom_components.bright_side.const import (
     CONF_FORECAST_SOURCE,
     CONF_NO_HUMOUR,
     CONF_SIDEBAR,
+    CONF_STATION,
     CONF_STATION_CADENCE,
     CONF_UPDATE_INTERVAL,
     SOURCE_NONE,
@@ -92,3 +93,52 @@ async def test_options_reject_out_of_range(
             result["flow_id"], {CONF_UPDATE_INTERVAL: 0}
         )
     assert sunny_plant.options == before
+
+
+STATION = "sensor.hill"
+
+
+@pytest.mark.parametrize(
+    ("unit", "taken"),
+    [("W/m²", True), (None, True), ("lx", False), ("BTU/(h⋅ft²)", False)],
+)
+async def test_a_station_has_to_measure_in_watts(
+    hass: HomeAssistant, sunny_plant: MockConfigEntry, unit: str | None, taken: bool
+) -> None:
+    """The selector does not check what it filters, so the flow does (ADR-0010)."""
+    attributes = {"unit_of_measurement": unit} if unit else {}
+    hass.states.async_set(STATION, "8000", attributes)
+    before = dict(sunny_plant.options)
+    result = await hass.config_entries.options.async_init(sunny_plant.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_UPDATE_INTERVAL: 5, CONF_STATION: STATION}
+    )
+    if taken:
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        assert sunny_plant.options[CONF_STATION] == STATION
+        return
+    assert result["errors"] == {CONF_STATION: "station_unit"}
+    assert sunny_plant.options == before
+    # The same form takes another answer.
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_UPDATE_INTERVAL: 5}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_a_stored_station_does_not_block_the_other_options(
+    hass: HomeAssistant, sunny_plant: MockConfigEntry
+) -> None:
+    """Also one that stopped measuring in W/m², or is not there at the moment."""
+    options = {CONF_UPDATE_INTERVAL: 5, CONF_STATION: STATION}
+    for unit in (None, "lx"):
+        if unit:
+            hass.states.async_set(STATION, "8000", {"unit_of_measurement": unit})
+        options[CONF_UPDATE_INTERVAL] += 1
+        result = await hass.config_entries.options.async_init(sunny_plant.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], options
+        )
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+    assert sunny_plant.options[CONF_UPDATE_INTERVAL] == 7

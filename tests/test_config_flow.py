@@ -49,6 +49,15 @@ async def test_half_filled_groups_are_refused(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
+async def test_a_light_sensor_is_refused_as_station(hass: HomeAssistant) -> None:
+    hass.states.async_set("sensor.terrace", "8000", {"unit_of_measurement": "lx"})
+    result = await _start(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"station_entity": "sensor.terrace"}
+    )
+    assert result["errors"] == {"station_entity": "station_unit"}
+
+
 async def test_second_entry_is_refused(hass: HomeAssistant) -> None:
     first = await _start(hass)
     await hass.config_entries.flow.async_configure(first["flow_id"], {})

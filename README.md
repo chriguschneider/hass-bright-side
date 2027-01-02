@@ -120,8 +120,8 @@ point, direction and height in degrees.
 
 ### Weather forecast
 
-Optional, and off by default. In the options (*Configure*) choose
-**Open-Meteo** or **MeteoSwiss** as the weather forecast. Bright Side then reads
+Optional, and off by default. Choose **Open-Meteo** or **MeteoSwiss** on the page
+under *Setup → Weather forecast*, or in the options (*Configure*). Bright Side then reads
 a forecast of global and diffuse radiation once an hour, at a minute of its
 own. Everything that measures keeps working without it.
 
@@ -174,8 +174,9 @@ own. Everything that measures keeps working without it.
 
 Optional. The comparison is a check of your setup: a station that measures the
 sunlight on its own shows whether the efficiency and horizon of your surfaces
-are right. Choose a sensor with the global radiation of a station nearby as
-*Weather station*, in W/m², from any integration. Bright Side compares its own
+are right. Choose a sensor with the global radiation of a station nearby, in
+W/m², from any integration: on the page under *Setup → Check against a station*,
+or as *Weather station* in the options. A light sensor in lux is refused. Bright Side compares its own
 light with it and shows the difference of today so far and of yesterday in
 percent; positive means the panels saw more light.
 
@@ -381,7 +382,7 @@ only administrators can change something.
   administrators can choose *Ask again in a week*, and *Normal shade* while the
   sun is on the panel. It takes three days with values before there is a
   verdict, and a single panel has none. Beside it are the card
-  with your house, the course of the day and which data is there. The number on
+  with your house and the course of the day. The number on
   the tab is that of the entries under *Needs you*. The house there has one field
   per surface with its name and its energy of today. The bar in it says how much
   of what the whole day should bring is there already; without a weather forecast
@@ -402,11 +403,22 @@ only administrators can change something.
   show. Tap a panel for its course of the day. On a phone a house with many
   panels can be moved sideways. The last 35 days are stored from the start; the
   arrow back ends where nothing is stored, and a panel whose sensor has no
-  statistics is named. *Shade* maps what was
-  learned about every panel: the direction of the sun from left to right, its
-  height upwards. The larger the square, the more sun is blocked; hatched is not
-  learned yet. *Forecast* shows today, tomorrow and how good the last 30 days
-  were.
+  statistics is named. *Shade* shows your
+  house with one number per panel: the share of the direct sun it misses over a
+  cloudless year. A pale number is not fully known yet, as less than half of that
+  sun has been learned. Tap a panel for the box below or beside the house: how it
+  is, from when to when it is in the shade today, its energy of today, the best
+  panel of the surface and a map of the sky, with the direction of the sun from
+  left to right and its height upwards. The larger the square, the more sun is
+  blocked; hatched is not learned yet. Administrators can there say *This is
+  normal shade* or *Learn again*. The same box opens under *Yield* for a panel
+  that *Show panel* under *Needs you* leads to. *Forecast* pages like *Yield* through days, weeks, months and
+  years, one day ahead at most: the pale bar is the forecast of the evening
+  before, the full one what was measured. Days recalculated later from old
+  weather forecasts are marked. Beside it, *How good was the forecast?* always
+  covers the last 30 days: how far off on average, how many days were within
+  25 %, how many more than 25 % off, which do not count and why, and the
+  tendency. Recalculated days never count there.
 - **Weather** is there when the plant has a facade. One box per facade shows the
   direct sun on it now, its hours of today and one sentence: shade now, shade
   later today from about when to when, or leave it open. *Shade now* is what the
@@ -417,15 +429,17 @@ only administrators can change something.
 - **The chart of the day** is the same on *Today* and under *Forecast*, with a bar
   per hour. The full bar is what was measured, the pale one beside it the
   forecast of the evening before, the dashed line the latest forecast. Tomorrow
-  has no full bars yet; its pale ones are the forecast as it is now. Both days
+  has the dashed line only, as its evening before is not over yet. Both days
   share height and scale. Pick an hour, by touch, mouse or the arrow keys, to
   read its values. The pale bars are missing while there is no forecast of the
   evening before, as on the first day.
-- **Setup** is there for administrators only. It lists what can be set and says
-  how it is. *Arrange the house* puts panels, dormers and chimneys in their place
+- **Setup** is there for administrators only. At the top it says whether the
+  panels, the weather forecast and the station deliver. Below it lists what can be
+  set and says how it is. *Arrange the house* puts panels, dormers and chimneys in their place
   and adds facades, for the page and for every card that has no arrangement of its
-  own. Surfaces, forecast and weather station lead to the settings of the
-  integration. Beside it you can take the page out of the sidebar again.
+  own. *Weather forecast* and *Check against a station* are chosen there and saved
+  at once; before Open-Meteo is chosen, a question says what is sent. Surfaces and
+  facades lead to the settings of the integration. Beside it you can take the page out of the sidebar again.
 - **Setup → History** fetches older days, back to 1 January of the year before
   last, as far as the statistics of Home Assistant go. *Only from Home
   Assistant* starts at once and nothing leaves the house. *Fetch with old

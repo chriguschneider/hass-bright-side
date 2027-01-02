@@ -187,7 +187,7 @@ describe('what came of a button on the first tab', () => {
     const cell = { key: 'a', label: '1.1', surface: { name: 'Roof' } };
     const page = { words: textFor('en'), update: vi.fn(), card: { correct: async () => ({ ok: true, text: 'Stored.' }) } };
     const tab = new TodayTab(page);
-    for (const name of ['fillVerdict', 'fillLooks', 'fillDay', 'fillData']) tab[name] = vi.fn();
+    for (const name of ['fillVerdict', 'fillLooks', 'fillDay']) tab[name] = vi.fn();
     Object.assign(page, { insight: { values: {}, cells: [] }, review: { looks: [] } });
     return { tab, cell };
   };
@@ -408,9 +408,9 @@ describe('the setup', () => {
     const page = {
       words: pageTextFor('en'), admin: true, area: null, plantId: null, number: String,
       go: (href, textContent, focus) => Object.assign(new FakeElement('a'), { href, textContent, focusName: focus }),
-      address: (tab, plantId, area) => `/${[tab, area].filter(Boolean).join('/')}`, navigate: vi.fn(), card: { arrange: vi.fn() },
-      hass: {}, info: { forecast: { source: 'open_meteo' }, station: null },
-      insight: { plant: { ...GABLE, entry_id: 'setup', arrangement } },
+      address: (tab, plantId, area) => `/${[tab, area].filter(Boolean).join('/')}`, navigate: vi.fn(), card: { arrange: vi.fn() }, review: { reports: 0, mute: false },
+      hass: { states: {} }, info: { forecast: { source: 'open_meteo' }, station: null },
+      insight: { plant: { ...GABLE, entry_id: 'setup', arrangement }, cells: [], values: { up: true } },
     };
     const tab = new SetupTab(page);
     tab.update();
@@ -424,7 +424,7 @@ describe('the setup', () => {
     expect(said[0]).toMatch(/^Arrange the house Placed automatically/);
     expect(said[1]).toMatch(/^Surfaces and sensors \d surfaces, \d+ panels/);
     expect(said[2]).toMatch(/^Weather forecast Open-Meteo/);
-    expect(said[3]).toMatch(/^Weather station not chosen/);
+    expect(said[3]).toMatch(/^Check against a station not chosen/);
   });
 
   it('keeps an arrangement that is not saved on the way through the other areas', () => {
