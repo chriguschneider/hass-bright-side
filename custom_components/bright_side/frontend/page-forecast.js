@@ -138,7 +138,7 @@ export class ForecastTab extends PagedView {
           : words(again ? 'dayAgain' : 'dayForecast', { value: this.amount(forecast) });
     const title = `${words('dayTitle')} · ${this.nameOf(view)}`;
     this.course.show({
-      title, items, unit: KWH, numbers: false,
+      title, items, unit: KWH, numbers: false, instead: true,
       summary: { total, value: total === null ? '–' : this.amount(total), text },
       series: { full: { name: words('measured') }, ...(chosen ? { pale: { name: words('eveningForecast') } } : {}) },
       beside: chosen,
@@ -193,6 +193,7 @@ export class ForecastTab extends PagedView {
       summary: this.summed(view, values, forecasts, today, ready, chosen),
       series: { full: { name: words('measured') }, ...(chosen ? { pale: { name: words('eveningForecast') } } : {}) },
       beside: chosen,
+      instead: true,
       current: year ? (view.offset ? null : today.slice(0, 7)) : today,
       // Above two bars nobody would know of which one a number is.
       numbers: !chosen,
