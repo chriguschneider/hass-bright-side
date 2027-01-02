@@ -124,8 +124,8 @@ _FINE = 300
 _FINE_READY = 20
 _MONEY = ("cost", "earned", "saved")
 # Of how a day is put together (``engine/balance.py``). Another number here reads
-# the last days anew. 2: what came from the grid is not cut.
-_RULES = 2
+# the last days anew. 3: what came from the grid is not cut.
+_RULES = 3
 # What is kept of a day as a number of Wh or of money; not the mark.
 _VALUES = tuple(f.name for f in fields(DayEnergy) if f.name != "rough")
 

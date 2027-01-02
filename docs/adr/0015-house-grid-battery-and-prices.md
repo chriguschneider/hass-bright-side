@@ -120,8 +120,7 @@ name of one of these sensors.
 - `energy` becomes an `after_dependency`, for the suggestions only.
 - A sensor that is renamed has to be chosen again, like the other sensors in the
   options.
-- Tariffs that know the prices of tomorrow are not read yet; that belongs to the
-  suggestion for the battery (stage 4).
+- Prices known ahead are read since the suggestion for the battery (ADR-0016).
 - The suggestion of stage 4 can start from `reserve.py`: it is the plan it has to
   beat.
 
