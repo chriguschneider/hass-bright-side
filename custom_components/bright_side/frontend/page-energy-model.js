@@ -9,6 +9,9 @@ const LATE = 600_000;
 // not fit together. A choice, not measured: a battery loses some on the way.
 const UNEXPLAINED = 0.1;
 const LEAST = 300;
+// A day this close to the usual one is about like it.
+const ABOUT_SHARE = 0.05;
+const ABOUT_WH = 100;
 // A plant that is paid off later than this takes a long time.
 const LONG_YEARS = 10;
 
@@ -129,6 +132,10 @@ export function againstUsual(hours, now = Date.now()) {
   if (!over.length) return null;
   return { used: add(over.map((h) => h.house)), usual: add(over.map((h) => h.usual)), until: over.at(-1).time + HOUR };
 }
+
+/** Whether `againstUsual` is no difference worth naming. */
+export const aboutUsual = ({ used, usual }) =>
+  Math.abs(used - usual) < ABOUT_WH || Math.abs(used - usual) < usual * ABOUT_SHARE;
 
 /** What the plant brought: earned and saved, of those that are known. */
 export const broughtOf = (day, set) => add([set.sell ? day?.earned : null, set.buy ? day?.saved : null]);

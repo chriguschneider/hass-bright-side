@@ -197,8 +197,8 @@ Illuminance in lux cannot be converted to W/m² well enough for this check.
 
 ### House, grid, battery and prices
 
-Optional. The tab *Energy* of the [page in the sidebar](#page-in-the-sidebar)
-shows it, and from the day you set it up Bright Side keeps what your house used,
+Optional. The tabs *Today* and *Energy* of the [page in the sidebar](#page-in-the-sidebar)
+show it, and from the day you set it up Bright Side keeps what your house used,
 where that came from and what it cost.
 
 Open *Configure* on the integration page and switch on *Go on to house, grid,
@@ -392,6 +392,18 @@ only administrators can change something.
   there is none. The number in an orange corner counts the panels of that surface
   under *Needs you*. Point at an entry, or tap it on a phone, and its surface
   lights up. Tap a surface to see its panels under *Solar*.
+  With a sensor for energy there is more (see
+  [House, grid, battery and prices](#house-grid-battery-and-prices)). *Now* says
+  what the sun gives and how it divides into house, battery and grid, or, when
+  the sun gives too little, where the power of the house comes from. Tiles show
+  consumption, where the power comes from, the battery, the facades and the money
+  of today, each only with its sensors, and lead to their tab. The status says so
+  when the sun covers the whole house or the battery is empty; a panel that needs
+  somebody comes first. When at least 2 kWh will be left over tomorrow, *Needs
+  you* says from about when and what that brings sold or used at home, as far as
+  the forecast and your usual consumption are known. *Done* hides it until the
+  next day, in this browser only. Without any such sensor *Today* is as described
+  above.
 - **Solar** has three views. *Yield* shows what the plant delivered in a *Day*,
   *Week*, *Month* or *Year*, with arrows to page back: a day by the hour, a week
   and a month by the day, a year by the month. A month in a year is the average

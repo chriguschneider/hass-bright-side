@@ -21,6 +21,7 @@ import { SolarTab, VIEWS } from './page-solar.js';
 import { pageTextFor } from './page-text.js';
 import { EnergyTab } from './page-energy.js';
 import { hasEnergy } from './page-energy-model.js';
+import { leftOverOf } from './page-today-model.js';
 import { TodayTab } from './page-today.js';
 import { WeatherTab } from './page-weather.js';
 import { html } from './picture.js';
@@ -34,6 +35,8 @@ export const PAGE_TAG = 'bright-side-page';
 export const NEWER = ['setQuips', 'setWeak', 'highlight', 'showSurfaces', 'setListed'];
 
 const REFRESH = 5 * 60_000;
+// The first tab says what flows right now.
+const REFRESH_NOW = 60_000;
 // After an answer that did not come, as right after a start of Home Assistant.
 const AGAIN = 30_000;
 // Pixels below which there is one column and the tabs are at the bottom, and
@@ -93,6 +96,13 @@ export class BrightSidePage extends Base {
   // What `bright_side/energy` last answered, for the tab Energy and the setup:
   // undefined without an answer yet, null with an integration that has no such command.
   energy = undefined;
+  // The day and the moment of that answer, and the one about today that is there
+  // or on its way: { key, answer }.
+  energyDay = null;
+  energyAt = null;
+  asking_today = null;
+  // The day the energy left over was done with, by plant, for a browser that keeps nothing.
+  done = new Map();
   // How often everything was read anew: what failed is asked for again then.
   round = 0;
   number = (value, digits) => numberIn(this.hass, value, digits);
@@ -152,6 +162,90 @@ export class BrightSidePage extends Base {
     return this.card.insight;
   }
 
+  get today() {
+    return dateIn(Date.now(), this._hass.config?.time_zone);
+  }
+
+  /** The answer of `bright_side/energy` about the day it is, or null. */
+  get energyToday() {
+    return this.energy && this.energyDay === this.today ? this.energy : null;
+  }
+
+  /**
+   * The answer about today, asked once for the first tab and for Energy; `anew`
+   * asks again.
+   */
+  askToday(anew = false) {
+    const key = `${this.plantId} ${this.today}`;
+    if (!anew && this.asking_today?.key === key) return this.asking_today.answer;
+    const answer = within(ask(this._hass, 'energy', this.plantId));
+    this.asking_today = { key, answer };
+    // What failed is asked again.
+    answer.catch(() => {
+      if (this.asking_today?.answer === answer) this.asking_today = null;
+    });
+    return answer;
+  }
+
+  /** What `bright_side/energy` answers from `start` to `end`. */
+  askEnergy(start, end) {
+    if (start === this.today && end === start) return this.askToday();
+    return within(this._hass.callWS({
+      type: 'bright_side/energy', start, end, ...(this.plantId ? { entry_id: this.plantId } : {}),
+    }));
+  }
+
+  keepEnergy(answer, day) {
+    Object.assign(this, { energy: answer, energyDay: day, energyAt: Date.now() });
+  }
+
+  /** Only what flows right now, while somebody looks at it. */
+  renew = async () => {
+    if (this.tab !== 'today' || this.asking || this.lost || !hasEnergy(this.energy?.set) || globalThis.document?.hidden) return;
+    const { plantId, today } = this;
+    try {
+      const answer = await this.askToday(true);
+      if (plantId !== this.plantId || !answer?.set) return;
+      this.keepEnergy(answer, today);
+      this.update();
+    } catch {
+      // What was there stays; the next full reading says what is wrong.
+    }
+  };
+
+  /** What the browser knows the energy left over of a plant by. */
+  doneKey() {
+    return `bright-side-left-over-${this.insight?.plant?.entry_id ?? this.plantId ?? ''}`;
+  }
+
+  /** The energy that will be left over tomorrow and is worth saying, unless done with today. */
+  leftOver() {
+    const answer = this.energyToday;
+    if (!answer) return null;
+    const { today } = this;
+    const found = leftOverOf(answer, { today, zone: this._hass.config?.time_zone });
+    if (!found) return null;
+    const key = this.doneKey();
+    let kept = null;
+    try {
+      kept = globalThis.localStorage?.getItem(key);
+    } catch {
+      // A browser that allows no storage.
+    }
+    return kept === today || this.done.get(key) === today ? null : found;
+  }
+
+  /** "Done" until the next day, in this browser. */
+  setDone() {
+    const key = this.doneKey();
+    this.done.set(key, this.today);
+    try {
+      globalThis.localStorage?.setItem(key, this.today);
+    } catch {
+      // Then until the page is loaded again.
+    }
+  }
+
   /** To Solar → Yield, with this panel chosen. */
   showPanel(key) {
     this.wanted = key;
@@ -173,6 +267,7 @@ export class BrightSidePage extends Base {
   connectedCallback() {
     this.classList.toggle('bare', !isPadded(this.parentElement));
     this.timer = setInterval(() => this.refresh(), REFRESH);
+    this.quick = setInterval(() => this.renew(), REFRESH_NOW);
     window.addEventListener(PLANT_CHANGED, this.refresh);
     this.size = new ResizeObserver(() => this.fit());
     this.size.observe(this);
@@ -184,6 +279,7 @@ export class BrightSidePage extends Base {
 
   disconnectedCallback() {
     clearInterval(this.timer);
+    clearInterval(this.quick);
     clearTimeout(this.soon);
     window.removeEventListener(PLANT_CHANGED, this.refresh);
     this.size.disconnect();
@@ -206,6 +302,7 @@ export class BrightSidePage extends Base {
       this.failed = null;
       this.evening = undefined;
       this.energy = undefined;
+      this.asking_today = null;
       this.facades = false;
       this.build();
       this.refresh();
@@ -340,7 +437,7 @@ export class BrightSidePage extends Base {
     const day = dateIn(Date.now(), this._hass.config?.time_zone);
     const [evening, energy, ...answers] = await Promise.allSettled([
       within(loadEvening(this._hass, plantId, day)),
-      within(ask(this._hass, 'energy', plantId)),
+      this.askToday(true),
       ...['page', 'score'].map((what) => within(ask(this._hass, what, plantId))),
     ]);
     this.asking = false;
@@ -350,7 +447,7 @@ export class BrightSidePage extends Base {
       // What was there stays; the tabs say what is missing, and why.
       if (info.value) this.info = info.value;
       // Apart from the others: an integration without it is no failure of the page.
-      if (energy.value?.set) this.energy = energy.value;
+      if (energy.value?.set) this.keepEnergy(energy.value, day);
       else if (energy.reason?.code === 'unknown_command') this.energy = null;
       if (score.value) this.score = score.value;
       // Without an answer there is no curve, and the page says nothing about it.
@@ -392,7 +489,7 @@ export class BrightSidePage extends Base {
     this.place.classList.toggle('parked', !today);
     this.review = insight && this.judge(insight);
     // Before the day is there the present alone would be judged.
-    this.count = insight?.settled ? this.review.looks.length : 0;
+    this.count = insight?.settled ? this.review.looks.length + (this.leftOver() ? 1 : 0) : 0;
     this.quips = Boolean(insight) && mayQuip(this.info, this.review, {
       settled: insight.settled, missing: !insight.day, offline: this.lost,
     });

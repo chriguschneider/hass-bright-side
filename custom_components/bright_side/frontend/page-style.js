@@ -182,6 +182,38 @@ export const PAGE_STYLE = `
   .look.spot { background: var(--bs-soft); box-shadow: inset 0 0 0 2px var(--bs-notice); border-radius: 8px; }
   @media (hover: none) { .look { cursor: pointer; } }
 
+  /* Now: the big number, how it divides, and a row for every part */
+  .flow { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+  .flow .symbol { align-self: center; width: 28px; height: 28px; color: var(--bs-sun); }
+  .flow .number { font-size: 32px; font-weight: 600; line-height: 1.1; }
+  .flow .say { font-size: 13px; color: var(--secondary-text-color); }
+  .split { display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden; margin: 12px 0 8px; background: var(--bs-soft); }
+  .split i, .dot { background: var(--tone); }
+  .dot { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+  .tone-sun { --tone: var(--bs-sun); }
+  .tone-battery { --tone: var(--bs-battery); }
+  .tone-grid { --tone: var(--bs-grid); }
+  .row > .value:last-child { text-align: end; }
+  .flow + .row { margin-top: 8px; }
+  .left { cursor: auto; }
+
+  /* Tiles: boxes that lead on, three in a row where there is room. */
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--bs-gap); min-width: 0; }
+  .with-card .today { display: contents; }
+  .with-card .tiles { grid-column: 1 / -1; }
+  .today { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--bs-gap); }
+  .tile { display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; }
+  .tile .top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .tile .top strong { flex: 1; min-width: 0; }
+  .tile .top .symbol:last-child { color: var(--secondary-text-color); }
+  .tile .number { font-size: 32px; font-weight: 600; line-height: 1.2; text-align: start; white-space: normal; }
+  .tile .number b { font-weight: 600; }
+  .tile .number small { font-size: 13px; font-weight: 400; color: var(--secondary-text-color); }
+  .tile .pic { margin-top: auto; pointer-events: none; }
+  .tile .bars .scale, .tile .bars .bar-legend { display: none; }
+  @media (hover: hover) { a.tile:hover { background: var(--bs-soft); } }
+  a.tile:focus-visible { outline: 2px solid var(--bs-act-text); outline-offset: 2px; }
+
   /* Panels */
   .bar-above { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
   .choice { display: inline-flex; max-width: 100%; box-sizing: border-box; gap: 2px; padding: 4px; border-radius: 22px; background: var(--bs-soft); }

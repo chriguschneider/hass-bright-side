@@ -5,16 +5,15 @@
 //
 // A box without its sensors is not there. Of past days only the sums are kept.
 
-import { within } from './day.js';
 import { clockIn, energyUnit, languageOf } from './format.js';
 import { mark } from './icons.js';
 import { before } from './page-calendar.js';
 import { dateIn } from './page-day.js';
 import {
-  againstUsual, broughtOf, dayHours, daysOf, disagrees, hasPrices, hintOf, isKnown, lasts, meanOf, paidState, partsOf, shareOf,
+  aboutUsual, againstUsual, broughtOf, dayHours, daysOf, disagrees, hasPrices, hintOf, isKnown, lasts, meanOf, paidState, partsOf, shareOf,
   sumsOf, takesLong, wholeDay,
 } from './page-energy-model.js';
-import { Course, PagedView } from './page-paged.js';
+import { amountOf, Course, PagedView } from './page-paged.js';
 import { box, keep } from './page-parts.js';
 import { dayRange } from './page-periods.js';
 import { html, quipped } from './picture.js';
@@ -29,10 +28,50 @@ const kwh = (wh) => (isKnown(wh) ? wh / 1000 : null);
 // The last 30 days and every year stand beside the time before.
 const compares = (period) => period.kind === 'year' || (period.kind === 'month' && period.offset === 0);
 
-/** The names of the parts of the answer, as sentences list them. */
 /** What is said, as sentences one after the other. */
-const sentences = (...said) => said.filter(Boolean)
+export const sentences = (...said) => said.filter(Boolean)
   .map((s, i) => (i ? s.charAt(0).toUpperCase() + s.slice(1) : s)).join('. ').replace(/\.?$/, '.');
+
+/** An amount of money in `currency`; `fine` for a price. */
+export function moneyOf({ hass, number }, currency, value, fine = false) {
+  if (!isKnown(value)) return '–';
+  const language = languageOf(hass);
+  try {
+    const plain = new Intl.NumberFormat(language, { style: 'currency', currency });
+    const digits = plain.resolvedOptions().maximumFractionDigits;
+    if (!fine) return plain.format(value);
+    return new Intl.NumberFormat(language, { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits + 2 })
+      .format(value);
+  } catch {
+    return [number(value, 2), currency].filter(Boolean).join('\u00a0');
+  }
+}
+
+/** A time, with "tomorrow" before it when it is not `today`. */
+export function whenOf({ hass, clock, words }, today, iso) {
+  const time = Date.parse(iso);
+  const zone = hass.config?.time_zone;
+  // The outlook ends with tomorrow: its last moment is already the day after.
+  const afterTomorrow = dayRange(dateIn(dayRange(today, zone).to + 12 * HOUR, zone), zone).to;
+  if (time >= afterTomorrow) return words('endOfTomorrow');
+  return dateIn(time, zone) === today ? clock(time) : words('tomorrowAt', { time: clock(time) });
+}
+
+/** What the house used beside a usual day, as `againstUsual` has it; '' without it. */
+export function versusUsual({ hass, clock, words, number }, compared, today) {
+  if (!compared) return '';
+  const day = new Intl.DateTimeFormat(languageOf(hass), { weekday: 'long', timeZone: 'UTC' }).format(noon(today));
+  const said = { day, time: clock(compared.until) };
+  if (aboutUsual(compared)) return words('aboutUsual', said);
+  const difference = compared.used - compared.usual;
+  return words(difference < 0 ? 'lessThanUsual' : 'moreThanUsual', { ...said, value: amountOf(number, Math.abs(difference) / 1000) });
+}
+
+/** The key of the sentence about what the plant brought. */
+export function broughtKey(set, soFar) {
+  const key = set.buy && set.sell ? 'brought' : set.sell ? 'earnedOnly' : 'savedOnly';
+  return soFar ? `${key}SoFar` : key;
+}
 
 export const namesOf = (page, parts) =>
   new Intl.ListFormat(languageOf(page.hass)).format(parts.map((part) => page.words(`energy_${part}`)));
@@ -62,13 +101,10 @@ export class EnergyTab extends PagedView {
   }
 
   async read(period, today) {
-    const { hass, plantId } = this.page;
     const end = period.end < today ? period.end : today;
     // One question for the period and the time it is compared with.
     const start = compares(period) ? before(period).start : period.start;
-    const energy = await within(hass.callWS({
-      type: 'bright_side/energy', start, end, ...(plantId ? { entry_id: plantId } : {}),
-    }));
+    const energy = await this.page.askEnergy(start, end);
     return { answer: { first: energy.period.first }, energy };
   }
 
@@ -76,19 +112,7 @@ export class EnergyTab extends PagedView {
 
   /** An amount of money in the currency of Home Assistant; `fine` for a price. */
   money(value, fine = false) {
-    if (!isKnown(value)) return '–';
-    const { hass } = this.page;
-    const currency = this.data?.energy?.currency;
-    const language = languageOf(hass);
-    try {
-      const plain = new Intl.NumberFormat(language, { style: 'currency', currency });
-      const digits = plain.resolvedOptions().maximumFractionDigits;
-      if (!fine) return plain.format(value);
-      return new Intl.NumberFormat(language, { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits + 2 })
-        .format(value);
-    } catch {
-      return [this.page.number(value, 2), currency].filter(Boolean).join('\u00a0');
-    }
+    return moneyOf(this.page, this.data?.energy?.currency, value, fine);
   }
 
   energyOf(wh) {
@@ -99,15 +123,8 @@ export class EnergyTab extends PagedView {
     return isKnown(share) ? `${this.page.number(Math.round(share * 100))}\u00a0%` : '–';
   }
 
-  /** A time, with "tomorrow" before it when it is not today. */
   when(iso) {
-    const { hass, clock, words } = this.page;
-    const time = Date.parse(iso);
-    const zone = hass.config?.time_zone;
-    // The outlook ends with tomorrow: its last moment is already the day after.
-    const afterTomorrow = dayRange(dateIn(dayRange(this.today, zone).to + 12 * HOUR, zone), zone).to;
-    if (time >= afterTomorrow) return words('endOfTomorrow');
-    return dateIn(time, zone) === this.today ? clock(time) : words('tomorrowAt', { time: clock(time) });
+    return whenOf(this.page, this.today, iso);
   }
 
   // --- Drawing -------------------------------------------------------------------
@@ -259,12 +276,8 @@ export class EnergyTab extends PagedView {
 
       there.push('consumption');
       const weekday = this.format({ weekday: 'long' }).format(noon(today));
-      const compared = againstUsual(hours, now);
-      const difference = compared && compared.used - compared.usual;
       const used = sums?.house ?? null;
-      const versus = compared ? words(difference < 0 ? 'lessThanUsual' : 'moreThanUsual', {
-        value: this.energyOf(Math.abs(difference)), day: weekday, time: clock(compared.until),
-      }) : '';
+      const versus = versusUsual(this.page, againstUsual(hours, now), today);
       const usual = energy.expected?.usual.today;
       const usualLine = hours.some((h) => isKnown(h.usual));
       this.course('consumption', {
@@ -299,7 +312,7 @@ export class EnergyTab extends PagedView {
       this.prices(energy, hours, { marker, title: title('pricesTitle'), label });
       there.push('money');
       const brought = broughtOf(sums, set);
-      this.course('money', { title: title('moneyTitle'), value: this.money(brought), text: words(this.broughtKey(set, true)) });
+      this.course('money', { title: title('moneyTitle'), value: this.money(brought), text: words(broughtKey(set, true)) });
       this.foot('money', [...this.rowsOfMoney(sums, set), ...this.rowsOfPlant(energy, today)], this.notesOfPlant(energy));
     }
     return there;
@@ -377,11 +390,6 @@ export class EnergyTab extends PagedView {
     this.foot('prices', [], [words('pricesToday')]);
   }
 
-  broughtKey(set, soFar) {
-    const key = set.buy && set.sell ? 'brought' : set.sell ? 'earnedOnly' : 'savedOnly';
-    return soFar ? `${key}SoFar` : key;
-  }
-
   rowsOfMoney(sums, set) {
     const { words } = this.page;
     return [
@@ -444,7 +452,7 @@ export class EnergyTab extends PagedView {
     }
     if (hasPrices(set)) {
       const brought = broughtOf(day, set);
-      add('money', this.money(brought), words(isKnown(brought) ? this.broughtKey(set, false) : 'nothingOfDay'));
+      add('money', this.money(brought), words(isKnown(brought) ? broughtKey(set, false) : 'nothingOfDay'));
       this.foot('money', [...this.rowsOfMoney(day, set), ...this.rowsOfPlant(energy, today)], this.notesOfPlant(energy));
     }
     return there;
@@ -565,7 +573,7 @@ export class EnergyTab extends PagedView {
       const beside = last.some(isKnown);
       chart('money', {
         title: title('moneyTitle'), value: this.money(sums.brought),
-        text: sentences(words(this.broughtKey(set, soFar)),
+        text: sentences(words(broughtKey(set, soFar)),
           this.compared(view, days, today, brought, (v) => `${this.money(v)} ${words('perDay')}`)),
         total: sums.brought, unit: { unit: energy.currency, digits: year ? 1 : 2, of: (value) => value ?? null }, beside,
         items: items.map((c, i) => ({

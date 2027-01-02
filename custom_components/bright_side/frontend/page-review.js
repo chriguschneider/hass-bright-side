@@ -53,10 +53,11 @@ export const mayQuip = (info, { mute }, { settled, missing = false, offline = nu
  *
  * `offline` is the time since when Home Assistant is out of reach, `missing`
  * says that it does not deliver the values of today, and `info` that the answer
- * about the panels has come, which `failed` says it did not.
+ * about the panels has come, which `failed` says it did not. `power` is what
+ * `powerStatus` says about the energy, or null.
  */
 export function verdictOf({ total, compared, good, mute, looks }, { over }, {
-  info, failed = null, shading = null, settled = true, missing = false, offline = null,
+  info, failed = null, shading = null, settled = true, missing = false, offline = null, power = null,
 } = {}) {
   const say = (state, title, text = [], quip = null) => ({ state, title: [title].flat(), text: text.map((t) => [t].flat()), quip });
   if (offline) return say('unknown', ['offlineTitle', { time: offline }], ['offlineText']);
@@ -69,6 +70,8 @@ export function verdictOf({ total, compared, good, mute, looks }, { over }, {
     if (!good && looks.length < total) return say('notice', some);
     return say('notice', ['someWell', { good, count: total }], [some]);
   }
+  // What the energy says comes next: it is about this moment.
+  if (power) return say(power.state, power.title, power.text, power.quip);
   const unjudged = total > 0 && !compared;
   const why = info ? 'threeDays' : 'notChecked';
   const all = total > 0 && compared === total;
