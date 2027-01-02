@@ -29,11 +29,11 @@ const kwh = (wh) => (isKnown(wh) ? wh / 1000 : null);
 // The last 30 days and every year stand beside the time before.
 const compares = (period) => period.kind === 'year' || (period.kind === 'month' && period.offset === 0);
 
-/** The names of the parts of the answer, as sentences list them. */
 /** What is said, as sentences one after the other. */
 const sentences = (...said) => said.filter(Boolean)
   .map((s, i) => (i ? s.charAt(0).toUpperCase() + s.slice(1) : s)).join('. ').replace(/\.?$/, '.');
 
+/** The names of the parts of the answer, as sentences list them. */
 export const namesOf = (page, parts) =>
   new Intl.ListFormat(languageOf(page.hass)).format(parts.map((part) => page.words(`energy_${part}`)));
 
