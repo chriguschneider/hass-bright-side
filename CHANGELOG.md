@@ -31,9 +31,6 @@ release notes.
 
 #### Added
 
-<<<<<<< HEAD
-=======
->>>>>>> claude/156-energy-past
 - **A new tab *Energy* shows where the power of your house comes from.** For a day, a week, a month or a year: the share that was home-made from sun and battery, what came from the grid, what the house used compared with a usual day, the battery, the prices and the money, with what the plant still owes. Today is by the hour, with the rest of the day expected in pale, when the battery is full and how long it lasts. It appears with the first sensor for house, grid or battery, each box only with its sensors, and it only reads. *Setup* says what is set.
 - **You can tell Bright Side about your house, grid, battery and prices.** From the last week before you set it up, Bright Side keeps what your house used, where that came from and what it cost. Under *Settings → Devices & services → Bright Side → Configure*, switch on *Go on to house, grid, battery and prices*. Every sensor is optional, and what a positive value means is asked while you see what your sensors say. Bright Side only reads, and none of it gets into logs or diagnostics.
 - **Set up Bright Side step by step, on the page.** *Setup* now has two views of the same settings, *Overview* and *Step by step*: roofs, panel sensors, the house, facades, weather, older days and the energy of the house, one after the other. Every step is saved at once, can be left out and caught up with, and the last one says what works now and what takes a few days. A new plant without a roof starts there.
