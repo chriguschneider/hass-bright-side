@@ -9,6 +9,7 @@ import { bars } from './page-bars.js';
 import { before, periodBar, periodOf } from './page-calendar.js';
 import { hoursOf, litHours } from './page-course.js';
 import { dateIn } from './page-day.js';
+import { silentPanels } from './page-history.js';
 import { House } from './page-house.js';
 import { arrow, failure, keep, shapes } from './page-parts.js';
 import { dayRange, loadDayOf, measuredOf, monthsOf, panelsOf, tableOf, totalOf } from './page-periods.js';
@@ -67,6 +68,11 @@ export class PanelsTab {
     this.root = html('div', { className: 'stack' }, this.note, this.instead, this.content);
   }
 
+  /** Somebody looks elsewhere: days that are being fetched are read again then. */
+  leave() {
+    if (this.data?.answer?.fetch?.running) this.data.round = -1;
+  }
+
   go(kind, offset) {
     Object.assign(this, { kind, offset, missed: null, picked: null });
     this.update();
@@ -116,7 +122,7 @@ export class PanelsTab {
         past && history(past.start, past.end),
         period.kind === 'day' && period.offset ? within(loadDayOf(hass, ids, period.start)) : null,
       ]);
-      const silent = await this.without(answer?.statistics?.missing);
+      const silent = await silentPanels(this.page, answer?.statistics?.missing);
       if (turn !== this.turn) return;
       Object.assign(this, {
         first: answer?.first ?? null, statistics: answer?.statistics ?? null, silent,
@@ -130,24 +136,6 @@ export class PanelsTab {
     this.asked = null;
     // The arrow back depends on what the answer says.
     this.show();
-  }
-
-  /**
-   * The panels without statistics. The history names them by an identity of its
-   * own, so the recorder is asked which sensors it has statistics of.
-   */
-  async without(missing) {
-    if (!missing?.length) return [];
-    const { hass, insight } = this.page;
-    try {
-      const listed = await within(hass.callWS({ type: 'recorder/list_statistic_ids', statistic_type: 'mean' }));
-      const there = new Set(listed.map((s) => s.statistic_id));
-      return insight.cells.filter((c) => c.power && !there.has(c.power))
-        .map((c) => (c.label ? `${c.surface.name} ${c.label}` : c.surface.name));
-    } catch (error) {
-      console.warn('bright-side-page: no list of statistics', error);
-      return [];
-    }
   }
 
   // --- Words -------------------------------------------------------------------
@@ -239,7 +227,11 @@ export class PanelsTab {
       this.silent.length ? words('noStatisticsOf', { panels: new Intl.ListFormat(languageOf(this.page.hass)).format(this.silent) }) : null,
     ].filter(Boolean);
     this.note.hidden = !lines.length;
-    keep(this.note, lines, () => lines.map((textContent) => html('p', { className: 'muted small', textContent })));
+    const { plantId } = this.page;
+    keep(this.note, [lines, older, plantId], () => [
+      ...lines.map((textContent) => html('p', { className: 'muted small', textContent })),
+      older ? this.page.go(this.page.address('setup', plantId, 'history'), words('olderLink'), 'older', 'button older') : null,
+    ]);
   }
 
   showDay(view, data) {

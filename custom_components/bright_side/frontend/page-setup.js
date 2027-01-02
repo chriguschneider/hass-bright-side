@@ -1,19 +1,20 @@
 // The last tab: a list of areas, each of which says what is set and opens over
 // the page with a way back, and beside it what concerns the page itself.
 //
-// Only the house can be arranged here. The rest is in the settings of Home
+// Only the house can be arranged and the past fetched here. The rest is in the settings of Home
 // Assistant; its areas show what is set and lead there.
 
 import { isArranged } from './config.js';
 import { saveOptions } from './flow.js';
 import { icon } from './icons.js';
 import { Arrange, isDrafted } from './page-arrange.js';
+import { HistoryArea } from './page-history.js';
 import { arrow, box, keep, lines, rows, SETTINGS, toggle, wayBack } from './page-parts.js';
 import { html, svg } from './picture.js';
 
 const SOURCES = { open_meteo: 'Open-Meteo', meteoswiss: 'MeteoSwiss' };
 /** The areas in the order of all pages of this family: what it is about first. */
-export const AREAS = { arrange: 'house', surfaces: 'panels', weather: 'weather', station: 'station' };
+export const AREAS = { arrange: 'house', surfaces: 'panels', weather: 'weather', station: 'station', history: 'history' };
 
 // How long the sheet laughs before its text is blacked out, in milliseconds.
 const LAUGH = 800;
@@ -43,6 +44,7 @@ export class SetupTab {
   constructor(page) {
     this.page = page;
     this.list = html('section', { className: 'box areas' });
+    this.history = new HistoryArea(page);
     const { words, admin } = page;
     this.about = box(words('thisPage'),
       admin ? toggle({
@@ -95,8 +97,16 @@ export class SetupTab {
     if (area === 'arrange' && !this.arrange) this.arrange = new Arrange(this.page);
     this.arrange?.update();
     if (area !== this.area) this.open(area);
-    if (!area) this.fillList(insight.plant);
+    if (!area) {
+      this.history.peek();
+      this.fillList(insight.plant);
+    } else if (area === 'history') this.history.update();
     else if (area !== 'arrange') this.fillArea(area, insight.plant);
+  }
+
+  /** Somebody goes to another tab, or the page goes away. */
+  leave() {
+    this.history.leave();
   }
 
   /** Show the list or an area. The focus goes along, unless the page has just been opened. */
@@ -105,6 +115,7 @@ export class SetupTab {
     const before = this.area;
     const moved = before !== undefined;
     this.area = area;
+    if (area !== 'history') this.history.leave();
     if (!area) {
       this.root.replaceChildren(this.overview);
       this.fillList(this.page.insight.plant);
@@ -112,7 +123,7 @@ export class SetupTab {
       return;
     }
     const title = html('h2', { tabIndex: -1, textContent: words(`${area}Title`) });
-    this.inside = area === 'arrange' ? this.arrange.root : html('div');
+    this.inside = { arrange: this.arrange?.root, history: this.history.root }[area] ?? html('div');
     this.root.replaceChildren(html('div', { className: 'area-head' },
       wayBack(words('tabSetup'), () => this.page.navigate(this.page.address('setup'))), title), this.inside);
     if (moved) title.focus({ preventScroll: true });
@@ -129,6 +140,7 @@ export class SetupTab {
         .filter(([count]) => count).map(([count, key]) => words(count === 1 ? key : `${key}s`, { count })).join(', '),
       weather: () => (!info ? '' : source ?? words('notChosen')),
       station: () => (!info ? '' : words(info.station ? 'chosen' : 'notChosen')),
+      history: () => this.history.since,
     }[area]();
   }
 
