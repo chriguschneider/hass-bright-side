@@ -53,8 +53,9 @@ export function placeOf(path, admin) {
   let [tab, ...rest] = String(path ?? '').split('/').filter(Boolean).map(decoded);
   if (Object.hasOwn(FORMER, tab ?? '')) [tab, rest] = ['solar', [FORMER[tab], ...rest]];
   const known = Object.hasOwn(TABS, tab ?? '') && (tab !== 'setup' || admin);
-  let area = known && Object.hasOwn(PARTS[tab] ?? {}, rest[0] ?? '') ? rest.shift() : null;
-  if (tab === 'solar' && area === 'yield') area = null;
+  // Also of a tab somebody may not open: its area is not the name of a plant.
+  let area = Object.hasOwn(PARTS[tab] ?? {}, rest[0] ?? '') ? rest.shift() : null;
+  if (!known || (tab === 'solar' && area === 'yield')) area = null;
   return { tab: known ? tab : 'today', area, plantId: rest[0] ?? null };
 }
 

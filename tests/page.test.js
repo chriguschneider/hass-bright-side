@@ -6,7 +6,7 @@ import { BrightSidePage, isPadded, placeOf as addressOf } from '../custom_compon
 import { placeOf, slotOf, topOf } from '../custom_components/bright_side/frontend/chart.js';
 import { curveOf, midnight } from '../custom_components/bright_side/frontend/day.js';
 import { arrangedConfig, isArranged, withoutArrangement, withoutGone } from '../custom_components/bright_side/frontend/config.js';
-import { courseIn, dateIn, DayChart, dayModel } from '../custom_components/bright_side/frontend/page-day.js';
+import { courseIn, dateIn, DayChart, dayModel, isChosen } from '../custom_components/bright_side/frontend/page-day.js';
 import { HistoryArea } from '../custom_components/bright_side/frontend/page-history.js';
 import { ForecastTab } from '../custom_components/bright_side/frontend/page-forecast.js';
 import { PanelsTab } from '../custom_components/bright_side/frontend/page-panels.js';
@@ -404,6 +404,20 @@ describe('the charts', () => {
   });
 });
 
+describe('the source of the forecast', () => {
+  const insight = { plant: { forecast: { today: 'sensor.forecast_today' } } };
+
+  it('is not chosen once somebody chose none, though its entities stay', () => {
+    expect(isChosen({ insight, info: { forecast: null } })).toBe(false);
+    expect(isChosen({ insight, info: { forecast: { source: 'open_meteo' } } })).toBe(true);
+  });
+
+  it('is read from the entities until the page has its answer', () => {
+    expect(isChosen({ insight })).toBe(true);
+    expect(isChosen({ insight: { plant: { forecast: {} } }, info: {} })).toBe(false);
+  });
+});
+
 describe('the map of the shade', () => {
   const grid = { azimuth: 10, elevation: 6 };
   const south = reachOf({ azimuth: 180, tilt: 35 }, 51.5, grid);
@@ -492,6 +506,9 @@ describe('the page', () => {
     expect(addressOf('/%', true).tab).toBe('today');
     expect(addressOf('/setup', true).tab).toBe('setup');
     expect(addressOf('/setup', false).tab).toBe('today');
+    // An area of the setup is not the name of a plant.
+    expect(addressOf('/setup/history', false)).toEqual({ tab: 'today', area: null, plantId: null });
+    expect(addressOf('/setup/history/abc', false)).toEqual({ tab: 'today', area: null, plantId: 'abc' });
   });
 
   it('has an address for every view of Solar, also of a second plant', () => {
