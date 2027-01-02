@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrightSidePage, placeOf } from '../custom_components/bright_side/frontend/bright-side-page.js';
 import { EnergyTab } from '../custom_components/bright_side/frontend/page-energy.js';
 import {
-  againstUsual, dayHours, disagrees, hasEnergy, hintOf, lasts, paidState, partsOf, shareOf, takesLong, wholeDay,
+  againstUsual, dayHours, disagreed, disagrees, hasEnergy, hintOf, lasts, paidState, partsOf, shareOf, takesLong, wholeDay,
 } from '../custom_components/bright_side/frontend/page-energy-model.js';
 import { EnergyArea, energyRows, groupsOf } from '../custom_components/bright_side/frontend/page-energy-setup.js';
 import { dayRange } from '../custom_components/bright_side/frontend/page-periods.js';
@@ -143,6 +143,12 @@ describe('what the answer says', () => {
     expect(disagrees({ ...FLOW, house: 3000, from_grid: null }, { ...FULL, grid: false })).toBe(false);
     expect(disagrees({ ...FLOW, exported: 3000 }, FULL)).toBe(true);
     expect(disagrees(null, FULL)).toBe(false);
+    // Before the sensor of the grid only the house was known.
+    const days = new Map([['2026-01-01', { house: 9000 }], ['2026-01-02', FLOW]]);
+    expect(disagreed([...days.keys()], days, FULL)).toBe(false);
+    days.set('2026-01-03', { ...FLOW, house: 3000 });
+    expect(disagreed([...days.keys()], days, FULL)).toBe(true);
+    expect(disagreed(['2026-01-01'], days, FULL)).toBe(false);
   });
 
   it.each([
@@ -306,6 +312,32 @@ describe('the other periods', () => {
     const { go, tab } = await shown();
     await go('day', 1);
     expect(tab.offset).toBe(0);
+  });
+
+  it('say of how many days the money is known, when it is not all', async () => {
+    const old = { day: '2026-06-08', ...FLOW, cost: null, earned: null, saved: null };
+    const days = [old, { day: '2026-06-12', ...FLOW, ...MONEY }, { day: '2026-06-13', ...FLOW, ...MONEY }];
+    const note = words('moneyOfDays', { count: '2' });
+    const some = await shown(FULL, { more: { period: { first: '2025-01-01', days, sums: {} } } });
+    await some.go('month', 0);
+    expect(some.said('money')).toContain(note);
+    const all = await shown(FULL, { more: { period: { first: '2025-01-01', days: days.slice(1), sums: {} } } });
+    await all.go('month', 0);
+    expect(all.said('money')).not.toContain(note);
+  });
+
+  it('say once that days from hourly means are too small', async () => {
+    const days = [{ day: '2026-06-08', ...FLOW, ...MONEY, rough: true }, { day: '2026-06-12', ...FLOW, ...MONEY }];
+    const { go, said } = await shown(FULL, { more: { period: { first: '2025-01-01', days, sums: {} } } });
+    for (const [kind, offset] of [['week', 0], ['month', 0], ['year', 0], ['day', -5]]) {
+      await go(kind, offset);
+      expect(said('share').split(words('roughDays'))).toHaveLength(2);
+    }
+    // Neither a day without such a value, nor the days a period is compared with.
+    await go('day', -1);
+    expect(said('share')).not.toContain(words('roughDays'));
+    await go('week', -1);
+    expect(said('share')).not.toContain(words('roughDays'));
   });
 
   it('ask once for a period and the time before it', async () => {

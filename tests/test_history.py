@@ -482,6 +482,7 @@ async def test_a_period(
         ],
         "statistics": {"available": False, "missing": []},
         "fetch": IDLE,
+        "energy_to_fetch": False,
     }
 
 

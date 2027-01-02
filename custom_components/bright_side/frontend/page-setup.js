@@ -290,7 +290,10 @@ export class SetupTab {
         const parts = groupsOf(energy.set);
         return parts.length ? namesOf(this.page, parts) : words('notChosen');
       },
-      history: () => this.parts.history.since,
+      history: () => {
+        const { since, energyLeft } = this.parts.history;
+        return [since, energyLeft ? words('historyEnergyShort') : null].filter(Boolean).join(' · ');
+      },
     }[area]();
   }
 

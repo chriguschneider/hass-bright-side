@@ -163,6 +163,15 @@ export function sumsOf(dates, days, set) {
 }
 
 /**
+ * Whether the sensors disagree over `dates`, by the days that know where the
+ * power came from: a sensor may be younger than the one of the house.
+ */
+export function disagreed(dates, days, set) {
+  const known = dates.filter((d) => days.has(d) && shareOf(partsOf(days.get(d), set)) !== null);
+  return known.length > 0 && disagrees(sumsOf(known, days, set), set);
+}
+
+/**
  * The average per day of the full days before `today` that know a value:
  * { mean, days, sum }.
  */

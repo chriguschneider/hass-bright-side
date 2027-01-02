@@ -10,7 +10,7 @@ import { mark } from './icons.js';
 import { before } from './page-calendar.js';
 import { dateIn } from './page-day.js';
 import {
-  aboutUsual, againstUsual, broughtOf, dayHours, daysOf, disagrees, hasPrices, hintOf, isKnown, lasts, meanOf, paidState, partsOf, shareOf,
+  aboutUsual, againstUsual, broughtOf, dayHours, daysOf, disagreed, disagrees, hasPrices, hintOf, isKnown, lasts, meanOf, paidState, partsOf, shareOf,
   sumsOf, takesLong, wholeDay,
 } from './page-energy-model.js';
 import { amountOf, Course, PagedView } from './page-paged.js';
@@ -428,12 +428,19 @@ export class EnergyTab extends PagedView {
     ];
   }
 
+  /** The sentence about days from hourly means, when one of `dates` is such a day. */
+  roughNote(energy, dates) {
+    const days = daysOf(energy);
+    return dates.some((date) => days.get(date)?.rough) ? this.page.words('roughDays') : null;
+  }
+
   /** A day that is over: sums and the share, no hours. */
   showPast(view, energy, today) {
     const { words } = this.page;
     const { set } = energy;
     const day = daysOf(energy).get(view.start) ?? null;
     const title = (name) => `${words(name)} · ${this.nameOf(view)}`;
+    const rough = this.roughNote(energy, [view.start]);
     const there = [];
     const add = (name, value, text) => {
       this.course(name, { title: title(`${name}Title`), value, text });
@@ -443,13 +450,13 @@ export class EnergyTab extends PagedView {
       const parts = partsOf(day, set);
       const share = day ? shareOf(parts) : null;
       add('share', this.percent(share), words(!day ? 'nothingOfDay' : share === null ? 'shareUnknown' : 'homeMade'));
-      this.foot('share', day ? this.rowsOfParts(parts, set) : [], [words('pastDay'), disagrees(day, set) ? words('disagree') : null]);
+      this.foot('share', day ? this.rowsOfParts(parts, set) : [], [words('pastDay'), disagrees(day, set) ? words('disagree') : null, rough]);
       add('consumption', this.energyOf(day?.house), words(isKnown(day?.house) ? 'used' : 'nothingOfDay'));
       this.foot('consumption');
     }
     if (set.battery) {
       add('battery', this.energyOf(day?.discharged), words(isKnown(day?.discharged) ? 'fromBattery' : 'nothingOfDay'));
-      this.foot('battery', [[words('intoBattery'), this.energyOf(day?.charged)]], set.house ? [] : [words('pastDay')]);
+      this.foot('battery', [[words('intoBattery'), this.energyOf(day?.charged)]], set.house ? [] : [words('pastDay'), rough]);
     }
     if (hasPrices(set)) {
       const brought = broughtOf(day, set);
@@ -505,6 +512,7 @@ export class EnergyTab extends PagedView {
     const soFar = view.days.includes(today);
     const title = (name) => `${words(name)} ${words(year ? 'byMonth' : 'byDay')} · ${this.nameOf(view)}`;
     const current = year ? (view.offset ? null : today.slice(0, 7)) : today;
+    const rough = this.roughNote(energy, view.days);
     const there = [];
     const perDay = (wh) => `${this.energyOf(wh)} ${words('perDay')}`;
     const chart = (name, more) => {
@@ -536,7 +544,7 @@ export class EnergyTab extends PagedView {
             ? words(view.kind === 'month' ? 'before30' : view.offset ? 'beforeYear' : 'before12', { value: this.percent(shareOf(earlier.parts)) }) : null),
         total: share, items, series: { parts: this.parts() },
       });
-      this.foot('share', [], [disagrees(sums, set) ? words('disagree') : null]);
+      this.foot('share', [], [disagreed(view.days, days, set) ? words('disagree') : null, rough]);
 
       const used = (d) => d.house ?? null;
       const mean = meanOf(view.days, days, today, used).mean;
@@ -563,7 +571,7 @@ export class EnergyTab extends PagedView {
         })),
         series: { full: { name: words('partBattery'), tone: 'battery' } },
       });
-      this.foot('battery', [[words('intoBattery'), this.energyOf(sums.charged)]]);
+      this.foot('battery', [[words('intoBattery'), this.energyOf(sums.charged)]], set.house ? [] : [rough]);
     }
 
     if (hasPrices(set)) {
@@ -584,7 +592,11 @@ export class EnergyTab extends PagedView {
         })),
         series: { full: { name: words('broughtKey'), tone: 'sun' }, ...(beside ? { pale: { name: words('yearBeforeKey'), tone: 'grid', faded: false } } : {}) },
       });
-      this.foot('money', [...this.rowsOfMoney(sums, set), ...this.rowsOfPlant(energy, today)], this.notesOfPlant(energy));
+      // Older days come without what they cost: say what the sum is of.
+      const known = view.days.filter((date) => isKnown(brought(days.get(date)))).length;
+      const priceless = view.days.some((date) => days.has(date) && !isKnown(brought(days.get(date))));
+      this.foot('money', [...this.rowsOfMoney(sums, set), ...this.rowsOfPlant(energy, today)],
+        [known && priceless ? words('moneyOfDays', { count: this.page.number(known) }) : null, ...this.notesOfPlant(energy)]);
     }
     return there;
   }
