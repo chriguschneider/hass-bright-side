@@ -15,6 +15,7 @@ import { dayOfRows, dayRange, loadDayOf, measuredOf, monthsOf, panelsOf, tableOf
 import { reviewOf, verdictOf } from '../custom_components/bright_side/frontend/page-review.js';
 import { frameOf, lettersOf, mapOf, reachOf, summaryOf } from '../custom_components/bright_side/frontend/page-sky.js';
 import { PAGE_STYLE } from '../custom_components/bright_side/frontend/page-style.js';
+import { SolarTab, VIEWS } from '../custom_components/bright_side/frontend/page-solar.js';
 import { PAGE_LANGUAGES, pageTextFor } from '../custom_components/bright_side/frontend/page-text.js';
 import { TodayTab } from '../custom_components/bright_side/frontend/page-today.js';
 import { LANGUAGES } from '../custom_components/bright_side/frontend/text.js';
@@ -574,6 +575,63 @@ describe('the page', () => {
     };
     follow('bright-side-card.js');
     expect([...loaded].filter((name) => name.includes('page'))).toEqual([]);
+  });
+});
+
+describe('the seams between the views', () => {
+  beforeEach(() => fakeDom(vi));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('leaves the switch of the views in place, so that it keeps the focus', () => {
+    const before = { ...VIEWS };
+    const view = (bar) => ({ ...before.yield, Tab: class {
+      root = new FakeElement('div');
+      bar = bar ? new FakeElement('div') : undefined;
+      update() {}
+    } });
+    Object.assign(VIEWS, { yield: view(true), shade: view(false), forecast: view(true) });
+    try {
+      const page = { words: pageTextFor('en'), area: null };
+      const tab = new SolarTab(page);
+      tab.update();
+      const chosen = tab.choice.root.children[0];
+      chosen.focus();
+      for (const area of ['shade', 'forecast', null]) {
+        page.area = area;
+        tab.update();
+        expect(FakeElement.focused).toBe(chosen);
+        expect(tab.bar.children).toEqual([tab.choice.root, tab.open.bar].filter(Boolean));
+      }
+    } finally {
+      Object.assign(VIEWS, before);
+    }
+  });
+
+  it('draws nothing while the page was left, so that nothing asks again', () => {
+    const tab = { root: new FakeElement('div'), update: vi.fn() };
+    const page = Object.assign(new BrightSidePage(), {
+      card: { insight: { settled: false, values: { up: true }, plant: {} } }, tab: 'setup', words: pageTextFor('en'),
+      notice: new FakeElement('div'), main: new FakeElement('main'), place: new FakeElement('div'), content: new FakeElement('div'),
+      before: new FakeElement('div'), classList: { toggle: vi.fn() }, _hass: { themes: {}, config: {} },
+      judge: () => ({ looks: [] }), showTabs: vi.fn(), isConnected: false,
+    });
+    page.tabs.set('setup', tab);
+    page.update();
+    expect(tab.update).not.toHaveBeenCalled();
+    page.isConnected = true;
+    page.update();
+    expect(tab.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets the hit rate of one plant when another is opened', () => {
+    const page = Object.assign(new BrightSidePage(), {
+      _hass: {}, _route: { path: '/solar/forecast/second' }, card: {}, plantId: 'first', tab: 'solar', area: 'forecast',
+      info: { plants: [] }, score: { error: 0.1 }, failed: 'no answer', tabs: new Map(),
+      build: vi.fn(), refresh: vi.fn(), update: vi.fn(),
+    });
+    page.start();
+    expect(page.plantId).toBe('second');
+    expect([page.info, page.score, page.failed]).toEqual([undefined, undefined, null]);
   });
 });
 
