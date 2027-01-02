@@ -1,7 +1,7 @@
 {
   "domain": "bright_side",
   "name": "Bright Side",
-  "after_dependencies": ["recorder"],
+  "after_dependencies": ["energy", "recorder"],
   "codeowners": ["@chriguschneider"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],

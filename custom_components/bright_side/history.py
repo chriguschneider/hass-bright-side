@@ -9,13 +9,16 @@ are read every night and after a start, older ones when an administrator asks.
 Older days teach the shade of every panel as well, once (ADR-0004). Only when
 that administrator agrees to it, old weather forecasts are fetched from
 Open-Meteo and the yield is calculated from them.
+
+The same file keeps what house, grid and battery did on every day (ADR-0015);
+``house_energy.py`` reads that.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from itertools import groupby
@@ -46,6 +49,7 @@ from .const import (
     SUBENTRY_SURFACE,
 )
 from .coordinator import LIGHT_MODEL
+from .engine.energy_days import DayEnergy, EnergyDays
 from .engine.forecast import Step, dark, forecast, split
 from .engine.history import KEEP, History, evening_hours, measured_days
 from .engine.plant import Readings
@@ -82,6 +86,10 @@ CATCH_UP = timedelta(hours=1)
 # In the file beside the days: for every panel whose past is not to be learned
 # (again), what its shading rests on. The maps themselves hold no dates.
 _SHADE = "shade"
+# The days of house, grid and battery, and the sensors they rest on. Beside the
+# others: an earlier version does not read them, and takes nothing for damaged.
+_ENERGY = "energy"
+_ENERGY_RESTS_ON = "energy_rests_on"
 
 
 def _store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
@@ -285,6 +293,10 @@ def _restored(
     return history, shade, damaged, history.retire(units)
 
 
+def _energies(stored: Mapping[str, Any]) -> tuple[EnergyDays, int]:
+    return EnergyDays.from_dict(stored.get(_ENERGY))
+
+
 class PlantHistory:
     """Keeps the history of one plant on disk and fills it with the energies."""
 
@@ -294,6 +306,8 @@ class PlantHistory:
         self._store = _store(hass, entry.entry_id)
         self.days = History()
         self._shade: dict[str, Any] = {}
+        self.energies = EnergyDays()
+        self.energy_rests_on: Any = None
         # Whether anything changed since the start, and whether a write is due.
         self._changed = False
         self._save_due = False
@@ -326,12 +340,16 @@ class PlantHistory:
                 damaged,
                 retired,
             ) = await self._hass.async_add_executor_job(_restored, stored, units)
+            self.energies, lost = await self._hass.async_add_executor_job(
+                _energies, stored
+            )
+            self.energy_rests_on = stored.get(_ENERGY_RESTS_ON)
         except Exception:
             # Neither the error nor the content: users attach logs to issues.
             _LOGGER.warning("Stored history not readable, it starts empty")
             return
-        if damaged:
-            _LOGGER.warning("Stored history: %d damaged days left out", damaged)
+        if damaged or lost:
+            _LOGGER.warning("Stored history: %d damaged days left out", damaged + lost)
         if retired:
             self._async_schedule_save()
 
@@ -369,9 +387,27 @@ class PlantHistory:
     def _data_to_save(self) -> dict[str, Any]:
         self._save_due = False
         # Only when there is one: an earlier version does not know it.
-        return self.days.as_dict() | (
-            {_SHADE: dict(self._shade)} if self._shade else {}
-        )
+        data = self.days.as_dict()
+        if self._shade:
+            data[_SHADE] = dict(self._shade)
+        if len(self.energies):
+            data[_ENERGY] = self.energies.as_dict()
+            data[_ENERGY_RESTS_ON] = self.energy_rests_on
+        return data
+
+    @callback
+    def async_keep_energy(self, day: date, value: DayEnergy) -> None:
+        """Keep what house, grid and battery did on a day that is over."""
+        today = dt_util.now().date().isoformat()
+        if not self._closed and self.energies.put(day.isoformat(), value, today):
+            self._async_schedule_save()
+
+    @callback
+    def async_energy_rests_on(self, sensors: Any) -> None:
+        """Remember the sensors, to notice when they are others."""
+        if not self._closed and self.energy_rests_on != sensors:
+            self.energy_rests_on = sensors
+            self._async_schedule_save()
 
     async def _async_close(self) -> None:
         """Write what is not written yet; nothing is written after this.
@@ -394,27 +430,41 @@ class PlantHistory:
         return "recorder" in self._hass.config.components
 
     async def async_missing(self) -> list[str]:
-        """Panels whose sensor has no statistics, and so no past.
+        """Panels whose sensor has no statistics, and so no past."""
+        sensors = _sensors(self._entry)
+        without = await self.async_without_statistics(set(sensors.values()))
+        return [unit for unit, sensor in sensors.items() if sensor in without]
+
+    async def async_without_statistics(self, sensors: set[str]) -> set[str]:
+        """Those of the sensors that have no statistics.
 
         Nobody is accused while Home Assistant starts: a sensor that is not
         there yet looks the same.
         """
-        if not self.available or not self._started.is_set():
-            return []
+        if not sensors or not self.available or not self._started.is_set():
+            return set()
         from homeassistant.components.recorder.statistics import (
             async_list_statistic_ids,
         )
 
-        sensors = _sensors(self._entry)
         try:
-            listed = await async_list_statistic_ids(self._hass, set(sensors.values()))
+            listed = await async_list_statistic_ids(self._hass, sensors)
         except Exception as err:
             # The stored days can be shown all the same.
             self._log_failure(err)
-            return []
+            return set()
         # A sensor that counts has sums, no means.
         known = {s["statistic_id"] for s in listed if s["mean_type"]}
-        return [unit for unit, sensor in sensors.items() if sensor not in known]
+        return sensors - known
+
+    async def async_query[*Ts, T](
+        self, query: Callable[[HomeAssistant, *Ts], T], *args: *Ts
+    ) -> T:
+        """Ask the recorder, one question at a time."""
+        async with self._reading:
+            return await get_instance(self._hass).async_add_executor_job(
+                query, self._hass, *args
+            )
 
     @callback
     def async_start(self) -> None:
@@ -449,6 +499,8 @@ class PlantHistory:
             await self._async_read([last - timedelta(days=n) for n in range(RECENT)])
         except Exception as err:
             self._log_failure(err)
+            return
+        await self._entry.runtime_data.energy.async_read_recent()
 
     async def _async_caught_up(self) -> None:
         """Wait until the recorder has made the statistics of the time before.

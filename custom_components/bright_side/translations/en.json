@@ -50,7 +50,8 @@
           "update_interval": "Update interval",
           "forecast_source": "Weather forecast",
           "show_in_sidebar": "Show in the sidebar",
-          "no_humour": "I have no sense of humour"
+          "no_humour": "I have no sense of humour",
+          "change_energy": "Go on to house, grid, battery and prices"
         },
         "data_description": {
           "temperature_entity": "Warm panels deliver less. Without a sensor, 20 °C is assumed.",
@@ -64,7 +65,8 @@
           "update_interval": "New panel readings are used at once; this keeps the sun position current in between.",
           "forecast_source": "Off by default. With Open-Meteo, the location of Home Assistant, rounded to about one kilometre, is sent to open-meteo.com once an hour. Weather data by Open-Meteo.com (CC BY 4.0), free for non-commercial use only. MeteoSwiss is read from its integration inside Home Assistant, nothing is sent.",
           "show_in_sidebar": "Off by default. A page with every panel, the forecast, the learned shade and the arrangement of the house. Everybody who is signed in can open it, only administrators can change something.",
-          "no_humour": "Plain words only. I don’t want to look on the bright side."
+          "no_humour": "Plain words only. I don’t want to look on the bright side.",
+          "change_energy": "Optional, in four short steps: where your power comes from, what the battery does and what it costs. What is set there stays as it is while this is off."
         }
       },
       "meteoswiss": {
@@ -76,11 +78,87 @@
         "data_description": {
           "weather_entity": "A weather entity of the MeteoSwiss integration. The forecast is for the place chosen there."
         }
+      },
+      "house_grid": {
+        "title": "House and grid",
+        "description": "All fields are optional. Nothing is controlled and nothing leaves Home Assistant. Where your Energy dashboard already names suitable sensors, they are filled in the first time; check them. To take everything out again, empty all fields of these steps.",
+        "data": {
+          "house_power_entity": "Power of the house",
+          "grid_power_entity": "Power of the grid, both ways",
+          "grid_import_entity": "Power from the grid",
+          "grid_export_entity": "Power to the grid"
+        },
+        "data_description": {
+          "house_power_entity": "What the house uses right now. Without such a sensor it is calculated from sun, grid and battery.",
+          "grid_power_entity": "One sensor that is positive one way and negative the other. Which way is which is asked in a moment.",
+          "grid_import_entity": "Only if you have a sensor for each way instead: what you buy.",
+          "grid_export_entity": "The other one: what you sell."
+        }
+      },
+      "battery": {
+        "title": "Battery",
+        "description": "Leave everything empty if there is no battery.",
+        "data": {
+          "battery_power_entity": "Power of the battery, both ways",
+          "battery_charging_entity": "Charging power",
+          "battery_discharging_entity": "Discharging power",
+          "battery_percent_entity": "Charge in percent",
+          "battery_capacity": "Usable capacity",
+          "battery_capacity_entity": "Usable capacity from a sensor",
+          "battery_reserve": "Reserve",
+          "battery_reserve_entity": "Reserve from a sensor"
+        },
+        "data_description": {
+          "battery_power_entity": "One sensor that is positive one way and negative the other. Which way is which is asked in a moment.",
+          "battery_charging_entity": "Only if you have a sensor for each way instead.",
+          "battery_discharging_entity": "The other one.",
+          "battery_percent_entity": "How full the battery is.",
+          "battery_capacity": "What can really be used, in kWh. With the charge it tells when the battery will be full or empty.",
+          "battery_capacity_entity": "Instead of the number.",
+          "battery_reserve": "The charge the battery does not go below. Empty means it may go down to 0.",
+          "battery_reserve_entity": "Instead of the number, in percent."
+        }
+      },
+      "check": {
+        "title": "Is this right?",
+        "description": "This is what your sensors say right now. A dash means no value at the moment.\n\n{readings}",
+        "data": {
+          "grid_positive": "When the sensor of the grid is above zero",
+          "battery_positive": "When the sensor of the battery is above zero"
+        },
+        "data_description": {
+          "grid_positive": "Compare it with what is going on right now: at night without a battery a house buys, at noon with a lot of sun it usually sells.",
+          "battery_positive": "Compare it with what is going on right now: with a lot of sun a battery usually charges, in the evening it discharges."
+        }
+      },
+      "prices": {
+        "title": "Prices",
+        "description": "All fields are optional. Give a price as a number, or a sensor if it changes.",
+        "data": {
+          "buy_price": "Price of a kWh you buy",
+          "buy_price_entity": "Price you buy at, from a sensor",
+          "sell_price": "Price of a kWh you sell",
+          "sell_price_entity": "Price you sell at, from a sensor",
+          "plant_cost": "What the plant cost",
+          "plant_since": "Running since"
+        },
+        "data_description": {
+          "buy_price": "With everything that is charged per kWh: energy, grid and taxes.",
+          "buy_price_entity": "Instead of the number. Prices per MWh and in hundredths (ct/kWh) are converted.",
+          "sell_price": "What you get for what you feed in.",
+          "sell_price_entity": "Instead of the number.",
+          "plant_cost": "After subsidies and taxes. Tells how much of it the plant has brought back.",
+          "plant_since": "The days before Bright Side measured are estimated from this date on."
+        }
       }
     },
     "error": {
       "curtailment_incomplete": "Fill in all three of battery charge, PV input and inverter output, or none.",
-      "summer_states_missing": "Say which states of the season entity mean summer."
+      "summer_states_missing": "Say which states of the season entity mean summer.",
+      "one_or_two": "Choose either one sensor for both ways, or one for each way.",
+      "other_way_missing": "The sensor for the other way is missing.",
+      "number_or_sensor": "Give either a number or a sensor.",
+      "not_yet": "This date has not come yet."
     }
   },
   "config_subentries": {
@@ -434,6 +512,18 @@
     "replaces": {
       "options": {
         "new": "New panel"
+      }
+    },
+    "grid_positive": {
+      "options": {
+        "buys": "the house buys power",
+        "sells": "the house sells power"
+      }
+    },
+    "battery_positive": {
+      "options": {
+        "charges": "the battery charges",
+        "discharges": "the battery discharges"
       }
     }
   }
