@@ -279,7 +279,8 @@ async def test_written_once_an_hour_and_only_when_changed(
         await pass_time(2, 60, True)
         assert written.count(f"{key}.shading") == 0
         assert written.count(key) == 3
-        await pass_time(60, 122, True)
+        # Stops before the second hour is full.
+        await pass_time(60, 116, True)
         assert written.count(f"{key}.shading") == 1
         # Night: what was due is written, then nothing more.
         await pass_time(720, 800, False)
