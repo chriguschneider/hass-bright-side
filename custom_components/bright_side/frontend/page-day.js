@@ -8,7 +8,7 @@ import { curveOf, midnight, numberOf } from './day.js';
 import { clockIn } from './format.js';
 import { bars, topOfScale } from './page-bars.js';
 import { hoursOf, litHours } from './page-course.js';
-import { failure, keep, shapes } from './page-parts.js';
+import { box, failure, keep, rows, shapes } from './page-parts.js';
 import { html } from './picture.js';
 
 const HOUR = 3_600_000;
@@ -187,4 +187,17 @@ export function courseIn({ insight, words, card }, name, chart) {
     waiting && !drawn ? shapes(words, ['100%', '170px']) : null,
     drawn || unread || waiting ? null : html('p', { className: 'muted', textContent: words(today ? 'noChart' : 'noCurve') }),
   ];
+}
+
+/** The box of today: its course and, with a forecast, what tomorrow brings; kept in `host`. */
+export function fillDayBox(page, chart, host, title = page.words('dayTitle')) {
+  const { words, number, insight } = page;
+  const { day, values: { tomorrow } } = insight;
+  const chosen = isChosen(page);
+  chart.update(page);
+  const pairs = !chosen || tomorrow === null ? [] : [[words('rowTomorrow'), words('about', { value: `${number(tomorrow, 1)}\u00a0kWh` })]];
+  const state = [chart.model.entries.length > 0, insight.settled, Boolean(day)];
+  keep(host, [pairs, state], () => [box(title,
+    ...courseIn(page, 'today', chart),
+    pairs.length ? rows(pairs) : null)]);
 }

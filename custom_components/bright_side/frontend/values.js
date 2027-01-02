@@ -129,3 +129,23 @@ export function headline({ delivered, remaining, tomorrow, over, measured = null
     right: remaining === null || remaining < 0.05 ? null : { key: 'toCome', value: remaining },
   };
 }
+
+/** What is read from the recorder for a plant; the same for everybody who asks about it, so that it is asked once. */
+export const sensorsOf = (plant, cells) => ({
+  power: cells.map((c) => c.power).filter(Boolean),
+  irradiance: plant.facades.map((f) => f.irradiance).filter(Boolean),
+  forecast: [plant.forecast?.today, plant.forecast?.remaining_today].filter(Boolean),
+});
+
+/**
+ * Whether the day is over: after sunset; before sunrise it has not begun. While
+ * the day is not there, nothing can be said about it.
+ */
+export const isOver = ({ day, sun, up, time }) =>
+  Boolean(day) && !up && time > (sun?.set ?? (day.start + day.end) / 2);
+
+/** What the plant delivered, from the kWh of every cell; 0 before sunrise, null while unknown. */
+export function deliveredOf(kwh, { day, up, over }) {
+  const delivered = sumOf(kwh.values());
+  return delivered === null && day && !up && !over ? 0 : delivered;
+}

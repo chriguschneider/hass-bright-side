@@ -412,6 +412,22 @@ Card and page follow the light or dark theme by themselves. A theme can set its 
 
 </details>
 
+### Single boxes
+
+![Seven cards on a dashboard, each with one box of the page, of an invented house: the power right now and where it goes, the course of the day, shade on the facades, where the power comes from, consumption, money and the battery.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/tiles.png)
+
+The boxes of *Today* are also cards of their own, for any dashboard: pick *Bright Side tile* in the card picker and choose what it shows.
+
+```yaml
+type: custom:bright-side-tile-card
+show: now              # or consumption, sources, battery, facades, money, day
+name: Right now        # optional, a title of your own
+look: bubble           # optional, as on the card above
+entry_id: ...          # optional, only with more than one plant; the visual editor fills it in
+```
+
+A card takes the colours of your theme and fits 2 to 12 columns; where there is little room, it leaves the chart out. With the [page](#page-in-the-sidebar) in the sidebar, a tap opens its tab. All cards on a dashboard ask Home Assistant together, once a minute at most, and not while the window is hidden. A card says what to set when a sensor it needs is missing.
+
 ### Page in the sidebar
 
 ![The page Today on a computer with an invented house: "23 of 24 panels run well", the one panel that needs a look, the course of the day with forecast and measured, and the house with one field per surface. Below it three phones: the energy of every panel, forecast beside measured, and which windows to shade.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/page.png)
