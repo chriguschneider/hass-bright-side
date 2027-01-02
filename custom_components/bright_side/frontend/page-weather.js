@@ -12,7 +12,6 @@ import { mark } from './icons.js';
 import { bars, topOfScale } from './page-bars.js';
 import { dateIn } from './page-day.js';
 import { box, failure, keep, outcome, shapes } from './page-parts.js';
-import { spanOf } from './page-periods.js';
 import { lettersOf } from './page-sky.js';
 import { html, quipped } from './picture.js';
 
@@ -105,6 +104,13 @@ export function hoursOnFacade({ day, sun, id, outlook = null, direct = null, now
   });
   const place = (now - begin) / HOUR;
   return { entries, now: place >= 0 && place <= count ? place : null };
+}
+
+/** Start and end of the `days` local days before the one `now` is in. */
+function spanOf(now, days, zone) {
+  const to = midnight(new Date(now), zone);
+  // Half a day off midnight, so that no change of the clocks matters.
+  return { from: midnight(new Date(to - days * DAY + DAY / 2), zone), to };
 }
 
 const asked = new Map();
