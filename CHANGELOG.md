@@ -9,6 +9,10 @@ release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- Bright Side now writes what it has learned about shade to a file of its own, once an hour instead of every quarter of an hour, which is easier on an SD card.
+
 ## [v0.1.0-beta.5] — 2027-01-02
 
 ![The page with an invented house. On top, on a computer: where the power of the last 30 days came from, what the house used, what the battery gave and what the plant earned and saved. Below, three phones: today by the hour with the rest of the day expected in pale, the setup step by step, and a roof that is changed on the page.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/beta-5.png)

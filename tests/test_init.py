@@ -50,7 +50,10 @@ async def test_learned_data_is_saved_while_running(
         async_fire_time_changed(hass)
         await hass.async_block_till_done(wait_background_tasks=True)
     # Surfaces without panel readings learn as one panel under their own ID.
-    assert set(hass_storage[key]["data"]["shading"]) == {*PANELS, "back", "wall"}
+    assert "shading" not in hass_storage[key]["data"]
+    shade = hass_storage[f"{key}.shading"]["data"]
+    # Written at once on the first start, then once an hour.
+    assert set(shade["shading"]) == {*PANELS, "back", "wall"}
     # The clear hours behind the suggested efficiency, per surface.
     assert set(hass_storage[key]["data"]["calibration"]["hours"]) == {
         "roof",
