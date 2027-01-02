@@ -26,7 +26,8 @@ export class SolarTab {
       label: words('view'), options: Object.entries(VIEWS).map(([name, view]) => [name, words(view.name)]), run: (name) => this.choose(name),
     });
     this.inside = html('div');
-    this.root = html('div', { className: 'stack' }, html('div', { className: 'bar-above' }, this.choice.root), this.inside);
+    this.bar = html('div', { className: 'bar-above' }, this.choice.root);
+    this.root = html('div', { className: 'stack' }, this.bar, this.inside);
   }
 
   get open() {
@@ -45,6 +46,8 @@ export class SolarTab {
       this.name = name;
       if (!this.open) this.views.set(name, new VIEWS[name].Tab(this.page));
       this.inside.replaceChildren(this.open.root);
+      // A view with periods has its bar on the same line.
+      this.bar.replaceChildren(...[this.choice.root, this.open.bar].filter(Boolean));
       this.choice.show(name);
     }
     this.open.update();
