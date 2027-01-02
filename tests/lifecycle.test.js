@@ -382,6 +382,16 @@ describe('the periods of Yield', () => {
     }
   });
 
+  it('has the long list last, so that nobody has to scroll past it to the chart', async () => {
+    const tab = new PanelsTab(pageWith(vi.fn(async (message) => answer(message.start ? message : { start: '2026-06-15', end: '2026-06-15' }))));
+    for (const [kind, first] of [['week', 'course'], ['day', 'drawing'], ['month', 'course']]) {
+      tab.go(kind, 0);
+      await settle();
+      const second = first === 'course' ? 'drawing' : 'course';
+      expect(tab.content.children).toEqual([tab[first], tab[second], tab.table]);
+    }
+  });
+
   it('say which panels have no statistics', async () => {
     const callWS = vi.fn(async ({ type }) => (type === 'recorder/list_statistic_ids'
       ? cells.slice(1).map((c) => ({ statistic_id: c.power }))

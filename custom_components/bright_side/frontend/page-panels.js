@@ -63,7 +63,7 @@ export class PanelsTab {
     this.title = html('h2');
     this.drawing = html('section', { className: 'box drawing', hidden: true }, this.title, this.house.root);
     this.table = html('div', { className: 'surfaces', hidden: true });
-    this.content = html('div', { className: 'stack' }, this.drawing, this.table, this.course);
+    this.content = html('div', { className: 'stack' }, this.drawing, this.course, this.table);
     this.root = html('div', { className: 'stack' }, this.note, this.instead, this.content);
   }
 
@@ -220,8 +220,9 @@ export class PanelsTab {
     const order = view.kind === 'day' ? 'panels' : 'course';
     if (order !== this.order) {
       this.order = order;
-      const panels = [this.drawing, this.table];
-      this.content.replaceChildren(...(order === 'panels' ? [...panels, this.course] : [this.course, ...panels]));
+      // The list is long, so it is last: below it nobody would find the chart.
+      const top = [this.drawing, this.course];
+      this.content.replaceChildren(...(order === 'panels' ? top : top.reverse()), this.table);
     }
     if (view.kind === 'day') this.showDay(view, data);
     else this.showDays(view, data);
