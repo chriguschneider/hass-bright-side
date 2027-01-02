@@ -6,9 +6,9 @@ import { EnergyTab } from '../custom_components/bright_side/frontend/page-energy
 import {
   againstUsual, dayHours, disagrees, hasEnergy, hintOf, lasts, paidState, partsOf, shareOf, takesLong, wholeDay,
 } from '../custom_components/bright_side/frontend/page-energy-model.js';
-import { energyRows, groupsOf } from '../custom_components/bright_side/frontend/page-energy-setup.js';
+import { EnergyArea, energyRows, groupsOf } from '../custom_components/bright_side/frontend/page-energy-setup.js';
 import { dayRange } from '../custom_components/bright_side/frontend/page-periods.js';
-import { AREAS, SetupTab } from '../custom_components/bright_side/frontend/page-setup.js';
+import { AREAS } from '../custom_components/bright_side/frontend/page-setup.js';
 import { pageTextFor } from '../custom_components/bright_side/frontend/page-text.js';
 import { fakeDom, FakeElement } from './fake_dom.js';
 
@@ -384,10 +384,9 @@ describe('the area Energy of the setup', () => {
     go: (path, textContent) => Object.assign(new FakeElement('a'), { href: path, textContent }),
   });
   const filled = (energy) => {
-    const tab = new SetupTab(page(energy));
-    tab.inside = new FakeElement('div');
-    tab.fillEnergy();
-    return tab.inside.said;
+    const area = new EnergyArea(page(energy));
+    area.update();
+    return area.root.said;
   };
 
   it('stands before History', () => {

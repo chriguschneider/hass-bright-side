@@ -409,9 +409,10 @@ describe('the setup', () => {
       words: pageTextFor('en'), admin: true, area: null, plantId: null, number: String,
       go: (href, textContent, focus) => Object.assign(new FakeElement('a'), { href, textContent, focusName: focus }),
       address: (tab, plantId, area) => `/${[tab, area].filter(Boolean).join('/')}`, navigate: vi.fn(), card: { arrange: vi.fn() }, review: { reports: 0, mute: false },
-      hass: { states: {} }, info: { forecast: { source: 'open_meteo' }, station: null },
+      update: vi.fn(), hass: { states: {} }, info: { forecast: { source: 'open_meteo' }, station: null },
       insight: { plant: { ...GABLE, entry_id: 'setup', arrangement }, cells: [], values: { up: true } },
     };
+    Object.defineProperty(page, 'plant', { get: () => page.insight.plant });
     const tab = new SetupTab(page);
     tab.update();
     return { page, tab };

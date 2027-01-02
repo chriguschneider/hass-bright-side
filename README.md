@@ -48,7 +48,7 @@ out of them.
   one performs against what it should deliver.
 - **Your house from above.** The bundled [card](#card) puts every panel in its
   place without you drawing anything. An optional [page](#page-in-the-sidebar)
-  in the sidebar shows which panel needs a look.
+  in the sidebar shows what your panels delivered and which one needs a look.
 - **What comes next, if you want it.** Choose a weather source and Bright Side
   forecasts the yield of today and tomorrow and the sun on every facade,
   corrects the next hours by its own measurement, and shows how often it was
@@ -91,7 +91,9 @@ Copy `custom_components/bright_side/` into your Home Assistant
 
 1. **Add the integration.** All fields are optional: an outdoor temperature, the
    three sensors that reveal a throttled plant, and an entity that knows summer
-   from winter.
+   from winter. *Show in the sidebar* is on: open
+   [Bright Side in the sidebar](#page-in-the-sidebar) and it takes you through
+   the rest [step by step](#setting-up-step-by-step).
 2. **Add panel surface**, once per orientation: direction, tilt and rated power
    **in watts** (5000 for 5 kWp), plus the power sensors of all its panels. Every
    panel is then calculated on its own. Without a reading per panel, choose one
@@ -99,8 +101,23 @@ Copy `custom_components/bright_side/` into your Home Assistant
    its shading as a whole.
 3. **Add facade**, once per wall or roof window that interests you.
 
-*Add panel surface* and *Add facade* are buttons on the integration page
-(Settings → Devices & services → Bright Side), not steps of the first form.
+### Setting up step by step
+
+*Setup* on the page has two views of the same settings, *Overview* and *Step by
+step*. A new plant without a roof opens step by step: roofs, the sensors of the
+panels, the house, facades, weather and station, older days, and the energy of
+the house. Every step is
+saved at once and can be left out and caught up with later; the bar says which
+are done, left out or open, and coming back opens the first open one. Done is
+read from the plant, also when it was set somewhere else; only what you left out
+is remembered, in that browser. The last step says what works now and what takes
+a few days, and leads to *Today*.
+
+Without the page, the same is done on the integration page: *Add panel surface*
+and *Add facade* are buttons on the integration page
+(Settings → Devices & services → Bright Side), not steps of the first form. With
+the [page in the sidebar](#page-in-the-sidebar) both are also under *Setup →
+Surfaces and sensors*.
 
 **Shading.** A facade is shaded when its direct sun passes a threshold: 200 W/m²
 in summer, 350 W/m² in winter, adjustable between 50 and 800 W/m² with the two
@@ -370,70 +387,33 @@ Card and page follow the light or dark theme by themselves. A theme can set its 
 
 ### Page in the sidebar
 
-![The page on a wide screen: "18 of 19 compared panels run well", below it one panel that needs a look, the course of the day with what was measured and what is expected, and the card with the house. Below it on a phone, light and dark: the energy of every panel, today and tomorrow with what was measured and what is expected, and the learned shade of two panels as maps of the sky.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/page.png)
+![The page Today on a computer with an invented house: "23 of 24 panels run well", the one panel that needs a look, the course of the day with forecast and measured, and the house with one field per surface. Below it three phones: the energy of every panel, forecast beside measured, and which windows to shade.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/page.png)
 
-Off by default. Go to *Settings → Devices & services → Bright Side → Configure*
-and turn on *Show in the sidebar*. Everybody who is signed in can open the page,
-only administrators can change something.
+Setting up a new plant asks *Show in the sidebar*, and it is on unless you turn
+it off. A plant that was set up before the question existed stays as it is: go to
+*Settings → Devices & services → Bright Side → Configure* and turn it on there.
+Everybody who is signed in can open the page, only administrators can change
+something.
 
-- **Today** begins with how things are: how many panels run well, that the sun
-  has set, or that no shade is learned yet. *Needs you* lists only what somebody
-  can act on, judged over several days: a panel that has delivered nothing for
-  three days while its neighbours did, and one that has been weak for days
-  without a known shade. A weak hour or a shadow of the morning is not listed.
-  Each row says what to check. *Show panel* opens it under *Solar*;
-  administrators can choose *Ask again in a week*, and *Normal shade* while the
-  sun is on the panel. It takes three days with values before there is a
-  verdict, and a single panel has none. Beside it are the card
-  with your house and the course of the day. The number on
-  the tab is that of the entries under *Needs you*. The house there has one field
-  per surface with its name and its energy of today. The bar in it says how much
-  of what the whole day should bring is there already; without a weather forecast
-  there is none. The number in an orange corner counts the panels of that surface
-  under *Needs you*. Point at an entry, or tap it on a phone, and its surface
-  lights up. Tap a surface to see its panels under *Solar*.
-  With a sensor for energy there is more (see
-  [House, grid, battery and prices](#house-grid-battery-and-prices)). *Now* says
-  what the sun gives and how it divides into house, battery and grid, or, when
-  the sun gives too little, where the power of the house comes from. Tiles show
-  consumption, where the power comes from, the battery, the facades and the money
-  of today, each only with its sensors, and lead to their tab. The status says so
-  when the sun covers the whole house or the battery is empty; a panel that needs
-  somebody comes first. When at least 2 kWh will be left over tomorrow, *Needs
-  you* says from about when and what that brings sold or used at home, as far as
-  the forecast and your usual consumption are known. *Done* hides it until the
-  next day, in this browser only. Without any such sensor *Today* is as described
-  above.
-- **Solar** has three views. *Yield* shows what the plant delivered in a *Day*,
-  *Week*, *Month* or *Year*, with arrows to page back: a day by the hour, a week
-  and a month by the day, a year by the month. A month in a year is the average
-  per full day, so the running one can be compared; pick a bar to read its sum.
-  *Month* opens with the last 30 days and names the sum of the 30 before, *Year*
-  opens with the last 12 months and has the 12 before beside them in grey; a
-  step back shows whole months and years. Days without a value are hatched and
-  not counted. The house from above has the energy of every panel in the chosen
-  period, and the list below it compares each with the best one of its surface;
-  a panel with fewer days than others says so. All panels are written in one
-  unit, Wh while the best one is below 1 kWh, then kWh, so that small differences
-  show. Tap a panel for its course of the day. On a phone a house with many
-  panels can be moved sideways. The last 35 days are stored from the start; the
-  arrow back ends where nothing is stored, and a panel whose sensor has no
-  statistics is named. *Shade* shows your
-  house with one number per panel: the share of the direct sun it misses over a
-  cloudless year. A pale number is not fully known yet, as less than half of that
-  sun has been learned. Tap a panel for the box below or beside the house: how it
-  is, from when to when it is in the shade today, its energy of today, the best
-  panel of the surface and a map of the sky, with the direction of the sun from
-  left to right and its height upwards. The larger the square, the more sun is
-  blocked; hatched is not learned yet. Administrators can there say *This is
-  normal shade* or *Learn again*. The same box opens under *Yield* for a panel
-  that *Show panel* under *Needs you* leads to. *Forecast* pages like *Yield* through days, weeks, months and
-  years, one day ahead at most: the pale bar is the forecast of the evening
-  before, the full one what was measured. Days recalculated later from old
-  weather forecasts are marked. Beside it, *How good was the forecast?* always
-  covers the last 30 days: how far off on average, how many days were within
-  25 %, how many more than 25 % off, which do not count and why, and the
-  tendency. Recalculated days never count there.
+- **Today** says how many panels run well. *Needs you* lists only what somebody
+  can act on, judged over several days: a panel without any energy for three
+  days, or weak for days without a known shade. Each row says what to check;
+  administrators can choose *Ask again in a week* or *Normal shade*. Beside it
+  are the course of the day and your house with one field per surface.
+  With a sensor for [house, grid or battery](#house-grid-battery-and-prices),
+  *Now* says what the sun gives and where it goes, or where the power comes from,
+  and tiles for consumption, battery, facades and money lead to their tabs. When
+  at least 2 kWh will be left over tomorrow, *Needs you* says from about when and
+  what it is worth; *Done* hides that until the next day, in this browser only.
+- **Solar** has three views. *Yield* shows what the plant delivered by day,
+  week, month or year, with arrows to page back, and the energy of every panel
+  on your house, compared with the best one of its surface. A tap on a panel
+  shows its course of today. The last 35 days are there from the start. *Shade*
+  shows the share of the direct sun every panel misses over a cloudless year;
+  tap one to see where the shade comes from, and to say *This is normal shade*
+  or *Learn again*. A pale number is less than half learned. *Forecast* sets
+  what was forecast the evening before beside what was measured and says how
+  good that was over the last 30 days.
 - **Energy** is there with the first sensor for house, grid or battery (see
   [House, grid, battery and prices](#house-grid-battery-and-prices)). It pages
   through days, weeks, months and years like *Yield*. It says which share of the
@@ -445,36 +425,24 @@ only administrators can change something.
   until midnight in pale. Of past days only the sums are kept. A box without its
   sensors is not there, and one line tells an administrator what would add one.
   The page only reads.
-- **Weather** is there when the plant has a facade. One box per facade shows the
-  direct sun on it now, its hours of today and one sentence: shade now, shade
-  later today from about when to when, or leave it open. *Shade now* is what the
-  shading sensor of the facade says; only the times come from the forecast. Below
-  are the thresholds for summer and winter, which an administrator changes with a
-  slider, and the hours of sun of today and the last 30 days. The page moves no
-  blind: your automations do, with the shading sensors.
-- **The chart of the day** is the same on *Today* and under *Forecast*, with a bar
-  per hour. The full bar is what was measured, the pale one beside it the
-  forecast of the evening before, the dashed line the latest forecast. Tomorrow
-  has the dashed line only, as its evening before is not over yet. Both days
-  share height and scale. Pick an hour, by touch, mouse or the arrow keys, to
-  read its values. The pale bars are missing while there is no forecast of the
-  evening before, as on the first day.
-- **Setup** is there for administrators only. At the top it says whether the
-  panels, the weather forecast and the station deliver. Below it lists what can be
-  set and says how it is. *Arrange the house* puts panels, dormers and chimneys in their place
-  and adds facades, for the page and for every card that has no arrangement of its
-  own. *Weather forecast* and *Check against a station* are chosen there and saved
-  at once; before Open-Meteo is chosen, a question says what is sent. Surfaces,
-  facades and *House, grid, battery and prices*, which says what is set and what
-  has no value, lead to the settings of the integration. Beside it you can take the page out of the sidebar again.
-- **Setup → History** fetches older days, back to 1 January of the year before
-  last, as far as the statistics of Home Assistant go. *Only from Home
-  Assistant* starts at once and nothing leaves the house. *Fetch with old
-  forecasts* also asks Open-Meteo what it had forecast, after a question that
-  says what is sent (see [Weather forecast](#weather-forecast)); it needs a
-  chosen weather source. Either way the shade of the panels is learned from
-  these days as well; what *Learn again* threw away does not come back. The run
-  goes on when you close the page and can be stopped. It needs the recorder.
+- **Weather** is there when the plant has a facade: the direct sun on each one,
+  whether to shade it and until when, the two thresholds and the hours of sun.
+  The page moves no blind: your automations do, with the shading sensors.
+- **Setup**, for administrators, as an *Overview* or
+  [step by step](#setting-up-step-by-step): whether the inputs deliver, arranging the house
+  (also for every card without an arrangement of its own), roofs with their
+  panels, facades, the weather source, the station, what is set for house, grid,
+  battery and prices, and the history. When a new
+  sensor takes the place of an old one, say so: the panel then keeps its learned
+  shade and its past days.
+- **Setup → History** fetches older days, as far as the statistics of Home
+  Assistant go, at most back to 1 January of the year before last. *Only from
+  Home Assistant* sends nothing. *Fetch with old forecasts* asks first (see
+  [Weather forecast](#weather-forecast)) and needs a chosen weather source.
+  Either way the shade is learned from the days from before Bright Side was
+  added. What *Learn again* threw away does not come back; if you pressed it or
+  *This is normal shade* before 0.1.0-beta.4, you may have to press it again
+  afterwards. It needs the recorder.
 
 ### Closing a blind
 

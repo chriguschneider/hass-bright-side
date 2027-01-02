@@ -1,6 +1,9 @@
 // What the area Energy of the setup says: what is set up and whether it says
 // something, as `bright_side/energy` tells it. It is set up in the options of
-// Home Assistant (ADR-0015). Pure, except for the words.
+// Home Assistant (ADR-0015).
+
+import { failure, keep, rows, SETTINGS, shapes } from './page-parts.js';
+import { html } from './picture.js';
 
 const ORDER = ['house', 'grid', 'battery', 'percent', 'capacity', 'reserve', 'buy', 'sell', 'plant_cost', 'plant_since'];
 
@@ -33,4 +36,32 @@ export function energyRows({ words, hass, number }, energy) {
           : words(kinds[value] ?? 'isSet');
     return [words(`energyName_${part}`), trouble ? `${said}, ${words(trouble)}` : said];
   });
+}
+
+/** The area: what is set for house, grid, battery and prices, and the way to change it. */
+export class EnergyArea {
+  constructor(page) {
+    this.page = page;
+    this.root = html('div', { className: 'stack' });
+  }
+
+  update() {
+    const { words, go, energy, failed } = this.page;
+    const shown = energy ? [energy.set, energy.missing, energy.late, energy.statistics] : [energy === null, failed];
+    keep(this.root, shown, () => {
+      if (energy === null) return [html('section', { className: 'box' }, html('p', { textContent: words('needsRestart') }))];
+      if (!energy) {
+        return [html('section', { className: 'box' }, failed
+          ? failure(words, { what: words('noInfo'), why: failed, retry: () => this.page.refresh() })
+          : shapes(words, ['100%', '160px']))];
+      }
+      return [html('section', { className: 'box' },
+        html('p', { className: 'muted', textContent: words('energyText') }),
+        rows(energyRows(this.page, energy)),
+        html('p', { className: 'small muted note-line', textContent: words('energyHow') }),
+        go(SETTINGS, words('openSettings'), 'settings', 'button main'))];
+    });
+  }
+
+  leave() {}
 }

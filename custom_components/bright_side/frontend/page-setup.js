@@ -1,21 +1,25 @@
-// The last tab: a list of areas, each of which says what is set and opens over
-// the page with a way back, and beside it what concerns the page itself.
+// The last tab, in two views of the same settings. The overview is a list of
+// areas, each of which says what is set and opens over the page with a way back,
+// and beside it what concerns the page itself. Step by step shows the same areas
+// one after the other (page-steps.js).
 //
 // On top of the list is whether what the calculation needs arrives. Here the
-// house is arranged, the weather source and the station are chosen and older
-// days are fetched. The roofs and the facades are still set up in Home
-// Assistant; their area shows what is set and leads there.
+// roofs and the facades are set up, the house is arranged, the weather source and
+// the station are chosen and older days are fetched. What is set for the energy of
+// the house is shown.
 
 import { isArranged } from './config.js';
 import { saveOptions } from './flow.js';
 import { icon } from './icons.js';
 import { namesOf } from './page-energy.js';
-import { energyRows, groupsOf } from './page-energy-setup.js';
+import { EnergyArea, groupsOf } from './page-energy-setup.js';
 import { Arrange, isDrafted } from './page-arrange.js';
 import { HistoryArea } from './page-history.js';
 import { InputState, SOURCES, StationArea, WeatherArea } from './page-inputs.js';
-import { arrow, box, failure, keep, lines, rows, SETTINGS, shapes, toggle, wayBack } from './page-parts.js';
-import { html, svg } from './picture.js';
+import { arrow, box, choice, keep, lines, SETTINGS, shapes, toggle, wayBack } from './page-parts.js';
+import { actions, bar, firstOpen, stateOfSteps, stepOf, STEPS, summary } from './page-steps.js';
+import { SurfacesArea } from './page-surfaces.js';
+import { html, quipped, svg } from './picture.js';
 
 /** The areas in the order of all pages of this family: what it is about first. */
 export const AREAS = { arrange: 'house', surfaces: 'panels', weather: 'weather', station: 'station', energy: 'energy', history: 'history' };
@@ -50,7 +54,7 @@ export class SetupTab {
     this.list = html('section', { className: 'box areas' });
     this.inputs = new InputState(page);
     // Those that read and write for themselves while they are open.
-    this.parts = { weather: new WeatherArea(page), station: new StationArea(page), history: new HistoryArea(page) };
+    this.parts = { surfaces: new SurfacesArea(page), weather: new WeatherArea(page), station: new StationArea(page), energy: new EnergyArea(page), history: new HistoryArea(page) };
     const { words, admin } = page;
     this.about = box(words('thisPage'),
       admin ? toggle({
@@ -70,13 +74,24 @@ export class SetupTab {
       more.append(lines(words('moreOptions'), words('moreOptionsText')), arrow());
       this.about.append(more);
     }
-    this.overview = html('div', { className: 'setup' }, html('div', { className: 'stack' }, this.inputs.root, this.list), this.about);
+    // The choice between the two views, and how far the steps are.
+    this.ways = choice({
+      label: words('setupView'), careful: true, run: (view) => page.navigate(page.address('setup', page.plantId, view === 'steps' ? 'start' : null)),
+      options: [['overview', words('overview')], ['steps', words('stepByStep')]],
+    });
+    this.count = html('span', { className: 'small muted', attributes: { role: 'status' } });
+    this.line = html('div', { className: 'ways' }, this.ways.root, this.count);
+    this.columns = html('div', { className: 'setup' }, html('div', { className: 'stack' }, this.inputs.root, this.list), this.about);
+    this.overview = html('div', { className: 'stack' }, this.line, this.columns);
+    this.ways.show('overview');
     this.root = html('div', {}, this.overview);
+    // The steps that were open, which can be gone back to.
+    this.visited = new Set();
   }
 
   /** The entities whose values the open area shows, for the page. */
   get watches() {
-    return this.parts[this.area]?.watches;
+    return this.active?.flatMap((name) => this.parts[name]?.watches ?? []);
   }
 
   /** The last switch of this page; there once it is known how it stands. */
@@ -107,19 +122,50 @@ export class SetupTab {
   }
 
   update() {
-    const { area, insight } = this.page;
-    this.fillHumour();
+    const { area, thing, insight } = this.page;
+    const step = area === 'start' ? this.page.step : undefined;
+    // Without a roof there is no house to show, only the areas that add one.
+    if (insight) this.fillHumour();
+    this.parts.surfaces.follow();
+    if (area === 'start') {
+      this.parts.history.peek();
+      if (!step) return this.resume();
+    }
     // Built once and kept: a field that is being filled in stays as it is.
-    if (area === 'arrange' && !this.arrange) this.arrange = new Arrange(this.page);
-    this.arrange?.update();
-    if (area !== this.area) this.open(area);
+    if (insight && (area === 'arrange' || step === 'house') && !this.arrange) this.arrange = new Arrange(this.page);
+    if (insight) this.arrange?.update();
+    if (area !== this.area || thing !== this.thing || step !== this.step) this.open(area, thing, step);
     if (!area) {
       this.parts.history.peek();
       this.inputs.update();
       this.fillList(insight.plant);
-    } else if (this.parts[area]) this.parts[area].update();
-    else if (area === 'surfaces') this.fillSurfaces(insight.plant);
-    else if (area === 'energy') this.fillEnergy();
+    } else if (step) {
+      this.fillStep(step, thing);
+    } else if (this.parts[area]) {
+      this.parts[area].update();
+    }
+    // A roof can get another name while it is open.
+    const title = thing ? this.parts.surfaces.title : null;
+    if (title && thing === this.page.thing && this.title.textContent !== title) this.title.textContent = title;
+  }
+
+  /** What the steps read their state from. */
+  get known() {
+    const { words, info, plant, energy } = this.page;
+    return { plant, info, energy, words, names: (parts) => namesOf(this.page, parts), history: this.parts.history, count: (count, key) => words(count === 1 ? key : `${key}s`, { count }) };
+  }
+
+  /** Step by step without a step: go on at the first one that is open, once that can be told. */
+  resume() {
+    const { page } = this;
+    const { words, info, energy, failed } = page;
+    if (((info === undefined || energy === undefined) && !failed) || !this.parts.history.peekedOnce) {
+      this.leave();
+      [this.area, this.step, this.thing, this.active] = [undefined, undefined, undefined, []];
+      keep(this.root, 'resume', () => [html('div', { className: 'stack' }, shapes(words, ['100%', '44px'], ['100%', '140px']))]);
+      return;
+    }
+    page.leaveFor(page.address('setup', page.plantId, `start/${firstOpen(stateOfSteps(this.known))}`));
   }
 
   /** Somebody goes to another tab, or the page goes away. */
@@ -127,24 +173,104 @@ export class SetupTab {
     for (const part of Object.values(this.parts)) part.leave();
   }
 
-  /** Show the list or an area. The focus goes along, unless the page has just been opened. */
-  open(area) {
+  /** Show the list, an area, a step or a thing in it. The focus goes along, unless the page has just been opened. */
+  open(area, thing, step) {
     const { words } = this.page;
-    const before = this.area;
+    const { area: before, thing: left, step: last } = this;
     const moved = before !== undefined;
+    const pressed = this.line.contains?.(this.root.getRootNode?.().activeElement);
     this.area = area;
-    if (this.parts[before]) this.parts[before].leave();
+    this.thing = thing;
+    this.step = step;
+    if (area !== before || step !== last) for (const name of this.active ?? []) this.parts[name]?.leave();
+    this.active = step ? STEPS[step]?.parts ?? [] : area ? [area] : [];
+    this.shown = undefined;
+    this.ways.show(area === 'start' ? 'steps' : 'overview');
+    this.count.textContent = step ? stepOf(words, step) : '';
     if (!area) {
+      this.overview.replaceChildren(this.line, this.columns);
       this.root.replaceChildren(this.overview);
       this.fillList(this.page.insight.plant);
-      if (moved) this.list.querySelector(`[data-focus="${before}"]`)?.focus({ preventScroll: true });
+      if (pressed) this.ways.items[0].focus({ preventScroll: true });
+      else if (moved) this.list.querySelector(`[data-focus="${before}"]`)?.focus({ preventScroll: true });
       return;
     }
-    const title = html('h2', { tabIndex: -1, textContent: words(`${area}Title`) });
-    this.inside = (area === 'arrange' ? this.arrange : this.parts[area])?.root ?? html('div');
-    this.root.replaceChildren(html('div', { className: 'area-head' },
-      wayBack(words('tabSetup'), () => this.page.navigate(this.page.address('setup'))), title), this.inside);
-    if (moved) title.focus({ preventScroll: true });
+    const name = thing ? this.parts.surfaces.title : step ? words(step === 'done' ? 'setUp' : `stepTitle_${step}`) : words(`${area}Title`);
+    this.title = html('h2', { tabIndex: -1, textContent: name || words(`${area === 'start' ? 'surfaces' : area}Title`) });
+    this.host = html('div', { className: 'stack' });
+    if (step && !thing) {
+      this.bar = html('div');
+      this.buttons = html('div');
+      const head = step === 'done' ? [] : [html('div', {}, this.title, html('p', { className: 'muted', textContent: words(`stepText_${step}`) }),
+        step === 'roofs' ? html('p', { className: 'small muted', textContent: words('savedAtOnce') }) : null)];
+      this.root.replaceChildren(html('div', { className: 'stack wizard' }, this.line, this.bar, ...head, this.host, this.buttons));
+    } else {
+      this.inside = (area === 'arrange' ? this.arrange : this.parts[step ? 'surfaces' : area])?.root ?? html('div');
+      this.host.append(this.inside);
+      const up = !thing ? wayBack(words('tabSetup'), () => this.page.navigate(this.page.address('setup')))
+        : wayBack(words(step ? `stepName_${step}` : `${area}Title`),
+          () => this.page.navigate(this.page.address('setup', this.page.plantId, step ? `start/${step}` : area)));
+      this.root.replaceChildren(html('div', { className: 'area-head' }, up), this.title, this.host);
+    }
+    if (!moved) return;
+    // Back on the row it was opened from, which is there once the list is filled.
+    if (!step) this.parts[area]?.update();
+    else this.fillStep(step, thing);
+    const row = area === before && step === last && left && !thing && this.root.querySelector(`[data-focus="${CSS.escape(left)}"]`);
+    if (pressed && !row) this.ways.items[1].focus({ preventScroll: true });
+    else (row || this.title).focus({ preventScroll: true });
+  }
+
+  /** What a step holds now: the bar, its areas and what leads on. */
+  fillStep(step, thing) {
+    const { page } = this;
+    const { words, insight } = page;
+    const known = this.known;
+    const { plant } = known;
+    const states = stateOfSteps(known);
+    if (thing) return void this.parts.surfaces.update();
+    if (step !== 'done') this.visited.add(step);
+    const marks = [step, Object.values(states), [...this.visited]];
+    keep(this.bar, marks, () => [bar(page, step, states, this.visited)]);
+    if (step === 'done') {
+      // Drawn anew only when something it says has changed: a link keeps the focus.
+      const said = [...marks, Object.values(STEPS).map((s) => s.says(known)), Boolean(known.info?.forecast), Boolean(known.energy?.set.house), plant.facades?.length ?? 0, plant.surfaces.length];
+      keep(this.host, said, () => summary(page, known, states, this.title));
+      return;
+    }
+    const { parts, needsRoof } = STEPS[step];
+    const blocked = needsRoof && !plant.surfaces.length;
+    const house = step === 'house' && !blocked;
+    keep(this.host, [step, blocked, house && Boolean(this.arrange)], () => {
+      if (blocked) {
+        const back = page.go(page.address('setup', page.plantId, 'start/roofs'), words('addRoofFirst'), 'roofs', 'button');
+        return [html('section', { className: 'box' }, html('p', { textContent: words('needsRoof') }), html('div', { className: 'buttons' }, back))];
+      }
+      return parts.map((name) => {
+        if (name === 'arrange') return this.arrange ? this.house() : shapes(words, ['100%', '220px']);
+        const { root } = this.parts[name];
+        return parts.length > 1 ? html('div', { className: 'stack' }, html('h2', { textContent: words(`${name}Title`) }), root) : root;
+      });
+    });
+    if (house) this.fillQuip();
+    keep(this.buttons, [step, states[step], plant.entry_id], () => [html('div', { className: 'buttons step-actions' }, ...actions(page, step, states[step]))]);
+    if (blocked) return;
+    for (const name of parts) if (insight || name !== 'arrange') this.parts[name]?.update();
+  }
+
+  /** The house of the step, under a heading that may wink. */
+  house() {
+    this.modelHead = html('div');
+    this.modelQuip = undefined;
+    return html('div', { className: 'stack' }, this.modelHead, this.arrange.root);
+  }
+
+  fillQuip() {
+    const { words, info } = this.page;
+    if (!this.modelHead) return;
+    // Not before it is known that jokes are wanted.
+    const quip = info?.no_humour === false ? words('quipModel') : null;
+    keep(this.modelHead, quip, () => [quipped(html('h2', { textContent: words('houseSoFar') }), quip)]);
   }
 
   /** What is set in an area, in one line. */
@@ -177,38 +303,5 @@ export class SetupTab {
       row.append(html('i', { className: 'round' }, icon(AREAS[area])), lines(words(`${area}Title`), text), arrow());
       return row;
     }));
-  }
-
-  /** What is set for house, grid, battery and prices, and the way to change it. */
-  fillEnergy() {
-    const { words, go, energy, failed } = this.page;
-    const shown = energy ? [energy.set, energy.missing, energy.late, energy.statistics] : [energy === null, failed];
-    keep(this.inside, shown, () => {
-      if (energy === null) return [box(words('energyTitle'), html('p', { textContent: words('needsRestart') }))];
-      if (!energy) {
-        return [box(words('energyTitle'), failed
-          ? failure(words, { what: words('noInfo'), why: failed, retry: () => this.page.refresh() })
-          : shapes(words, ['100%', '160px']))];
-      }
-      return [html('section', { className: 'box' },
-        html('p', { className: 'muted', textContent: words('energyText') }),
-        rows(energyRows(this.page, energy)),
-        html('p', { className: 'small muted note-line', textContent: words('energyHow') }),
-        go(SETTINGS, words('openSettings'), 'settings', 'button main'))];
-    });
-  }
-
-  /** The roofs and the facades as they are, and the way to where they are set up. */
-  fillSurfaces(plant) {
-    const { words, go, number } = this.page;
-    const angles = ({ azimuth, tilt }) => words('angles', { azimuth: number(azimuth), tilt: number(tilt) });
-    const pairs = [
-      ...plant.surfaces.map((s) => [s.name, [
-        s.panels.length ? words(s.panels.length === 1 ? 'countPanel' : 'countPanels', { count: s.panels.length }) : null, angles(s),
-      ].filter(Boolean).join(', ')]),
-      ...(plant.facades ?? []).map((f) => [f.name, angles(f)]),
-    ];
-    keep(this.inside, pairs, () => [html('section', { className: 'box' },
-      html('p', { className: 'muted', textContent: words('surfacesText') }), rows(pairs), go(SETTINGS, words('openSettings'), 'settings', 'button main'))]);
   }
 }

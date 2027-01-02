@@ -16,6 +16,8 @@ import { html } from './picture.js';
 // Between two questions about a fetch.
 const EVERY = 4_000;
 const DAY = 86_400_000;
+// The days the integration reads by itself (RECENT in history.py).
+const RECENT = 35;
 // What the command says about a run that failed, as keys of texts.
 const ERRORS = { offline: 'historyOffline', limit: 'historyLimit', not_covered: 'historyNotCovered', unknown: 'historyUnknown' };
 
@@ -28,7 +30,7 @@ export async function silentPanels({ hass, insight }, missing) {
   try {
     const listed = await within(hass.callWS({ type: 'recorder/list_statistic_ids', statistic_type: 'mean' }));
     const there = new Set(listed.map((s) => s.statistic_id));
-    return insight.cells.filter((c) => c.power && !there.has(c.power))
+    return (insight?.cells ?? []).filter((c) => c.power && !there.has(c.power))
       .map((c) => (c.label ? `${c.surface.name} ${c.label}` : c.surface.name));
   } catch (error) {
     console.warn('bright-side-page: no list of statistics', error);
@@ -55,6 +57,9 @@ export class HistoryArea {
   stale = true;
   turn = 0;
   timer = null;
+  // Whether the question for the list and the steps was answered, well or not.
+  peekedOnce = false;
+  ran = false;
   peeked = null;
 
   constructor(page) {
@@ -105,13 +110,28 @@ export class HistoryArea {
     if (this.peeked === this.page.round) return;
     this.peeked = this.page.round;
     try {
-      const { first = null } = await this.query();
-      if (first === this.first) return;
-      this.first = first;
-      this.page.update();
+      const { first = null, fetch } = await this.query();
+      const ran = Boolean(fetch?.running || fetch?.finished);
+      if (this.peekedOnce && first === this.first && ran === this.ran) return;
+      [this.first, this.ran, this.peekedOnce] = [first, ran, true];
     } catch (error) {
       console.warn('bright-side-page: no history', error);
+      // Not knowing is an answer too: whoever waits for it goes on.
+      if (this.peekedOnce) return;
+      this.peekedOnce = true;
     }
+    this.page.update();
+  }
+
+  /**
+   * Whether somebody fetched the past. The last days are read without being
+   * asked for, so only older ones say so, or a run that is there to see.
+   */
+  get fetched() {
+    if (this.state?.running || this.state?.finished || this.ran) return true;
+    if (!this.first) return false;
+    const today = Date.parse(dateIn(Date.now(), this.page.hass.config?.time_zone));
+    return (today - Date.parse(this.first)) / DAY > RECENT;
   }
 
   async ask() {
@@ -161,10 +181,10 @@ export class HistoryArea {
   }
 
   async order(message) {
-    const { hass, insight, words } = this.page;
+    const { hass, plant, words } = this.page;
     this.refused = null;
     try {
-      const state = await hass.callWS({ type: 'bright_side/history/fetch', entry_id: insight.plant.entry_id, ...message });
+      const state = await hass.callWS({ type: 'bright_side/history/fetch', entry_id: plant.entry_id, ...message });
       // A run that is over before the first question about it was one all the same.
       this.state = { ...state, running: true };
       this.take(state);

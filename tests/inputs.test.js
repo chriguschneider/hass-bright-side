@@ -67,7 +67,7 @@ function house({ options = {}, places = [], before = () => {} } = {}) {
   });
   const states = Object.fromEntries([...STATES, ...places.map(weather)].map((s) => [s.entity_id, s]));
   const page = (made.page = {
-    words, round: 1, number: String, insight: { plant: { entry_id: 'plant' } },
+    words, round: 1, number: String, insight: { plant: { entry_id: 'plant' } }, plant: { entry_id: 'plant' },
     hass: {
       callApi, states,
       entities: { 'sensor.bright_side_global': { platform: 'bright_side' }, ...Object.fromEntries(places.map((p) => [`weather.${p}`, { platform: 'meteoswiss_weather' }])) },

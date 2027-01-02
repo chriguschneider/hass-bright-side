@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Bright Side",
-        "description": "Alle Felder sind freiwillig. Die Panelflächen und Fassaden danach auf der Seite der Integration hinzufügen.",
+        "description": "Alle Felder sind freiwillig. Panelflächen und Fassaden fügst du danach auf der Seite in der Seitenleiste oder auf der Integrationsseite hinzu.",
         "data": {
           "temperature_entity": "Aussentemperatur",
           "battery_soc_entity": "Ladestand der Batterie",
@@ -12,7 +12,8 @@
           "season_entity": "Jahreszeit",
           "summer_states": "Zustände, die Sommer bedeuten",
           "station_entity": "Wetterstation",
-          "station_cadence": "Wie oft die Station meldet"
+          "station_cadence": "Wie oft die Station meldet",
+          "show_in_sidebar": "In der Seitenleiste zeigen"
         },
         "data_description": {
           "temperature_entity": "Warme Panels liefern weniger. Ohne Sensor wird mit 20 °C gerechnet.",
@@ -22,7 +23,8 @@
           "season_entity": "Entscheidet zwischen der Sommer- und der Winterschwelle für die Beschattung. Ohne Angabe gilt April bis September als Sommer (Südhalbkugel: Oktober bis März).",
           "summer_states": "Zum Beispiel: on, oder Summer.",
           "station_entity": "Optional. Ein Sensor mit der Globalstrahlung einer Station in der Nähe, in W/m². Bright Side vergleicht sein eigenes Licht damit pro Tag; ein Tag, der deutlich abweicht, deutet auf einen falschen Wirkungsgrad oder Horizont. Nur zum Vergleich, fliesst nie ins Licht ein.",
-          "station_cadence": "Die meisten Stationen melden mehrmals pro Stunde. Einmal pro Stunde nur für einen Sensor wählen, dessen Wert das Mittel der vergangenen Stunde ist."
+          "station_cadence": "Die meisten Stationen melden mehrmals pro Stunde. Einmal pro Stunde nur für einen Sensor wählen, dessen Wert das Mittel der vergangenen Stunde ist.",
+          "show_in_sidebar": "Fügt die Seite von Bright Side hinzu, die dich Schritt für Schritt durch die Einrichtung führt. Öffnen können sie alle, die angemeldet sind, ändern nur Administratoren. Später änderst du das in den Optionen."
         }
       }
     },
@@ -65,7 +67,7 @@
           "station_cadence": "Die meisten Stationen melden mehrmals pro Stunde. Einmal pro Stunde nur für einen Sensor wählen, dessen Wert das Mittel der vergangenen Stunde ist.",
           "update_interval": "Neue Messwerte der Panels werden sofort verwendet; dieser Takt hält dazwischen den Sonnenstand aktuell.",
           "forecast_source": "Standardmässig aus. Mit Open-Meteo wird der Standort von Home Assistant, auf etwa einen Kilometer gerundet, einmal pro Stunde an open-meteo.com gesendet. Wetterdaten von Open-Meteo.com (CC BY 4.0), nur für nicht-kommerzielle Nutzung kostenlos. MeteoSchweiz wird aus seiner Integration in Home Assistant gelesen, es wird nichts gesendet.",
-          "show_in_sidebar": "Standardmässig aus. Eine Seite mit allen Panels, der Prognose, dem gelernten Schatten und der Anordnung des Hauses. Öffnen können sie alle, die angemeldet sind, ändern nur Administratoren.",
+          "show_in_sidebar": "Eine Seite mit allen Panels, der Prognose, dem gelernten Schatten und der Anordnung des Hauses. Öffnen können sie alle, die angemeldet sind, ändern nur Administratoren.",
           "no_humour": "Nur klare Worte. Ich möchte nicht auf die helle Seite schauen.",
           "change_energy": "Freiwillig, in vier kurzen Schritten: woher der Strom kommt, was die Batterie macht und was er kostet. Ist es aus, bleibt dort alles, wie es ist."
         }

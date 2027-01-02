@@ -11,7 +11,7 @@ import {
   withoutArrangement, withoutLayout, withoutObstacle, withoutSettings, withoutSurface, withPanel, withSettings, withSurface,
 } from './config.js';
 import { ask } from './day.js';
-import { nameFor, nameKey, plantWhen, removeFacade, saveFacade } from './facades.js';
+import { nameFor, nameKey, plantWhen, removePart, saveFacade } from './facades.js';
 import { languageOf } from './format.js';
 import { holdWhile } from './fresh.js';
 import { icon } from './icons.js';
@@ -745,7 +745,7 @@ export class BrightSideCardEditor extends Base {
     };
     const remove = (from) => this._change(note, {
       from, form,
-      send: () => removeFacade(this._hass, this._plant.entry_id, facade.id, words),
+      send: () => removePart(this._hass, this._plant.entry_id, facade.id, words),
       done: (plant) => (plant.facades.some((f) => f.id === facade.id) ? undefined : null),
     });
     return [

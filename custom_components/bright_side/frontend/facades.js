@@ -1,20 +1,31 @@
-// Adding, changing and removing a facade. What a facade is, is asked, checked
-// and stored by the config flow of the integration, and only administrators may.
+// Adding, changing and removing a facade or a surface with panels. What they
+// are is asked, checked and stored by the config flow of the integration, and
+// only administrators may.
 
 import { reasonOf } from './changes.js';
 import { ask } from './day.js';
-import { throughFlow } from './flow.js';
+import { readForm, throughFlow } from './flow.js';
 
 const FLOW = 'config/config_entries/subentries/flow';
 // The integration starts anew with every change, which takes a second or two.
 const PATIENCE = 30_000;
 const PAUSE = 300;
 
-/** Add a facade, or change the one with this `id`. `values`: { name, azimuth, tilt }. */
-export const saveFacade = (hass, plantId, values, id, words) =>
-  throughFlow(hass, FLOW, { handler: [plantId, 'facade'], ...(id ? { subentry_id: id } : {}) }, values, words);
+const flowOf = (plantId, kind, id) => ({ handler: [plantId, kind], ...(id ? { subentry_id: id } : {}) });
 
-export async function removeFacade(hass, plantId, id, words) {
+/** Add a facade, or change the one with this `id`. `values`: { name, azimuth, tilt }; `more` as of `throughFlow`. */
+export const saveFacade = (hass, plantId, values, id, words, more) =>
+  throughFlow(hass, FLOW, flowOf(plantId, 'facade', id), values, words, more);
+
+/** The same for a surface; `later` of `more` is asked which panels the new sensors replace. */
+export const saveSurface = (hass, plantId, values, id, words, more) =>
+  throughFlow(hass, FLOW, flowOf(plantId, 'surface', id), values, words, more);
+
+/** All that is set for a surface. The plant the card reads does not say all of it. */
+export const readSurface = (hass, plantId, id, words) => readForm(hass, FLOW, flowOf(plantId, 'surface', id), words);
+
+/** Remove a facade, or a surface: both are parts of the entry. */
+export async function removePart(hass, plantId, id, words) {
   try {
     await hass.callWS({ type: 'config_entries/subentries/delete', entry_id: plantId, subentry_id: id });
   } catch (error) {

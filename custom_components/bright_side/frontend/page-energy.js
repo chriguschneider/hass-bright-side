@@ -73,6 +73,7 @@ export function broughtKey(set, soFar) {
   return soFar ? `${key}SoFar` : key;
 }
 
+/** The names of the parts of the answer, as sentences list them. */
 export const namesOf = (page, parts) =>
   new Intl.ListFormat(languageOf(page.hass)).format(parts.map((part) => page.words(`energy_${part}`)));
 

@@ -14,7 +14,7 @@ import { html } from './picture.js';
 export const SOURCES = { open_meteo: 'Open-Meteo', meteoswiss: 'MeteoSwiss' };
 // The integration that MeteoSwiss is read through (ADR-0007), and this one.
 const METEOSWISS = 'meteoswiss_weather';
-const OWN = 'bright_side';
+export const OWN = 'bright_side';
 const IRRADIANCE = 'W/m²';
 // Minutes after which a forecast that is read every hour is late.
 const LATE = 180;
@@ -57,10 +57,10 @@ export class InputState {
 }
 
 /** Entities as options of a list, by name; two of the same name are told apart by their ID. */
-function named(states) {
+export function named(states) {
   const names = states.map((s) => [s.entity_id, s.attributes.friendly_name ?? s.entity_id]);
   const taken = (name) => names.filter(([, n]) => n === name).length > 1;
-  return names.map(([id, name]) => [id, taken(name) ? `${name} (${id})` : name]).sort(([, a], [, b]) => a.localeCompare(b));
+  return names.map(([id, name]) => [id, taken(name) ? `${name} (${id})` : name]).sort(([, a], [, b]) => a.localeCompare(b, undefined, { numeric: true }));
 }
 
 /** An area that shows and changes options of the plant. */
@@ -96,11 +96,11 @@ class OptionsArea {
 
   async read() {
     const turn = ++this.turn;
-    const { hass, insight, words } = this.page;
+    const { hass, plant, words } = this.page;
     let given = null;
     let failed = null;
     try {
-      given = await within(readOptions(hass, insight.plant.entry_id, words));
+      given = await within(readOptions(hass, plant.entry_id, words));
     } catch (error) {
       failed = error.message;
     }
@@ -113,13 +113,13 @@ class OptionsArea {
 
   /** Store `values`, and `second` in the form that follows, unless somebody else changed them since they were read. */
   async save(values, second = {}) {
-    const { hass, insight, words } = this.page;
+    const { hass, plant, words } = this.page;
     const all = { ...values, ...second };
     const was = Object.fromEntries(Object.keys(all).map((name) => [name, this.given[name]]));
     this.turn++;
     this.working = true;
     try {
-      await saveOptions(hass, insight.plant.entry_id, values, words, { was, later: () => second });
+      await saveOptions(hass, plant.entry_id, values, words, { was, later: () => second });
       this.given = { ...this.given, ...all };
     } catch (error) {
       if (error.overtaken) await this.read();
