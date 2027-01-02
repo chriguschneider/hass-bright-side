@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Bright Side",
-        "description": "All fields are optional. Add your panel surfaces and facades afterwards on the integration page.",
+        "description": "All fields are optional. Add your panel surfaces and facades afterwards on the page in the sidebar, or on the integration page.",
         "data": {
           "temperature_entity": "Outdoor temperature",
           "battery_soc_entity": "Battery charge",
@@ -12,7 +12,8 @@
           "season_entity": "Season",
           "summer_states": "States that mean summer",
           "station_entity": "Weather station",
-          "station_cadence": "How often the station reports"
+          "station_cadence": "How often the station reports",
+          "show_in_sidebar": "Show in the sidebar"
         },
         "data_description": {
           "temperature_entity": "Warm panels deliver less. Without a sensor, 20 °C is assumed.",
@@ -22,7 +23,8 @@
           "season_entity": "Decides between the summer and winter shading threshold. Without it, April to September is summer (southern hemisphere: October to March).",
           "summer_states": "For example: on, or Summer.",
           "station_entity": "Optional. A sensor with the global radiation of a station nearby, in W/m². Bright Side compares its own light with it per day; a day that is clearly off points at a wrong efficiency or horizon. Only for comparison, never used for the light.",
-          "station_cadence": "Most stations report several times an hour. Choose once an hour only for a sensor whose value is the mean of the past hour."
+          "station_cadence": "Most stations report several times an hour. Choose once an hour only for a sensor whose value is the mean of the past hour.",
+          "show_in_sidebar": "Adds the page of Bright Side, which leads you through the setup step by step. Everybody who is signed in can open it, only administrators can change something. You can change this later in the options."
         }
       }
     },
@@ -65,7 +67,7 @@
           "station_cadence": "Most stations report several times an hour. Choose once an hour only for a sensor whose value is the mean of the past hour.",
           "update_interval": "New panel readings are used at once; this keeps the sun position current in between.",
           "forecast_source": "Off by default. With Open-Meteo, the location of Home Assistant, rounded to about one kilometre, is sent to open-meteo.com once an hour. Weather data by Open-Meteo.com (CC BY 4.0), free for non-commercial use only. MeteoSwiss is read from its integration inside Home Assistant, nothing is sent.",
-          "show_in_sidebar": "Off by default. A page with every panel, the forecast, the learned shade and the arrangement of the house. Everybody who is signed in can open it, only administrators can change something.",
+          "show_in_sidebar": "A page with every panel, the forecast, the learned shade and the arrangement of the house. Everybody who is signed in can open it, only administrators can change something.",
           "no_humour": "Plain words only. I don’t want to look on the bright side.",
           "change_energy": "Optional, in four short steps: where your power comes from, what the battery does and what it costs. What is set there stays as it is while this is off."
         }

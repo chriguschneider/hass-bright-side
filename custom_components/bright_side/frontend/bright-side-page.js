@@ -18,6 +18,7 @@ import { mayQuip, reviewOf } from './page-review.js';
 import { AREAS, SetupTab } from './page-setup.js';
 import { PAGE_STYLE } from './page-style.js';
 import { SolarTab, VIEWS } from './page-solar.js';
+import { STEP_NAMES, STEPS } from './page-steps.js';
 import { pageTextFor } from './page-text.js';
 import { KINDS } from './page-surfaces.js';
 import { TodayTab } from './page-today.js';
@@ -41,7 +42,7 @@ const SYMBOLS_FIT = 940;
 const TABS = { today: TodayTab, solar: SolarTab, weather: WeatherTab, setup: SetupTab };
 const NAMES = { today: 'tabToday', solar: 'tabSolar', weather: 'tabWeather', setup: 'tabSetup' };
 // What can stand after the name of a tab: the areas of the setup, the views of Solar.
-const PARTS = { setup: AREAS, solar: VIEWS };
+const PARTS = { setup: { ...AREAS, start: true }, solar: VIEWS };
 // Addresses from before Solar was one tab; people have bookmarks.
 const FORMER = { panels: 'yield', forecast: 'forecast', shade: 'shade' };
 
@@ -49,9 +50,10 @@ const FORMER = { panels: 'yield', forecast: 'forecast', shade: 'shade' };
 const THINGS = { surfaces: KINDS };
 
 /**
- * What an address below the page means: { tab, area, thing, plantId }; an area is a
- * part of the setup or a view of Solar, null for the view Solar begins with, and
- * a thing is a kind and an ID ("roof/…", "roof/new"), undefined without one.
+ * What an address below the page means: { tab, area, step, thing, plantId }; an
+ * area is a part of the setup or a view of Solar, null for the view Solar begins
+ * with; `start` is the setup step by step, with its step where one is named. A
+ * thing is a kind and an ID ("roof/…", "roof/new"), undefined without one.
  */
 export function placeOf(path, admin) {
   let [tab, ...rest] = String(path ?? '').split('/').filter(Boolean).map(decoded);
@@ -59,9 +61,11 @@ export function placeOf(path, admin) {
   const known = Object.hasOwn(TABS, tab ?? '') && (tab !== 'setup' || admin);
   // Also of a tab somebody may not open: its area is not the name of a plant.
   let area = Object.hasOwn(PARTS[tab] ?? {}, rest[0] ?? '') ? rest.shift() : null;
-  let thing = THINGS[area]?.includes(rest[0]) && rest[1] ? rest.splice(0, 2).join('/') : undefined;
-  if (!known || (tab === 'solar' && area === 'yield')) [area, thing] = [null, undefined];
-  return { tab: known ? tab : 'today', area, thing, plantId: rest[0] ?? null };
+  let step = area === 'start' && STEP_NAMES.includes(rest[0]) ? rest.shift() : undefined;
+  const kinds = area === 'start' ? [STEPS[step]?.kind] : THINGS[area];
+  let thing = kinds?.includes(rest[0]) && rest[1] ? rest.splice(0, 2).join('/') : undefined;
+  if (!known || (tab === 'solar' && area === 'yield')) [area, step, thing] = [null, undefined, undefined];
+  return { tab: known ? tab : 'today', area, step, thing, plantId: rest[0] ?? null };
 }
 
 function decoded(part) {
@@ -87,6 +91,7 @@ export class BrightSidePage extends Base {
   // What is open in the setup or in Solar, and since when Home Assistant is out of reach.
   area = null;
   thing = undefined;
+  step = undefined;
   lost = null;
   // How many entries "Needs you" has.
   count = 0;
@@ -201,8 +206,8 @@ export class BrightSidePage extends Base {
 
   start() {
     if (!this._hass || !this._route) return;
-    const { tab, area, thing, plantId } = placeOf(this._route.path, this.admin);
-    if (tab !== this.tab || area !== this.area || thing !== this.thing || plantId !== this.plantId) withdraw();
+    const { tab, area, step, thing, plantId } = placeOf(this._route.path, this.admin);
+    if (tab !== this.tab || area !== this.area || step !== this.step || thing !== this.thing || plantId !== this.plantId) withdraw();
     if (tab !== this.tab) this.tabs.get(this.tab)?.leave?.();
     if (!this.card || plantId !== this.plantId) {
       this.plantId = plantId;
@@ -215,9 +220,9 @@ export class BrightSidePage extends Base {
       this.build();
       this.refresh();
     }
-    if (tab === this.tab && area === this.area && thing === this.thing) return;
+    if (tab === this.tab && area === this.area && step === this.step && thing === this.thing) return;
     const moved = Boolean(this.tab);
-    Object.assign(this, { tab, area, thing });
+    Object.assign(this, { tab, area, step, thing });
     this.showTabs();
     this.update();
     // A new tab begins at its top, however far down the last one was.
@@ -402,7 +407,12 @@ export class BrightSidePage extends Base {
     if (insight) this.facades = Boolean(insight.plant?.facades?.length);
     this.showTabs();
     // The first roof is added here too, and there is no house to draw before.
-    const first = trouble === 'noSurface' && this.plant && this.tab === 'setup' && this.area === 'surfaces';
+    const empty = trouble === 'noSurface' && this.plant;
+    // A new plant, opened from the sidebar, begins step by step.
+    if (empty && this.admin && this._route && !String(this._route.path ?? '').split('/').some(Boolean)) {
+      return void this.leaveFor(this.address('setup', this.plantId, 'start'));
+    }
+    const first = empty && this.tab === 'setup' && (this.area === 'surfaces' || this.area === 'start');
     if (!insight && !first) return void this.showTrouble(trouble);
     // A bookmark of Weather for a plant that has no facade (any more).
     if (this.tab === 'weather' && !this.facades) return void this.leaveFor(this.address('today'));
@@ -432,8 +442,12 @@ export class BrightSidePage extends Base {
     keep(this.wait, [trouble, admin], () => {
       if (!trouble || trouble === 'loading') return [shapes(words, ['100%', '72px'], ['100%', '220px'], ['100%', '140px'])];
       if (trouble === 'noSurface') {
-        const add = admin && this.go(this.plant ? this.address('setup', this.plantId, 'surfaces', 'roof/new') : SETTINGS, words('addRoof'), 'first', 'button main');
-        return [empty(words(admin ? 'noSurfaceYet' : 'noSurfaceAsk'), add || null)];
+        if (!admin) return [empty(words('noSurfaceAsk'))];
+        if (!this.plant) return [empty(words('noSurfaceYet'), this.go(SETTINGS, words('addRoof'), 'first', 'button main'))];
+        const ways = html('div', { className: 'buttons' },
+          this.go(this.address('setup', this.plantId, 'start'), words('stepByStep'), 'steps', 'button main'),
+          this.go(this.address('setup', this.plantId, 'surfaces', 'roof/new'), words('myself'), 'first', 'button'));
+        return [empty(words('noSurfaceSteps', { count: Object.keys(STEPS).length }), ways)];
       }
       return [html('section', { className: 'box' },
         failure(words, { what: words('notShown'), why: words(trouble), retry: () => Promise.all([this.card.retry(), this.refresh()]) }),

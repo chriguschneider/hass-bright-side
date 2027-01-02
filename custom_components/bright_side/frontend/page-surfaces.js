@@ -15,6 +15,7 @@ import { icon } from './icons.js';
 import { ask } from './look.js';
 import { isDrafted } from './page-arrange.js';
 import { FORM_TAG } from './page-form.js';
+import { STEPS } from './page-steps.js';
 import { named, OWN } from './page-inputs.js';
 import { arrow, box, button, failure, form, keep, lines, onEnter, opens, outcome, shapes, toggle } from './page-parts.js';
 import { html } from './picture.js';
@@ -220,7 +221,8 @@ export class SurfacesArea {
   }
 
   addressOf(thing) {
-    return this.page.address('setup', this.page.plantId, 'surfaces', thing);
+    const { step, plantId } = this.page;
+    return this.page.address('setup', plantId, step ? `start/${step}` : 'surfaces', thing);
   }
 
   /** The title of what is open below the area, null for the list. */
@@ -248,10 +250,13 @@ export class SurfacesArea {
     const { page, thing } = this;
     // Somebody took it out, here or elsewhere; a bookmark can be older too.
     if (thing && thing.id !== 'new' && !this.find(thing)) return void page.leaveFor(this.addressOf(null));
-    const key = page.thing ?? '';
+    const key = `${page.step ?? ''} ${page.thing ?? ''}`;
     if (key !== this.key) {
       this.key = key;
-      this.view = !thing ? this.listView() : thing.id === 'new' ? this.newView(thing.kind) : this.thingView(thing);
+      // A step shows only its own part of the list.
+      const shows = STEPS[page.step]?.shows;
+      this.view = !thing ? (shows === 'panels' ? this.panelsView() : this.listView(shows))
+        : thing.id === 'new' ? this.newView(thing.kind) : this.thingView(thing);
       this.root.replaceChildren(...this.view.boxes);
       this.said = null;
     }
@@ -270,7 +275,7 @@ export class SurfacesArea {
 
   // --- The list ---------------------------------------------------------------
 
-  listView() {
+  listView(only) {
     const { words, go } = this.page;
     const group = (kind, { title, text, none, add, symbol, says }) => {
       const list = html('div', { className: 'things' });
@@ -292,11 +297,31 @@ export class SurfacesArea {
     });
     const walls = group('facade', { title: 'walls', text: 'wallsText', none: 'wallsNone', add: 'addWall', symbol: 'weather', says: (f) => this.angles(f) });
     const note = html('p', { className: 'answer', attributes: { role: 'status' } }, ...outcome(this.said));
+    const shown = [['roof', roofs], ['facade', walls]].filter(([kind]) => !only || kind === only).map(([, view]) => view);
     return {
-      boxes: [note, roofs.root, walls.root],
+      boxes: [note, ...shown.map((view) => view.root)],
+      fill: () => shown.forEach((view) => view.fill()),
+    };
+  }
+
+  /** The roofs with what their panels are: a row each, which chooses their sensors. */
+  panelsView() {
+    const { words, number } = this.page;
+    const list = html('section', { className: 'box areas settings' });
+    const rows = new Map();
+    return {
+      boxes: [list],
       fill: () => {
-        roofs.fill();
-        walls.fill();
+        const { surfaces } = this.plant;
+        keep(list, surfaces.map((s) => [s.id, s.name]), () => {
+          rows.clear();
+          return surfaces.map(({ id, name }) => {
+            const row = opens({ title: name, focus: id, run: () => this.changePanels({ kind: 'roof', id }, row) });
+            rows.set(id, row);
+            return row.root;
+          });
+        });
+        for (const s of surfaces) rows.get(s.id)?.fill(words('ratedAt', { panels: this.panelsOf(s), value: number(Math.round(s.peak_power)) }));
       },
     };
   }
@@ -347,7 +372,7 @@ export class SurfacesArea {
       if (item.panels.length < 2) return [];
       if (draft) {
         // Saving that arrangement later would undo what is changed here.
-        const row = page.go(page.address('setup', page.plantId, 'arrange'), '', 'mirror', 'row');
+        const row = page.go(page.address('setup', page.plantId, page.step ? 'start/house' : 'arrange'), '', 'mirror', 'row');
         row.append(lines(words('mirrored'), words('mirroredDraft')), arrow());
         return [row];
       }

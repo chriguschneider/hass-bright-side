@@ -142,6 +142,7 @@ export const PAGE_STYLE = `
   .empty .logo { width: 72px; height: 72px; }
   .empty p { max-width: 480px; }
   .empty > .button { margin: 0; }
+  .empty > .buttons { justify-content: center; margin: 0; }
 
   dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--divider-color); }
   dl > div:first-child { border-top: 0; }
@@ -270,6 +271,35 @@ export const PAGE_STYLE = `
   @media (prefers-reduced-motion: reduce) { .joke, .joke * { animation: none !important; transition: none !important; } }
   .area-head { display: flex; align-items: center; gap: 8px; margin: 0 0 8px -12px; }
   .area-head + h2 { margin-bottom: 8px; }
+
+  /* Step by step */
+  .ways { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+  :host(.small) .ways .choice { flex: 1 1 100%; }
+  .steps { display: flex; margin: 0; padding: 0; list-style: none; }
+  .steps li { flex: 1; min-width: 0; position: relative; }
+  .steps li + li::before { content: ''; position: absolute; top: 21px; right: calc(50% + 20px); left: calc(-50% + 20px); height: 2px; background: var(--bs-soft-strong); }
+  .steps li:is(.done, .left-out, [aria-current='step'])::before { background: var(--bs-act-text); }
+  .steps li > * { display: grid; justify-items: center; align-content: start; gap: 2px; width: 100%; min-height: 44px; padding: 6px 2px 0;
+    color: var(--secondary-text-color); font-size: 13px; line-height: 1.3; text-align: center; text-decoration: none; overflow-wrap: anywhere; }
+  .steps a:focus-visible { outline-offset: -2px; }
+  .steps i { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--bs-soft); font-style: normal;
+    font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .steps i .symbol { width: 20px; height: 20px; }
+  .steps .done i { background: var(--bs-ok-soft); color: var(--primary-text-color); }
+  .steps .left-out i { box-sizing: border-box; border: 2px dashed var(--secondary-text-color); background: none; }
+  .steps [aria-current='step'] > * { color: inherit; font-weight: 600; }
+  .steps [aria-current='step'] i { border: 0; background: var(--bs-act); color: var(--bs-on-act); }
+  .steps b { font-weight: 400; }
+  .steps [aria-current='step'] b { font-weight: 600; }
+  /* Only the numbers on a phone; the names are still read aloud. */
+  :host(.small) .steps b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .wizard h2 + p { margin-top: 4px; }
+  .wizard ul { margin: 0; padding-inline-start: 20px; }
+  .wizard li + li { margin-top: 4px; }
+  .wizard .steps li + li { margin-top: 0; }
+  .wizard .row > .button { flex: none; }
+  .status .text h2 { font-size: 18px; }
+  .buttons a.button { text-decoration: none; }
   .arrange > .muted { margin-bottom: 16px; }
   /* Within reach wherever in the editor something was changed. */
   .save { position: sticky; bottom: var(--bs-below); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px -16px -16px;

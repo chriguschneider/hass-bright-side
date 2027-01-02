@@ -138,3 +138,19 @@ async def test_change_surface(
     assert changed.title == "North roof"
     assert changed.data["azimuth"] == 10
     assert "name" not in changed.data
+
+
+async def test_a_new_plant_has_the_page_unless_somebody_says_no(
+    hass: HomeAssistant,
+) -> None:
+    result = await _start(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["options"]["show_in_sidebar"] is True
+
+
+async def test_a_new_plant_without_the_page(hass: HomeAssistant) -> None:
+    result = await _start(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"show_in_sidebar": False}
+    )
+    assert result["options"]["show_in_sidebar"] is False

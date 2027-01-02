@@ -11,6 +11,8 @@ release notes.
 
 ### Added
 
+- **Set up Bright Side step by step, on the page.** *Setup* now has two views of the same settings, *Overview* and *Step by step*: roofs, panel sensors, the house, facades, weather and older days, one after the other. Every step is saved at once, can be left out and caught up with, and the last one says what works now and what takes a few days. A new plant without a roof starts there.
+- **A new plant is asked whether the page should be in the sidebar,** and it is on unless you say no. Nothing changes for a plant you already have.
 - **Set up roofs, panels and facades on the page, under *Setup → Surfaces and sensors*.** Add, change and take out: name, direction, tilt, rated power, the sensors of the panels, and whether they are counted from right to left. If you swap a sensor, you are asked whether it is a new panel; if it is not, the panel keeps its learned shade and its past days. With one panel more or less the rated power follows, so the others keep theirs too. Before anything learned is lost, a question says what. Even the first roof can be added here.
 - **You can tell Bright Side about your house, grid, battery and prices.** Nothing is shown yet, the page for it follows; but from the day you set it up, Bright Side keeps what your house used, where that came from and what it cost. Under *Settings → Devices & services → Bright Side → Configure*, switch on *Go on to house, grid, battery and prices*. Every sensor is optional, and what a positive value means is asked while you see what your sensors say. Bright Side only reads, and none of it gets into logs or diagnostics.
 

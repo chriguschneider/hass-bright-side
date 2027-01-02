@@ -292,3 +292,28 @@ are still set there.
   has this area and nothing else of *Setup*.
 
 Decided by: owner (#152).
+
+## Amendment 2027-01-02 (step by step, #153)
+
+*Setup* has two views, *Overview* and *Step by step* (`page-steps.js`), as the
+shared design describes. This changes *Off by default* for new plants only.
+
+- **A new plant is asked about the sidebar** in the one form of the setup, and the
+  answer is on unless somebody changes it: without the page there is nothing to
+  lead through the rest. A plant that exists keeps what it has, and the option
+  still counts as off where it was never set.
+- **A new plant opens step by step**, when the page is opened from the sidebar and
+  the plant has no surface. Everything else opens as before; a plant that exists
+  can choose the view at the top of *Setup*.
+- **A step is an area of the overview** with a sentence on what it is for. Nothing
+  is built twice, and a step saves as its area does. A further one is one entry in
+  the list of the steps.
+- **Done is read from the plant**, so it also holds after a change elsewhere: a
+  roof, panel sensors on every roof, an arrangement, a facade, a weather source,
+  older days. The last 35 days are read without being asked for, so only older
+  ones, or a run, count as fetched. That a step was left out is remembered in the
+  browser: it is a wish about the list, not a setting of the plant.
+- **Every step has an address** (`/bright-side/setup/start/house`), also what is
+  opened in it. `/bright-side/setup/start` goes on at the first open one.
+
+Decided by: owner (#153).
