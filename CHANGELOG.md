@@ -9,6 +9,14 @@ release notes.
 
 ## [Unreleased]
 
+### Added
+
+- **See whether the battery suggestion would have paid.** With *Suggest what to do*, every day is calculated once more when it is over, with what was really used, produced and paid. By week, month and year *Energy* says under the battery on how many days following the suggestion would have brought more, on how many less, and how much in all, also when that is less. It starts with the day after the update and speaks from 5 compared days on. Nothing is switched.
+
+### Changed
+
+- The note under the money that not every day is known reads right for one day too.
+
 ## [v0.1.0-beta.6] — 2027-01-02
 
 ![The page with an invented house. On top, on a computer: what the sun gives right now, where it goes, and tiles for the house, the battery, the facades and the money. Below, three phones: a suggestion to sell from the battery this evening, the prices of today with the known hours in pale, and a year of where the power came from.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/beta-6.png)
