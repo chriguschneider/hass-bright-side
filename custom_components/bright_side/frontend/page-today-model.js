@@ -10,6 +10,8 @@ const HOUR = 3_600_000;
 const SMALL = 20;
 // The charge, in percent above the reserve, up to which a battery is empty.
 const EMPTY = 0.5;
+// Nobody calls a battery empty with more than this in percent: there a high reserve is kept.
+const LOW = 20;
 // What is worth saying will be left over, and what an hour of it begins with, in Wh.
 const WORTH = 2000;
 const HOUR_BEGINS = 100;
@@ -32,10 +34,13 @@ export function powerStatus(answer) {
   if (covers(answer) && trusted(answer, ['sun', 'house', 'grid', 'battery'])) {
     return { state: 'ok', title: 'sunCovers', text: set.battery && above(now.charged) ? ['andCharging'] : [], quip: 'quipGrid' };
   }
-  const empty = set.percent && isKnown(now.percent) && now.percent <= (now.reserve ?? 0) + EMPTY && !above(now.discharged);
-  if (!empty || !trusted(answer, ['percent', 'reserve', 'battery'])) return null;
+  const done = set.percent && isKnown(now.percent) && now.percent <= (now.reserve ?? 0) + EMPTY && !above(now.discharged);
+  if (!done || !trusted(answer, ['percent', 'reserve', 'battery'])) return null;
   const onGrid = above(now.from_grid) && trusted(answer, ['grid', 'house']);
-  return { state: 'notice', title: 'batteryEmpty', text: onGrid ? ['onGrid'] : [], quip: 'quipDead' };
+  const text = onGrid ? ['onGrid'] : [];
+  return now.percent > LOW
+    ? { state: 'ok', title: 'batteryKeeps', text, quip: 'quipResting' }
+    : { state: 'notice', title: 'batteryEmpty', text, quip: 'quipDead' };
 }
 
 /**

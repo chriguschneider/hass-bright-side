@@ -113,6 +113,14 @@ describe('the status', () => {
     expect(powerStatus(answer({}, NOTHING))).toBeNull();
   });
 
+  it('does not call a battery empty that keeps a high reserve', () => {
+    const at = (percent, reserve) => powerStatus(answer({ now: { ...EMPTY, percent, reserve } }));
+    expect(at(90, 90)).toEqual({ state: 'ok', title: 'batteryKeeps', text: ['onGrid'], quip: 'quipResting' });
+    expect(at(20, 20).title).toBe('batteryEmpty');
+    expect(at(0, null).title).toBe('batteryEmpty');
+    expect(at(95, 90)).toBeNull();
+  });
+
   it('says neither of a sensor that is silent or late', () => {
     expect(powerStatus(answer({ missing: ['house'] }))).toBeNull();
     expect(powerStatus(answer({ late: ['percent'], now: EMPTY }))).toBeNull();
