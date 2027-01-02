@@ -122,10 +122,12 @@ gets wrong cancels out; 1 stands beside them to see how well it fits. A gain bel
 grid or battery without all its statistics of five minutes in an hour, or the
 charge at the start or end; sun, house, import, export or a price of an hour
 unknown; other options of house, grid, battery or prices (or other panel sensors)
-than when it was said; a day more than 7 days back. Nothing is estimated.
+than when it was said; a day more than 7 days back. Nothing is estimated. A day on
+which Home Assistant did not run at all is not counted either way.
 
-**Kept** in the file of ADR-0014 under a key of its own, `compare`: an earlier
-version leaves it alone.
+**Kept** in the file of ADR-0014 under a key of its own, `compare`. An earlier
+version reads the file without trouble, but writes it back without that key: after
+going back, the comparison begins anew.
 
 - `waiting`: by day, what was suggested until it is compared (at most 8 days);
   `null` while the day is watched and nothing was said. `plan` is one character
