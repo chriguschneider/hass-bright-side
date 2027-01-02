@@ -157,3 +157,9 @@ An accepted shade wins over the past. Decided by: owner (#143).
   the mark with the rest.
 - The mark is one more key in the stored bin, which earlier versions pass over.
   They drop it when they save. Shade accepted before it existed has none.
+
+## Amendment 2027-01-02 (what the past leaves alone, #165)
+
+The past is learned only from days before Bright Side was added. "Learn again"
+and accepted shade keep it out of a panel or bin only if they were used with
+0.1.0-beta.4 or later: earlier versions left no mark. Decided by: owner (#165).

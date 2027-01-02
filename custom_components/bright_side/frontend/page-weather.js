@@ -103,7 +103,8 @@ export function hoursOnFacade({ day, sun, id, outlook = null, direct = null, now
     return { time, full, pale, missing: full === null && pale === null, current: time <= now && now < time + HOUR };
   });
   const place = (now - begin) / HOUR;
-  return { entries, now: place >= 0 && place <= count ? place : null };
+  // In steps of five minutes, so that the chart is not drawn anew all the time.
+  return { entries, now: place >= 0 && place <= count ? Math.round(place * 12) / 12 : null };
 }
 
 /** Start and end of the `days` local days before the one `now` is in. */
@@ -156,6 +157,8 @@ export class WeatherTab {
   past = null;
   // The picked bar of every chart, so that it stays when the chart is drawn anew.
   picked = new Map();
+  // How often every chart was drawn: one that was replaced is not heard any more.
+  drawn = new Map();
   // The sliders of the thresholds: season -> parts.
   sliders = new Map();
 
@@ -260,6 +263,7 @@ export class WeatherTab {
     const tag = { shade: 'tagShade', later: 'tagLater', open: 'tagOpen', unknown: 'tagUnknown' }[advice.kind];
     let chart = null;
     if (hours) {
+      const turn = this.turnOf(facade.id);
       const entries = hours.entries.map(({ time, ...entry }) => ({ ...entry, label: clockIn(this.page.hass, time, true), name: clock(time) }));
       chart = bars({
         entries, top, small: true, unit: 'W/m²', words, write: (v) => number(v), now: hours.now, picked: this.picked.get(facade.id) ?? null,
@@ -267,6 +271,8 @@ export class WeatherTab {
         series: { full: { name: words('measured') }, pale: { name: words('expected') } },
         threshold: isKnown(threshold) ? { value: threshold, name: words('thresholdKey', { value: number(threshold) }), text: '' } : null,
         onPick: (i) => {
+          // A chart that is replaced loses the focus and would take the hour back.
+          if (turn !== this.drawn.get(facade.id)) return;
           if (i === null) return void (this.picked.delete(facade.id), present());
           this.picked.set(facade.id, i);
           const amount = entries[i].full ?? entries[i].pale;
@@ -284,6 +290,13 @@ export class WeatherTab {
       html('p', { className: 'stat' }, big, caption),
       quipped(html('p', { className: 'sentence', textContent: words(advice.key, times) }), said && words(said)),
       chart);
+  }
+
+  /** The number of the drawing of a chart that is about to be made. */
+  turnOf(chart) {
+    const turn = (this.drawn.get(chart) ?? 0) + 1;
+    this.drawn.set(chart, turn);
+    return turn;
   }
 
   // --- The thresholds ---------------------------------------------------------
@@ -453,10 +466,12 @@ export class WeatherTab {
       const noon = new Date(`${date}T12:00:00Z`);
       return { label: short.format(noon), name: long.format(noon), full: hours, missing: hours === null };
     });
+    const turn = this.turnOf('sun');
     const chart = bars({
       entries, words, unit: 'h', write: (v) => number(v, 1), label: words('sunLabel'), picked: this.picked.get('sun') ?? null,
       series: { full: { name: words('sunKey') } },
       onPick: (i) => {
+        if (turn !== this.drawn.get('sun')) return;
         if (i === null) return void (this.picked.delete('sun'), overall());
         this.picked.set('sun', i);
         big.textContent = written(entries[i].full);

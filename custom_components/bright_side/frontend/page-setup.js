@@ -1,8 +1,10 @@
 // The last tab: a list of areas, each of which says what is set and opens over
 // the page with a way back, and beside it what concerns the page itself.
 //
-// On top of the list is whether what the calculation needs arrives. The roofs and the facades are
-// still set up in Home Assistant; their area shows what is set and leads there.
+// On top of the list is whether what the calculation needs arrives. Here the
+// house is arranged, the weather source and the station are chosen and older
+// days are fetched. The roofs and the facades are still set up in Home
+// Assistant; their area shows what is set and leads there.
 
 import { isArranged } from './config.js';
 import { saveOptions } from './flow.js';

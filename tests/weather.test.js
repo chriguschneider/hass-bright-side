@@ -139,7 +139,7 @@ describe('the tab', () => {
   ];
   const ENTITIES = { summer: 'number.summer', winter: 'number.winter', threshold: 'sensor.threshold', sunshine_today: 'sensor.sun' };
 
-  function weather({ language = 'en', admin = true, quips = true, info, facades = FACADES, values = {}, states = {}, call, up = true } = {}) {
+  function weather({ language = 'en', admin = true, quips = true, info, facades = FACADES, values = {}, states = {}, call, up = true, day = null, sun = null } = {}) {
     const limits = { min: 50, max: 800, step: 10 };
     const hass = {
       states: {
@@ -156,7 +156,7 @@ describe('the tab', () => {
       admin, quips, hass, round: 0, refresh: vi.fn(),
       info: info === undefined ? { entities: ENTITIES, season: { now: 'summer', by: 'calendar' } } : info,
       insight: {
-        plant: { facades }, day: null, sun: null, outlook: null,
+        plant: { facades }, day, sun, outlook: null,
         values: { up, over: false, direct: new Map([['north', 0], ['south', 320]]), ...values },
       },
     };
@@ -306,6 +306,39 @@ describe('the tab', () => {
     page.update();
     expect(page.facades).toBe(false);
     expect(replaced).toEqual(['/bright-side/today']);
+  });
+
+  const LIT = {
+    day: { start: START, end: START + DAY, steps: 145, series: { 'sensor.s': Array(145).fill(100) } },
+    sun: { from: START + 6 * HOUR, to: START + 18 * HOUR },
+  };
+  const areaOf = (tab) => tab.facades.children[0].children.at(-1).children[0];
+  const press = (area, key) => area.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key }));
+
+  it('does not draw the charts anew only because a moment has passed', () => {
+    const { tab } = weather(LIT);
+    const area = areaOf(tab);
+    press(area, 'ArrowRight');
+    vi.advanceTimersByTime(20_000);
+    tab.update();
+    expect(areaOf(tab)).toBe(area);
+    expect(tab.picked.get('south')).toBe(0);
+  });
+
+  it('keeps a picked hour when the chart that is replaced loses the focus', async () => {
+    const { tab, page } = weather(LIT);
+    await vi.advanceTimersByTimeAsync(0);
+    const old = areaOf(tab);
+    const oldSun = tab.sun.children[0].children[2].children[0];
+    press(old, 'ArrowRight');
+    press(oldSun, 'ArrowRight');
+    page.insight.values.direct.set('south', 400);
+    page.hass.states['sensor.sun'] = { state: '3.5' };
+    tab.update();
+    expect(areaOf(tab)).not.toBe(old);
+    old.dispatchEvent(new Event('blur'));
+    oldSun.dispatchEvent(new Event('blur'));
+    expect([...tab.picked]).toEqual([['south', 0], ['sun', 0]]);
   });
 
   it('is updated for entities the card does not watch', () => {

@@ -13,8 +13,12 @@ import { html } from './picture.js';
 
 const HOUR = 3_600_000;
 
-/** Whether a source for the forecast is chosen. */
-export const isChosen = ({ info, insight }) => Boolean(info?.forecast ?? insight.plant.forecast.today);
+/**
+ * Whether a source for the forecast is chosen. Without an answer yet, the
+ * entities tell; they stay in the registry when somebody chooses none.
+ */
+export const isChosen = ({ info, insight }) =>
+  Boolean(info?.forecast === undefined ? insight.plant.forecast.today : info.forecast);
 
 /** The date of a moment where the house stands, as 2026-06-21. */
 export const dateIn = (time, timeZone) =>
