@@ -8,6 +8,8 @@ const MINUTE = 60_000;
 const LEARN_COS = 0.1;
 // Less than this is called no shade, as on the card.
 const SHADE_FROM = 0.1;
+// The steps in which the hours of a day are looked at.
+const STEP = 10 * MINUTE;
 
 /**
  * The positions at which a surface can learn: Set of "azimuth/elevation".
@@ -87,4 +89,23 @@ export function summaryOf(blocked, reach, grid) {
       high: (elevation + 1) * grid.elevation,
     },
   };
+}
+
+/**
+ * When a panel is in a learned shade between `from` and `to`: at most two
+ * spans [start, end] in milliseconds, the longest ones, in the order of the
+ * day. `blocked` is the map of the panel. A position nobody has learned is not
+ * called shade, so such a gap parts two spans.
+ */
+export function hoursOfShade(blocked, { azimuth: plane, tilt }, grid, { latitude, longitude }, { from, to }) {
+  const spans = [];
+  for (let time = from; time < to; time += STEP) {
+    const sun = sunAt(time, latitude, longitude);
+    if (sun.elevation < grid.elevation || incidence(sun, plane, tilt) < LEARN_COS) continue;
+    if (!(blocked[`${Math.floor(sun.azimuth / grid.azimuth)}/${Math.floor(sun.elevation / grid.elevation)}`] >= SHADE_FROM)) continue;
+    const last = spans.at(-1);
+    if (last?.[1] === time) last[1] = time + STEP;
+    else spans.push([time, time + STEP]);
+  }
+  return spans.sort((a, b) => b[1] - b[0] - (a[1] - a[0])).slice(0, 2).sort((a, b) => a[0] - b[0]);
 }

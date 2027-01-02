@@ -208,7 +208,8 @@ custom_components/bright_side/
 │   ├── page-arrange.js  # the area of the setup that arranges the house
 │   ├── page-history.js  # the area of the setup that fetches older days
 │   ├── page-bars.js / page-calendar.js  # the bars, and day to year with paging
-│   ├── page-house.js    # the house with the energy of every panel
+│   ├── page-house.js    # the house with one value per panel
+│   ├── page-panel-box.js  # everything about one panel, under Shade and Yield
 │   ├── page-review.js / page-periods.js / page-course.js / page-sky.js  # what the tabs show, pure
 │   └── page-parts.js / page-day.js / page-form.js / page-style.js / page-text.js  # boxes, the chart of a day, form, looks, texts
 ├── brand/               # icon.png, icon@2x.png
