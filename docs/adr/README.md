@@ -55,3 +55,4 @@ becomes `Superseded by ADR-NNNN`.
 - [0012 — An optional page in the sidebar, built on the card](0012-a-page-in-the-sidebar.md)
 - [0013 — Bright Side becomes the energy centre of the house, in stages](0013-energy-centre-in-stages.md)
 - [0014 — Bright Side keeps a history, and can fetch the past](0014-a-history-of-its-own.md)
+- [0015 — House, grid, battery and prices, each of them optional](0015-house-grid-battery-and-prices.md)

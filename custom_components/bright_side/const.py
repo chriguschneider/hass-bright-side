@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "bright_side"
 # Keep in sync with manifest.json (guarded by tests/test_metadata.py).
-VERSION = "0.1.0-beta.3"
+VERSION = "0.1.0-beta.4"
 
 MANUFACTURER = "Bright Side"
 
@@ -25,6 +25,33 @@ CONF_SIDEBAR = "show_in_sidebar"
 # Removes the short references beside states on the page and in its pop-ups
 # (ADR-0002).
 CONF_NO_HUMOUR = "no_humour"
+
+# House, grid, battery and prices (ADR-0015): one option that holds all of them,
+# absent while none is set.
+CONF_ENERGY = "energy"
+CONF_HOUSE_POWER = "house_power_entity"
+CONF_GRID_POWER = "grid_power_entity"
+CONF_GRID_POSITIVE = "grid_positive"
+CONF_GRID_IMPORT = "grid_import_entity"
+CONF_GRID_EXPORT = "grid_export_entity"
+CONF_BATTERY_POWER = "battery_power_entity"
+CONF_BATTERY_POSITIVE = "battery_positive"
+CONF_BATTERY_CHARGING = "battery_charging_entity"
+CONF_BATTERY_DISCHARGING = "battery_discharging_entity"
+CONF_BATTERY_PERCENT = "battery_percent_entity"
+CONF_BATTERY_CAPACITY = "battery_capacity"
+CONF_BATTERY_CAPACITY_ENTITY = "battery_capacity_entity"
+CONF_BATTERY_RESERVE = "battery_reserve"
+CONF_BATTERY_RESERVE_ENTITY = "battery_reserve_entity"
+CONF_BUY_PRICE = "buy_price"
+CONF_BUY_PRICE_ENTITY = "buy_price_entity"
+CONF_SELL_PRICE = "sell_price"
+CONF_SELL_PRICE_ENTITY = "sell_price_entity"
+CONF_PLANT_COST = "plant_cost"
+CONF_PLANT_SINCE = "plant_since"
+# What a positive value of a sensor for both ways means.
+GRID_BUYS, GRID_SELLS = "buys", "sells"
+BATTERY_CHARGES, BATTERY_DISCHARGES = "charges", "discharges"
 
 # How often the weather station reports (ADR-0010).
 STATION_SEVERAL = "several"

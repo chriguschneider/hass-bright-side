@@ -174,7 +174,7 @@ async def test_the_history_is_only_counted(
 
     result = await diagnostics(hass, config_entry)
 
-    assert result["history"] == {"days": 1}
+    assert result["history"] == {"days": 1, "energy_days": 0}
     text = json.dumps(result)
     assert day not in text
     assert row not in text

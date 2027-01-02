@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 import voluptuous as vol
 from homeassistant.components.sensor import SensorDeviceClass
@@ -17,7 +17,9 @@ from homeassistant.config_entries import (
 from homeassistant.const import (
     ATTR_UNIT_OF_MEASUREMENT,
     CONF_NAME,
+    PERCENTAGE,
     Platform,
+    UnitOfEnergy,
     UnitOfIrradiance,
     UnitOfPower,
 )
@@ -25,6 +27,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.selector import (
     BooleanSelector,
+    DateSelector,
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
@@ -36,21 +39,45 @@ from homeassistant.helpers.selector import (
     TextSelector,
     TextSelectorConfig,
 )
+from homeassistant.util import dt as dt_util
 
 from .const import (
+    BATTERY_CHARGES,
+    BATTERY_DISCHARGES,
     CONF_AZIMUTH,
+    CONF_BATTERY_CAPACITY,
+    CONF_BATTERY_CAPACITY_ENTITY,
+    CONF_BATTERY_CHARGING,
+    CONF_BATTERY_DISCHARGING,
+    CONF_BATTERY_PERCENT,
+    CONF_BATTERY_POSITIVE,
+    CONF_BATTERY_POWER,
+    CONF_BATTERY_RESERVE,
+    CONF_BATTERY_RESERVE_ENTITY,
     CONF_BATTERY_SOC,
+    CONF_BUY_PRICE,
+    CONF_BUY_PRICE_ENTITY,
     CONF_EFFICIENCY,
+    CONF_ENERGY,
     CONF_FORECAST_SOURCE,
+    CONF_GRID_EXPORT,
+    CONF_GRID_IMPORT,
+    CONF_GRID_POSITIVE,
+    CONF_GRID_POWER,
     CONF_HORIZON,
+    CONF_HOUSE_POWER,
     CONF_INVERTER_OUTPUT,
     CONF_NO_HUMOUR,
     CONF_PANEL_ENTITIES,
     CONF_PANELS,
     CONF_PEAK_POWER,
+    CONF_PLANT_COST,
+    CONF_PLANT_SINCE,
     CONF_POWER,
     CONF_PV_INPUT,
     CONF_SEASON,
+    CONF_SELL_PRICE,
+    CONF_SELL_PRICE_ENTITY,
     CONF_SIDEBAR,
     CONF_STATION,
     CONF_STATION_CADENCE,
@@ -63,6 +90,8 @@ from .const import (
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
     FORECAST_SOURCES,
+    GRID_BUYS,
+    GRID_SELLS,
     MAX_UPDATE_INTERVAL,
     MIN_PEAK_POWER,
     MIN_UPDATE_INTERVAL,
@@ -73,6 +102,7 @@ from .const import (
     SUBENTRY_FACADE,
     SUBENTRY_SURFACE,
 )
+from .energy_dashboard import async_suggestions
 from .engine.horizon import HorizonError, parse_horizon
 from .panels import (
     PANEL_ENTITY,
@@ -82,9 +112,13 @@ from .panels import (
     panel_unique_ids,
     panels_of,
 )
+from .readings import number_of
 from .sources.meteoswiss import INTEGRATION as METEOSWISS_INTEGRATION
 
 _CURTAILMENT = (CONF_BATTERY_SOC, CONF_PV_INPUT, CONF_INVERTER_OUTPUT)
+
+# The answer that opens the steps for house, grid, battery and prices. Not stored.
+CHANGE_ENERGY = "change_energy"
 
 # Answer in the replace step: the sensor is a panel of its own.
 NEW_PANEL = "new"
@@ -103,7 +137,9 @@ def _sensor(device_class: SensorDeviceClass, multiple: bool = False) -> EntitySe
 _BATTERY = EntitySelector(EntitySelectorConfig(domain=Platform.SENSOR))
 
 
-def _number(low: float, high: float, unit: str, step: float = 1) -> NumberSelector:
+def _number(
+    low: float, high: float, unit: str, step: float | Literal["any"] = 1
+) -> NumberSelector:
     return NumberSelector(
         NumberSelectorConfig(
             min=low,
@@ -150,8 +186,72 @@ OPTIONS_SCHEMA = vol.Schema(
         ),
         vol.Required(CONF_SIDEBAR, default=False): BooleanSelector(),
         vol.Required(CONF_NO_HUMOUR, default=False): BooleanSelector(),
+        # Last, and off every time: who changes something else is not led there.
+        vol.Required(CHANGE_ENERGY, default=False): BooleanSelector(),
     }
 )
+# House, grid, battery and prices (ADR-0015). Some inverters offer capacity and
+# reserve as a number that can be set, and a price is often a helper.
+_ANY_NUMBER = EntitySelector(
+    EntitySelectorConfig(domain=[Platform.SENSOR, Platform.NUMBER, "input_number"])
+)
+HOUSE_GRID_SCHEMA = vol.Schema(
+    {
+        vol.Optional(CONF_HOUSE_POWER): _sensor(SensorDeviceClass.POWER),
+        vol.Optional(CONF_GRID_POWER): _sensor(SensorDeviceClass.POWER),
+        vol.Optional(CONF_GRID_IMPORT): _sensor(SensorDeviceClass.POWER),
+        vol.Optional(CONF_GRID_EXPORT): _sensor(SensorDeviceClass.POWER),
+    }
+)
+BATTERY_SCHEMA = vol.Schema(
+    {
+        vol.Optional(CONF_BATTERY_POWER): _sensor(SensorDeviceClass.POWER),
+        vol.Optional(CONF_BATTERY_CHARGING): _sensor(SensorDeviceClass.POWER),
+        vol.Optional(CONF_BATTERY_DISCHARGING): _sensor(SensorDeviceClass.POWER),
+        vol.Optional(CONF_BATTERY_PERCENT): _BATTERY,
+        vol.Optional(CONF_BATTERY_CAPACITY): _number(
+            0.1, 1000, UnitOfEnergy.KILO_WATT_HOUR, 0.01
+        ),
+        vol.Optional(CONF_BATTERY_CAPACITY_ENTITY): _ANY_NUMBER,
+        vol.Optional(CONF_BATTERY_RESERVE): _number(0, 100, PERCENTAGE),
+        vol.Optional(CONF_BATTERY_RESERVE_ENTITY): _ANY_NUMBER,
+    }
+)
+# What a positive value of a sensor for both ways means, asked for each of them.
+_DIRECTIONS = {
+    CONF_GRID_POWER: (CONF_GRID_POSITIVE, [GRID_BUYS, GRID_SELLS]),
+    CONF_BATTERY_POWER: (
+        CONF_BATTERY_POSITIVE,
+        [BATTERY_CHARGES, BATTERY_DISCHARGES],
+    ),
+}
+# One sensor for both ways or one for each, and a number or a sensor.
+_BOTH_WAYS = (
+    (CONF_GRID_POWER, CONF_GRID_IMPORT, CONF_GRID_EXPORT),
+    (CONF_BATTERY_POWER, CONF_BATTERY_CHARGING, CONF_BATTERY_DISCHARGING),
+)
+_EITHER = (
+    (CONF_BATTERY_CAPACITY, CONF_BATTERY_CAPACITY_ENTITY),
+    (CONF_BATTERY_RESERVE, CONF_BATTERY_RESERVE_ENTITY),
+    (CONF_BUY_PRICE, CONF_BUY_PRICE_ENTITY),
+    (CONF_SELL_PRICE, CONF_SELL_PRICE_ENTITY),
+)
+
+
+def _prices_schema(currency: str) -> vol.Schema:
+    price = _number(0, 1000, f"{currency}/{UnitOfEnergy.KILO_WATT_HOUR}", "any")
+    return vol.Schema(
+        {
+            vol.Optional(CONF_BUY_PRICE): price,
+            vol.Optional(CONF_BUY_PRICE_ENTITY): _ANY_NUMBER,
+            vol.Optional(CONF_SELL_PRICE): price,
+            vol.Optional(CONF_SELL_PRICE_ENTITY): _ANY_NUMBER,
+            vol.Optional(CONF_PLANT_COST): _number(1, 100_000_000, currency),
+            vol.Optional(CONF_PLANT_SINCE): DateSelector(),
+        }
+    )
+
+
 # Only weather entities of the MeteoSwiss integration (ADR-0007).
 METEOSWISS_SCHEMA = vol.Schema(
     {
@@ -193,6 +293,23 @@ def _plant_errors(user_input: dict[str, Any]) -> dict[str, str]:
         return {"base": "curtailment_incomplete"}
     if user_input.get(CONF_SEASON) and not user_input.get(CONF_SUMMER_STATES):
         return {CONF_SUMMER_STATES: "summer_states_missing"}
+    return {}
+
+
+def _energy_errors(user_input: dict[str, Any]) -> dict[str, str]:
+    for one, *each in _BOTH_WAYS:
+        given = [key for key in each if user_input.get(key)]
+        if given and user_input.get(one):
+            return {one: "one_or_two"}
+        if len(given) == 1:
+            return {next(key for key in each if key not in given): "other_way_missing"}
+    for number, entity in _EITHER:
+        if user_input.get(number) is not None and user_input.get(entity):
+            return {number: "number_or_sensor"}
+    if (since := user_input.get(CONF_PLANT_SINCE)) and (
+        since > dt_util.now().date().isoformat()
+    ):
+        return {CONF_PLANT_SINCE: "not_yet"}
     return {}
 
 
@@ -271,30 +388,147 @@ class IntegrationOptionsFlow(OptionsFlow):
     """Change options after setup; the update listener reloads the entry."""
 
     def __init__(self) -> None:
-        """Hold the first step while the weather entity is asked for."""
+        """Hold the steps before while the next one is asked."""
         self._options: dict[str, Any] = {}
+        self._energy: dict[str, Any] = {}
+        # What the forms about the energy are opened with.
+        self._shown: dict[str, Any] = {}
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Show and store the options."""
+        """Show the options, and lead to what has steps of its own."""
         errors: dict[str, str] = {}
         stored = self.config_entry.options.get(CONF_STATION)
         if user_input is not None and not (
             errors := _plant_errors(user_input)
             or _station_errors(self.hass, user_input, stored)
         ):
-            # Another source drops the weather entity: it is not in this form.
-            if user_input.get(CONF_FORECAST_SOURCE) == SOURCE_METEOSWISS:
-                self._options = user_input
-                return await self.async_step_meteoswiss()
-            return self.async_create_entry(data=user_input)
+            self._options = dict(user_input)
+            # Not in this form, so it must not get lost with it.
+            if energy := self.config_entry.options.get(CONF_ENERGY):
+                self._options[CONF_ENERGY] = energy
+            if self._options.pop(CHANGE_ENERGY):
+                self._shown = dict(energy or await self._async_suggested())
+                return await self.async_step_house_grid()
+            return await self._async_last_step()
         return self.async_show_form(
             step_id="init",
             data_schema=self.add_suggested_values_to_schema(
                 OPTIONS_SCHEMA, user_input or self.config_entry.options
             ),
             errors=errors,
+        )
+
+    async def _async_last_step(self) -> ConfigFlowResult:
+        """Store the options, after asking for the weather entity if one is needed."""
+        # Another source drops the weather entity: it is not in the first form.
+        if self._options.get(CONF_FORECAST_SOURCE) == SOURCE_METEOSWISS:
+            return await self.async_step_meteoswiss()
+        return self.async_create_entry(data=self._options)
+
+    # --- House, grid, battery and prices (ADR-0015) -------------------------
+
+    async def _async_suggested(self) -> dict[str, Any]:
+        """What is known elsewhere, to fill in the forms the first time."""
+        found = await async_suggestions(self.hass)
+        if percent := self._options.get(CONF_BATTERY_SOC):
+            found[CONF_BATTERY_PERCENT] = percent
+        return found
+
+    def _energy_form(
+        self,
+        step: str,
+        schema: vol.Schema,
+        user_input: dict[str, Any] | None,
+        errors: dict[str, str] | None = None,
+        placeholders: dict[str, str] | None = None,
+    ) -> ConfigFlowResult:
+        shown = self._shown if user_input is None else user_input
+        return self.async_show_form(
+            step_id=step,
+            data_schema=self.add_suggested_values_to_schema(schema, shown),
+            errors=errors,
+            description_placeholders=placeholders,
+        )
+
+    async def async_step_house_grid(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for the sensors of house and grid."""
+        errors: dict[str, str] = {}
+        if user_input is not None and not (errors := _energy_errors(user_input)):
+            self._energy = dict(user_input)
+            return await self.async_step_battery()
+        return self._energy_form("house_grid", HOUSE_GRID_SCHEMA, user_input, errors)
+
+    async def async_step_battery(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for the sensors of the battery."""
+        errors: dict[str, str] = {}
+        if user_input is not None and not (errors := _energy_errors(user_input)):
+            self._energy |= user_input
+            if any(key.endswith("_entity") for key in self._energy):
+                return await self.async_step_check()
+            return await self.async_step_prices()
+        return self._energy_form("battery", BATTERY_SCHEMA, user_input, errors)
+
+    async def async_step_check(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Show what the sensors say, and ask what a positive value means.
+
+        Nobody knows the sign of a sensor by heart, but everybody knows whether
+        the battery is charging right now.
+        """
+        if user_input is not None:
+            self._energy |= user_input
+            return await self.async_step_prices()
+        fields: dict[vol.Marker, Any] = {}
+        for sensor, (key, options) in _DIRECTIONS.items():
+            if not (chosen := self._energy.get(sensor)):
+                continue
+            # What is known of another sensor says nothing about this one.
+            if chosen != self._shown.get(sensor):
+                self._shown.pop(key, None)
+            fields[vol.Required(key)] = SelectSelector(
+                SelectSelectorConfig(options=options, translation_key=key)
+            )
+        return self._energy_form(
+            "check",
+            vol.Schema(fields),
+            None,
+            placeholders={"readings": self._readings()},
+        )
+
+    def _readings(self) -> str:
+        """One line per chosen sensor with its value, a dash while it has none."""
+        lines = []
+        for key, entity in self._energy.items():
+            if not key.endswith("_entity"):
+                continue
+            state = self.hass.states.get(entity)
+            name = state.name if state else entity
+            given = number_of(state)
+            value = "–" if given is None else f"{given[0]:g} {given[1] or ''}".strip()
+            lines.append(f"- {name}: **{value}**")
+        return "\n".join(lines)
+
+    async def async_step_prices(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for the prices and the cost of the plant, then store it all."""
+        errors: dict[str, str] = {}
+        if user_input is not None and not (errors := _energy_errors(user_input)):
+            self._energy |= user_input
+            self._options.pop(CONF_ENERGY, None)
+            # Nothing filled in takes it all out again.
+            if self._energy:
+                self._options[CONF_ENERGY] = self._energy
+            return await self._async_last_step()
+        return self._energy_form(
+            "prices", _prices_schema(self.hass.config.currency), user_input, errors
         )
 
     async def async_step_meteoswiss(

@@ -23,11 +23,9 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
-    ATTR_UNIT_OF_MEASUREMENT,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
     UnitOfIrradiance,
-    UnitOfPower,
     UnitOfTemperature,
 )
 from homeassistant.core import (
@@ -50,7 +48,7 @@ from homeassistant.helpers.event import (
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
-from homeassistant.util.unit_conversion import PowerConverter, TemperatureConverter
+from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .arrangement import Arrangement
 from .const import (
@@ -122,6 +120,7 @@ from .engine.shading import ShadingMap
 from .engine.station import Difference, StationComparison
 from .engine.sun import sun_position
 from .panels import PANEL_ENTITY, PANEL_ID, panels_of
+from .readings import number, watts
 from .sources import (
     Interval,
     SourceError,
@@ -132,6 +131,7 @@ from .sources import (
 
 if TYPE_CHECKING:
     from .history import PlantHistory
+    from .house_energy import HouseEnergy
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -480,6 +480,7 @@ class IntegrationData:
     coordinator: IntegrationCoordinator
     arrangement: Arrangement
     history: PlantHistory
+    energy: HouseEnergy
 
 
 type IntegrationConfigEntry = ConfigEntry[IntegrationData]
@@ -1107,26 +1108,34 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         return result
 
     def _number(self, entity_id: str | None) -> tuple[float, str | None] | None:
-        """Return a sensor's value and unit, None when it has nothing to say."""
-        if not entity_id or not (state := self.hass.states.get(entity_id)):
-            return None
-        if state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
-            return None
-        try:
-            value = float(state.state)
-        except ValueError:
-            return None
-        if not math.isfinite(value):
-            return None
-        return value, state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+        return number(self.hass, entity_id)
 
     def _power(self, entity_id: str | None) -> float | None:
-        if (number := self._number(entity_id)) is None:
-            return None
-        value, unit = number
-        if unit in PowerConverter.VALID_UNITS:
-            return PowerConverter.convert(value, unit, UnitOfPower.WATT)
-        return value
+        return watts(self.hass, entity_id)
+
+    def power_now(self) -> float | None:
+        """What the plant delivers at this moment, in W, from what reports.
+
+        As the history counts it (ADR-0014): a surface with panels is their sum.
+        None when it is light and nothing reports.
+        """
+        readings = self._readings(False)
+        known: list[float] = []
+        for surface in self.plant.surfaces:
+            panels = [
+                power
+                for panel in surface.panels
+                if (power := readings.panels.get(panel)) is not None
+            ]
+            if not panels and (whole := readings.surfaces.get(surface.id)) is not None:
+                panels = [whole]
+            known += panels
+        if known:
+            return max(sum(known), 0.0)
+        config = self.hass.config
+        sun = sun_position(dt_util.utcnow(), config.latitude, config.longitude)
+        dark = bool(self.plant.surfaces) and sun.elevation <= BLACKOUT_ELEVATION
+        return 0.0 if dark else None
 
     def _readings(self, curtailed: bool) -> Readings:
         surfaces: dict[str, float | None] = {}

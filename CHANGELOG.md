@@ -13,25 +13,46 @@ release notes.
 
 - **Set up Bright Side step by step, on the page.** *Setup* now has two views of the same settings, *Overview* and *Step by step*: roofs, panel sensors, the house, facades, weather and older days, one after the other. Every step is saved at once, can be left out and caught up with, and the last one says what works now and what takes a few days. A new plant without a roof starts there.
 - **A new plant is asked whether the page should be in the sidebar,** and it is on unless you say no. Nothing changes for a plant you already have.
-- **A new tab *Weather* tells you which facade to shade.** For every facade it shows the direct sun now and one plain sentence: shade now, later today from about when to when, or leave it open. You can change the summer and winter thresholds right there, and see the hours of sun of the last 30 days. The tab appears when your plant has a facade, and it moves no blind.
 - **Set up roofs, panels and facades on the page, under *Setup → Surfaces and sensors*.** Add, change and take out: name, direction, tilt, rated power, the sensors of the panels, and whether they are counted from right to left. If you swap a sensor, you are asked whether it is a new panel; if it is not, the panel keeps its learned shade and its past days. With one panel more or less the rated power follows, so the others keep theirs too. Before anything learned is lost, a question says what. Even the first roof can be added here.
-- **Choose the weather source and the station on the page, under *Setup*.** *Weather forecast* suggests a source and says why; before Open-Meteo is chosen, a question says what is sent. *Check against a station* lists the sensors that measure sunlight. Both are saved at once, and a change somebody else made meanwhile is never overwritten without a word.
-- ***Setup → History* fetches older days.** *Only from Home Assistant* reads the energy of every panel from the statistics and learns the shade from it; nothing leaves the house. *Fetch with old forecasts* also gets what had been forecast then: it asks first, and only after a yes the location, rounded to about one kilometre, goes to `previous-runs-api.open-meteo.com`, up to 36 times in a run. Every run asks again. You see how far it is, can stop it, and it goes on when the page is closed.
-- ***Solar → Forecast* pages through days, weeks, months and years**, one day ahead at most: what was forecast the evening before beside what was measured. A new box says how good the forecast was over the last 30 days: how far off, how many days were within 25 % and how many more than 25 % off, which do not count, and the tendency. Days recalculated from old weather forecasts are marked and never count there. Tomorrow shows the latest forecast alone, as its evening before is not over. The box takes the place of the chart of the last 30 days; *Month* shows that now.
-- ***Solar → Yield* shows your house from above with the energy of every panel** in the chosen period; tap a panel for its course of the day. The house and the list below it write all panels in the same unit, Wh while the best one is below 1 kWh and kWh with two decimals from then on (none from 100 kWh), so that the difference between two panels shows.
-- ***Solar → Yield* pages through days, weeks, months and years.** A day is shown by the hour, a week and a month by the day, a year by the month, as the average per full day so that the running month compares. The last 30 days name the sum of the 30 before, and a year stands beside the one before, in grey. Days without a value are hatched and count for nothing. Month and year open with the last 30 days and the last 12 months; paging back shows whole months and years. The last 35 days are there from the start; the arrow back ends where nothing is stored.
-- **The chart of the day shows what was forecast the evening before.** On *Today* and under *Solar → Forecast* there is now one bar per hour: the pale one is the forecast of the evening before, the full one beside it what was measured, and the dashed line the latest forecast. Pick an hour, with a finger or the arrow keys, to read its values. Today and tomorrow share their height and scale. The pale bars begin with the first evening on which Bright Side could keep the forecast. The line *Estimated this morning* left *Today*; the pop-up of the card keeps it.
+- **You can tell Bright Side about your house, grid, battery and prices.** Nothing is shown yet, the page for it follows; but from the day you set it up, Bright Side keeps what your house used, where that came from and what it cost. Under *Settings → Devices & services → Bright Side → Configure*, switch on *Go on to house, grid, battery and prices*. Every sensor is optional, and what a positive value means is asked while you see what your sensors say. Bright Side only reads, and none of it gets into logs or diagnostics.
 
 ### Changed
 
-- ***Solar → Shade* shows your house with the shade over the year on every panel** in place of one map per panel. Tap a panel for everything about it: how it is, from when to when it is in the shade today, its energy of today, the best panel of its surface and the map of the sky, with *This is normal shade* and *Learn again*. *Show panel* under *Needs you* now opens the same box under *Yield* instead of a pop-up.
-- ***Needs you* lists only what you can do something about,** judged over several days instead of today alone: a panel that has delivered nothing for three days, or has been weak for days without a known shade. Each row says what to check, and administrators can have it ask again in a week. A weak hour no longer lists a panel, and a single silent sensor no longer does either. The status above it takes three days with values before it says how many panels run well.
 - **On the page nothing about roofs and facades leads to the settings of Home Assistant any more.** Only efficiency, horizon and *Use for the light calculation* of a roof are still there, under *Setup → All other options*.
-- **The box *Data* moved from *Today* to the top of *Setup*.** It says whether the panels, the weather forecast and the station deliver, and like all of *Setup* only administrators see it.
-- **A station that does not measure in W/m² is refused,** with the reason, when it is chosen. A light sensor in lux could be stored before and was then never compared.
-- **The card marks a panel in orange only when it has been weak for days,** as the *Weak panel* sensor says. A panel that delivers less than its neighbours for a while, for example in the morning shadow of a chimney, is no longer marked: its pop-up says so in neutral words. Without the *Weak panel* sensor the card on a dashboard shows no orange corner. The page also marks the panels listed under *Needs you*.
-- **The page has the tabs *Today*, *Solar*, *Weather* and *Setup*.** The former tabs *Panels*, *Shade* and *Forecast* are now the views *Yield*, *Shade* and *Forecast* of *Solar*, and show the same as before. Bookmarks of the old addresses still work.
-- **The house on *Today* shows your roofs instead of every single panel.** Each surface has one field with its name, its energy of today and a bar: how much of what the whole day should bring is there already. The bar needs a weather forecast. When panels of a surface are listed under *Needs you*, their number is in its corner, and pointing at one lights up the other. Tap a surface to see its panels under *Solar → Yield*. The card on a dashboard stays as it was, with every panel.
+
+## [v0.1.0-beta.4] — 2027-01-02
+
+![The page with an invented house. On top, on a computer: the yield of the last 30 days, day by day, and the house from above with the energy of every panel. Below, three phones: the shade over the year on every panel, forecast beside measured for a week, and the tab Weather saying which windows to shade now.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/beta-4.png)
+
+**The page now looks back: your yield by day, week, month or year, beside what had been forecast.** A new tab *Weather* says when to shade which side of your house, for example the south windows until late afternoon. And a panel is only listed when you can do something about it.
+
+**This is a beta** for people who have panels facing at least two directions and like to test: in *Settings → Marketplace* (HACS before Home Assistant 2026.11) add `https://github.com/chriguschneider/hass-bright-side` under *Custom repositories*, choose *Include pre-releases* in the ⋮ menu of Bright Side and install or update it.
+
+**What you need to do:** restart Home Assistant after the update. Open windows with the card or the page then load the new version by themselves, and what Bright Side has learned stays. Fetching older days under *Setup → History* is up to you; if you used *Learn again* or *This is normal shade* before this version and then fetch them, you may have to do that again.
+
+### Details
+
+#### Added
+
+- **A new tab *Weather* for plants with a facade.** For every facade it shows the direct sun now and one plain sentence: shade now, later today from about when to when, or leave it open. Set the summer and winter thresholds right there and see the hours of sun of the last 30 days. It moves no blind.
+- ***Solar → Yield* by day, week, month and year,** with arrows to page back and the time before for comparison. The house from above has the energy of every panel in that period, all in the same unit; a tap on a panel shows its course of today. The last 35 days are there from the start.
+- **Forecast beside measured.** On *Today* and under *Solar → Forecast* a pale bar per hour shows what was forecast the evening before, beside what was measured. *Forecast* pages through days, weeks, months and years and says how good it was over the last 30 days. The pale bars begin with the first evening on which Bright Side could keep the forecast.
+- **Older days, if you like,** under *Setup → History*, with the shade learned from the time before Bright Side was added. *Only from Home Assistant* stays in your house. *Fetch with old forecasts* asks first; only after a yes the location, rounded to about one kilometre, goes to `previous-runs-api.open-meteo.com`, up to 36 times in a run.
+- **Choose the weather source and the station on the page,** under *Setup*. Before Open-Meteo is chosen, a question says what is sent.
+
+#### Changed
+
+- **The page has the tabs *Today*, *Solar*, *Weather* and *Setup*.** *Solar* has the views *Yield*, *Shade* and *Forecast*. Bookmarks of the old addresses still work.
+- **The house on *Today* shows one field per surface** with its energy of today, no longer every panel. Tap a surface to see its panels. The card on a dashboard still shows every panel.
+- ***Solar → Shade* is one house with the shade over the year on every panel.** Tap a panel for everything about it, including from when to when it is in the shade today.
+- ***Needs you* lists only what you can do something about,** judged over several days: a panel without any energy for three days, or weak for days without a known shade. Administrators can have it ask again in a week. While no shade is learned yet, the status above says *No shade learned yet*. *Show panel* opens the panel under *Yield*.
+- **An orange corner on the card means weak for days,** as the *Weak panel* sensor says. A passing morning shadow is no longer marked; the pop-up still mentions it.
+- **The box *Data* is now at the top of *Setup*,** for administrators, and the line *Estimated this morning* left *Today*; the pop-up of the card keeps it.
+- **A station that does not measure in W/m² is refused,** with the reason.
+
+#### Under the hood
+
+- Bright Side keeps a history of its own: the energy of every panel per day, read from the statistics of Home Assistant, and the forecast of the evening before.
 
 ## [v0.1.0-beta.3] — 2027-01-02
 
@@ -147,7 +168,8 @@ Needs Home Assistant 2026.2.0 or newer. Values, entity names and options may sti
 - Throttling is only noticed when a full battery causes it and battery charge, PV input and inverter output are configured.
 - Forecast and light are less accurate in winter; numbers are in [`docs/validation.md`](https://github.com/chriguschneider/hass-bright-side/blob/master/docs/validation.md).
 
-[Unreleased]: https://github.com/chriguschneider/hass-bright-side/compare/v0.1.0-beta.3...HEAD
+[Unreleased]: https://github.com/chriguschneider/hass-bright-side/compare/v0.1.0-beta.4...HEAD
+[v0.1.0-beta.4]: https://github.com/chriguschneider/hass-bright-side/releases/tag/v0.1.0-beta.4
 [v0.1.0-beta.3]: https://github.com/chriguschneider/hass-bright-side/releases/tag/v0.1.0-beta.3
 [v0.1.0-beta.2]: https://github.com/chriguschneider/hass-bright-side/releases/tag/v0.1.0-beta.2
 [v0.1.0-beta.1]: https://github.com/chriguschneider/hass-bright-side/releases/tag/v0.1.0-beta.1

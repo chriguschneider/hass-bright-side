@@ -24,7 +24,9 @@ from pytest_homeassistant_custom_component.typing import (
     WebSocketGenerator,
 )
 
+from custom_components.bright_side.config_flow import CHANGE_ENERGY
 from custom_components.bright_side.const import (
+    CONF_ENERGY,
     CONF_FORECAST_SOURCE,
     CONF_NO_HUMOUR,
     CONF_SEASON,
@@ -1014,6 +1016,8 @@ async def test_the_page_chooses_the_source_and_the_station(
     assert done["type"] == "create_entry"
     await hass.async_block_till_done()
     stored = dict(sunny_plant.options)
+    # A question of the form, not an option.
+    assert values.pop(CHANGE_ENERGY) is False
     assert stored == {**values, CONF_WEATHER_ENTITY: "weather.hill"}
 
     # Reading: the second form knows the entity, and is never answered.
@@ -1031,3 +1035,101 @@ async def test_the_page_chooses_the_source_and_the_station(
     )
     assert refused["errors"] == {CONF_STATION: "station_unit"}
     assert sunny_plant.options == stored
+
+
+ENERGY = {
+    "grid_power_entity": "sensor.meter",
+    "grid_positive": "buys",
+    "battery_charging_entity": "sensor.battery_in",
+    "battery_discharging_entity": "sensor.battery_out",
+    "battery_capacity": 9.5,
+    "buy_price": 0.25,
+    "sell_price": 0.1,
+    "plant_cost": 20000,
+    "plant_since": "2025-05-01",
+}
+
+
+async def test_the_page_leaves_the_energy_as_it_is(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_client: ClientSessionGenerator,
+) -> None:
+    """The page walks through the forms as flow.js does, past those of ADR-0015."""
+    http = await hass_client()
+    hass.states.async_set("weather.hill", "sunny")
+    hass.config_entries.async_update_entry(
+        sunny_plant, options={**sunny_plant.options, CONF_ENERGY: ENERGY}
+    )
+    await hass.async_block_till_done()
+
+    async def send(path: str, data: dict[str, Any]) -> dict[str, Any]:
+        return await (await http.post(f"{OPTIONS}{path}", json=data)).json()
+
+    async def save(
+        values: dict[str, Any], later: dict[str, dict[str, Any]] | None = None
+    ) -> list[str]:
+        """Store like throughFlow, and return the forms it went through."""
+        step = await send("", {"handler": sunny_plant.entry_id})
+        steps = []
+        while step["type"] == "form":
+            steps.append(step["step_id"])
+            step = await send(f"/{step['flow_id']}", {**_given(step), **values})
+            assert not step.get("errors")
+            values = (later or {}).get(step.get("step_id"), {})
+        assert step["type"] == "create_entry"
+        await hass.async_block_till_done()
+        return steps
+
+    async def read() -> dict[str, Any]:
+        """Read like readOptions, which stores nothing and leaves nothing open."""
+        before = dict(sunny_plant.options)
+        step = await send("", {"handler": sunny_plant.entry_id})
+        given = _given(step)
+        if given.get(CONF_FORECAST_SOURCE) == SOURCE_METEOSWISS:
+            step = await send(f"/{step['flow_id']}", given)
+            assert step["step_id"] == "meteoswiss"
+            given = {**_given(step), **given}
+        await http.delete(f"{OPTIONS}/{step['flow_id']}")
+        await hass.async_block_till_done()
+        assert sunny_plant.options == before
+        assert not hass.config_entries.options.async_progress()
+        return given
+
+    def energy() -> dict[str, Any]:
+        """The settings as stored; they have to have arrived in the plant too."""
+        assert CHANGE_ENERGY not in sunny_plant.options
+        assert sunny_plant.runtime_data.energy.sensors.grid.one == "sensor.meter"
+        return sunny_plant.options[CONF_ENERGY]
+
+    # With one form.
+    assert CONF_WEATHER_ENTITY not in await read()
+    assert await save({CONF_SIDEBAR: False}) == ["init"]
+    assert (await read())[CONF_SIDEBAR] is False
+    assert energy() == ENERGY
+
+    # To MeteoSwiss, which has a second one, and another option with it.
+    place = {CONF_WEATHER_ENTITY: "weather.hill"}
+    assert await save(
+        {CONF_FORECAST_SOURCE: SOURCE_METEOSWISS}, {"meteoswiss": place}
+    ) == ["init", "meteoswiss"]
+    assert (await read()).items() >= place.items()
+    assert energy() == ENERGY
+    assert await save({CONF_NO_HUMOUR: True}) == ["init", "meteoswiss"]
+    assert (await read()).items() >= {**place, CONF_NO_HUMOUR: True}.items()
+    assert energy() == ENERGY
+
+    # Through all of them, where each is sent back as it was opened.
+    everything = ["init", "house_grid", "battery", "check", "prices", "meteoswiss"]
+    assert await save({CHANGE_ENERGY: True}) == everything
+    assert energy() == ENERGY
+    assert await save({CHANGE_ENERGY: True}, {"prices": {"buy_price": 0.3}}) == (
+        everything
+    )
+    assert energy() == {**ENERGY, "buy_price": 0.3}
+    assert sunny_plant.options[CONF_WEATHER_ENTITY] == "weather.hill"
+
+    # And back to a source without a second form.
+    assert await save({CONF_FORECAST_SOURCE: "open_meteo"}) == ["init"]
+    assert CONF_WEATHER_ENTITY not in sunny_plant.options
+    assert energy() == {**ENERGY, "buy_price": 0.3}
