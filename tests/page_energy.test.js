@@ -314,10 +314,10 @@ describe('the other periods', () => {
     const note = words('moneyOfDays', { count: '2' });
     const some = await shown(FULL, { more: { period: { first: '2025-01-01', days, sums: {} } } });
     await some.go('month', 0);
-    expect(some.said()).toContain(note);
+    expect(some.said('money')).toContain(note);
     const all = await shown(FULL, { more: { period: { first: '2025-01-01', days: days.slice(1), sums: {} } } });
     await all.go('month', 0);
-    expect(all.said()).not.toContain(note);
+    expect(all.said('money')).not.toContain(note);
   });
 
   it('say once that days from hourly means are too small', async () => {
