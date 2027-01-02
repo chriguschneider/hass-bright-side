@@ -17,7 +17,7 @@ release notes.
 
 **This is a beta** for people who have panels facing at least two directions and like to test: in *Settings → Marketplace* (HACS before Home Assistant 2026.11) add `https://github.com/chriguschneider/hass-bright-side` under *Custom repositories*, choose *Include pre-releases* in the ⋮ menu of Bright Side and install or update it.
 
-**What you need to do:** restart Home Assistant after the update. For older days with house, grid and battery, run *Setup → History* on the page, also if you have fetched before. For the battery suggestion, open *Settings → Devices & services → Bright Side → Configure* and choose *Suggest what to do* in the battery step; it needs a battery and both prices. Everything you have set and what was learned stays.
+**What you need to do:** restart Home Assistant after the update. For older days with house, grid and battery, run *Setup → History* on the page, also if you have fetched before. Check first that your sensors and their directions are right, as days once fetched are kept. For the battery suggestion, open *Settings → Devices & services → Bright Side → Configure* and choose *Suggest what to do* in the battery step; it needs the charge, capacity and power of the battery, both prices, a weather source and a few days of consumption. Everything you have set and what was learned stays.
 
 **Good to know:** when your sensors together say more than the house used, the share from the grid is still shown a little too small. Nothing is ever switched: Bright Side only reads and suggests.
 
@@ -33,6 +33,10 @@ release notes.
 #### Changed
 
 - A difference of under 5 % or 100 Wh to a usual day is now written as about the same.
+
+#### Fixed
+
+- Over a week, month or year, *Energy* no longer says that your sensors do not fit together because of days it knows too little about.
 
 #### Under the hood
 

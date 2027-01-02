@@ -237,7 +237,8 @@ Power sensors need statistics (`state_class: measurement`) for everything but th
 present moment.
 
 **A suggestion for the battery** is off until you choose *Suggest what to do* in
-the battery step. With both prices, *Energy* and *Today* then say when keeping,
+the battery step. With both prices, a weather source and at least 3 days of
+consumption, *Energy* and *Today* then say when keeping,
 selling from the battery or charging it from the grid brings more than leaving it
 alone until the end of tomorrow, how much, and from when to when. It is said from
 0.20 of your currency and 5 % more, with 10 % losses counted. For the hours to
@@ -467,7 +468,8 @@ something.
   Assistant go, at most back to 1 January of the year before last. *Only from
   Home Assistant* sends nothing. *Fetch with old forecasts* asks first (see
   [Weather forecast](#weather-forecast)) and needs a chosen weather source. House,
-  grid and battery come along if they are set up, without money.
+  grid and battery come along if they are set up, without money; check their
+  sensors and directions first, as days once fetched are kept.
   Either way the shade is learned from the days from before Bright Side was
   added. What *Learn again* threw away does not come back; if you pressed it or
   *This is normal shade* before 0.1.0-beta.4, you may have to press it again
