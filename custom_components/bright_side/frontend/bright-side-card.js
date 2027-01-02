@@ -753,6 +753,11 @@ export class BrightSideCard extends Base {
     return this._plant.surfaces.length ? null : 'noSurface';
   }
 
+  /** The plant as it was read last, also one without surfaces. Null before the first answer. */
+  readPlant() {
+    return this._plant ?? null;
+  }
+
   /**
    * What the card knows, or null before the first answer. `settled` is whether
    * the day was asked for: without a `day` there is none then.

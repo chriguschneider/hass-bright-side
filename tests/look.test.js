@@ -412,6 +412,7 @@ describe('the setup', () => {
       hass: { states: {} }, info: { forecast: { source: 'open_meteo' }, station: null },
       insight: { plant: { ...GABLE, entry_id: 'setup', arrangement }, cells: [], values: { up: true } },
     };
+    Object.defineProperty(page, 'plant', { get: () => page.insight.plant });
     const tab = new SetupTab(page);
     tab.update();
     return { page, tab };

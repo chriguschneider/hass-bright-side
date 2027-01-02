@@ -100,7 +100,9 @@ Copy `custom_components/bright_side/` into your Home Assistant
 3. **Add facade**, once per wall or roof window that interests you.
 
 *Add panel surface* and *Add facade* are buttons on the integration page
-(Settings → Devices & services → Bright Side), not steps of the first form.
+(Settings → Devices & services → Bright Side), not steps of the first form. With
+the [page in the sidebar](#page-in-the-sidebar) both are also under *Setup →
+Surfaces and sensors*.
 
 **Shading.** A facade is shaded when its direct sun passes a threshold: 200 W/m²
 in summer, 350 W/m² in winter, adjustable between 50 and 800 W/m² with the two
@@ -411,8 +413,11 @@ only administrators can change something.
   set and says how it is. *Arrange the house* puts panels, dormers and chimneys in their place
   and adds facades, for the page and for every card that has no arrangement of its
   own. *Weather forecast* and *Check against a station* are chosen there and saved
-  at once; before Open-Meteo is chosen, a question says what is sent. Surfaces and
-  facades lead to the settings of the integration. Beside it you can take the page out of the sidebar again.
+  at once; before Open-Meteo is chosen, a question says what is sent. *Surfaces and
+  sensors* adds, changes and takes out roofs, their panels and facades. When a new
+  sensor takes the place of an old one, say so: the panel then keeps its learned
+  shade and its past days. Before anything learned is lost, a question says what.
+  Beside it you can take the page out of the sidebar again.
 - **Setup → History** fetches older days, back to 1 January of the year before
   last, as far as the statistics of Home Assistant go. *Only from Home
   Assistant* starts at once and nothing leaves the house. *Fetch with old

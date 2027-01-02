@@ -39,19 +39,22 @@ async function inWords(hass, url, { handler }, { errors, description_placeholder
 
 /**
  * Open a flow, change `values` in its first form and leave all that follows as
- * it is, except what `later(step)` returns for a form after the first. `was`
- * holds values as they were shown to whoever changes them: when one is
- * different by now, nothing is sent. Nothing is stored before the last form.
+ * it is, except what `later(step)` returns for a form after the first; null
+ * ends it there. `was` holds values as they were shown to whoever changes them:
+ * when one is different by now, nothing is sent. Nothing is stored before the
+ * last form. With `patient` a later form that was refused is asked again, as
+ * `later(step, wrong)`. Resolves to whether it was stored.
  *
  * Throws an Error with what went wrong; with `fields` where the server said
  * which one ({ field: text }), and with `overtaken` when `was` is no longer so.
  */
-export async function throughFlow(hass, url, start, values, words, { later = () => ({}), was = {} } = {}) {
+export async function throughFlow(hass, url, start, values, words, { later = () => ({}), was = {}, patient = false } = {}) {
   let open = null;
   try {
     let step = await hass.callApi('POST', url, start);
     if (step.type !== 'form') throw new Error(step.reason ?? step.type);
     let changed = values;
+    let first = true;
     while (step.type === 'form') {
       const { step_id: asked } = step;
       open = step.flow_id;
@@ -60,17 +63,37 @@ export async function throughFlow(hass, url, start, values, words, { later = () 
       if (overtaken) throw Object.assign(new Error(words('overtaken')), { overtaken });
       step = await hass.callApi('POST', `${url}/${open}`, { ...given, ...changed });
       // Asked the same again, even without a word: it was not taken.
-      if (step.type === 'form' && (hasErrors(step) || step.step_id === asked)) throw { body: { ...step, errors: step.errors ?? {} } };
-      changed = step.type === 'form' ? await later(step) : {};
+      const refused = step.type === 'form' && (hasErrors(step) || step.step_id === asked) ? { ...step, errors: step.errors ?? {} } : null;
+      if (refused && (first || !patient)) throw { body: refused };
+      if (step.type !== 'form') break;
+      first = false;
+      changed = await later(step, refused && (await inWords(hass, url, start, refused)));
+      if (changed === null) {
+        await hass.callApi('DELETE', `${url}/${open}`).catch(() => {});
+        return false;
+      }
     }
     open = null;
     if (step.type !== 'create_entry' && step.reason !== 'reconfigure_successful') throw new Error(step.reason ?? step.type);
+    return true;
   } catch (error) {
     // A flow nobody finishes stays open until Home Assistant restarts.
     if (open) await hass.callApi('DELETE', `${url}/${open}`).catch(() => {});
     if (error?.overtaken) throw error;
     const { fields, message } = error?.body?.errors ? await inWords(hass, url, start, error.body) : {};
     throw Object.assign(new Error(message || reasonOf(error, words)), { fields });
+  }
+}
+
+/** The values of the first form of a flow, which is closed again: nothing is stored. */
+export async function readForm(hass, url, start, words) {
+  try {
+    const step = await hass.callApi('POST', url, start);
+    if (step.type !== 'form') throw new Error(step.reason ?? step.type);
+    await hass.callApi('DELETE', `${url}/${step.flow_id}`).catch(() => {});
+    return givenIn(step);
+  } catch (error) {
+    throw new Error(reasonOf(error, words));
   }
 }
 

@@ -19,6 +19,7 @@ import { AREAS, SetupTab } from './page-setup.js';
 import { PAGE_STYLE } from './page-style.js';
 import { SolarTab, VIEWS } from './page-solar.js';
 import { pageTextFor } from './page-text.js';
+import { KINDS } from './page-surfaces.js';
 import { TodayTab } from './page-today.js';
 import { WeatherTab } from './page-weather.js';
 import { html } from './picture.js';
@@ -28,7 +29,7 @@ export const PAGE_TAG = 'bright-side-page';
 // Methods of the card that 0.1.0-beta.2 did not have. A window that was open
 // during an update can still hold the element of that version, as an element is
 // defined only once: every call to one of these has to do without it.
-export const NEWER = ['setQuips', 'setWeak', 'highlight', 'showSurfaces', 'setListed'];
+export const NEWER = ['setQuips', 'setWeak', 'highlight', 'showSurfaces', 'setListed', 'readPlant'];
 
 const REFRESH = 5 * 60_000;
 // After an answer that did not come, as right after a start of Home Assistant.
@@ -44,9 +45,13 @@ const PARTS = { setup: AREAS, solar: VIEWS };
 // Addresses from before Solar was one tab; people have bookmarks.
 const FORMER = { panels: 'yield', forecast: 'forecast', shade: 'shade' };
 
+// What an area of the setup lists, each with an address of its own behind that of the area.
+const THINGS = { surfaces: KINDS };
+
 /**
- * What an address below the page means: { tab, area, plantId }; an area is a
- * part of the setup or a view of Solar, null for the view Solar begins with.
+ * What an address below the page means: { tab, area, thing, plantId }; an area is a
+ * part of the setup or a view of Solar, null for the view Solar begins with, and
+ * a thing is a kind and an ID ("roof/…", "roof/new"), undefined without one.
  */
 export function placeOf(path, admin) {
   let [tab, ...rest] = String(path ?? '').split('/').filter(Boolean).map(decoded);
@@ -54,7 +59,8 @@ export function placeOf(path, admin) {
   const known = Object.hasOwn(TABS, tab ?? '') && (tab !== 'setup' || admin);
   let area = known && Object.hasOwn(PARTS[tab] ?? {}, rest[0] ?? '') ? rest.shift() : null;
   if (tab === 'solar' && area === 'yield') area = null;
-  return { tab: known ? tab : 'today', area, plantId: rest[0] ?? null };
+  const thing = THINGS[area]?.includes(rest[0]) && rest[1] ? rest.splice(0, 2).join('/') : undefined;
+  return { tab: known ? tab : 'today', area, thing, plantId: rest[0] ?? null };
 }
 
 function decoded(part) {
@@ -79,6 +85,7 @@ export class BrightSidePage extends Base {
   small = false;
   // What is open in the setup or in Solar, and since when Home Assistant is out of reach.
   area = null;
+  thing = undefined;
   lost = null;
   // How many entries "Needs you" has.
   count = 0;
@@ -145,6 +152,11 @@ export class BrightSidePage extends Base {
     return this.card.insight;
   }
 
+  /** The plant, also one that has no roof yet; an element from before an update does not say then. */
+  get plant() {
+    return this.insight?.plant ?? this.card.readPlant?.() ?? null;
+  }
+
   /** To Solar → Yield, with this panel chosen. */
   showPanel(key) {
     this.wanted = key;
@@ -185,8 +197,8 @@ export class BrightSidePage extends Base {
 
   start() {
     if (!this._hass || !this._route) return;
-    const { tab, area, plantId } = placeOf(this._route.path, this.admin);
-    if (tab !== this.tab || area !== this.area || plantId !== this.plantId) withdraw();
+    const { tab, area, thing, plantId } = placeOf(this._route.path, this.admin);
+    if (tab !== this.tab || area !== this.area || thing !== this.thing || plantId !== this.plantId) withdraw();
     if (tab !== this.tab) this.tabs.get(this.tab)?.leave?.();
     if (!this.card || plantId !== this.plantId) {
       this.plantId = plantId;
@@ -197,9 +209,9 @@ export class BrightSidePage extends Base {
       this.build();
       this.refresh();
     }
-    if (tab === this.tab && area === this.area) return;
+    if (tab === this.tab && area === this.area && thing === this.thing) return;
     const moved = Boolean(this.tab);
-    Object.assign(this, { tab, area });
+    Object.assign(this, { tab, area, thing });
     this.showTabs();
     this.update();
     // A new tab begins at its top, however far down the last one was.
@@ -270,9 +282,9 @@ export class BrightSidePage extends Base {
     this.update();
   }
 
-  address(tab, plantId = this.plantId, area = null) {
+  address(tab, plantId = this.plantId, area = null, thing = null) {
     const root = this._route?.prefix ?? '/bright-side';
-    return [root, tab, area, plantId && encodeURIComponent(plantId)].filter(Boolean).join('/');
+    return [root, tab, area, thing, plantId && encodeURIComponent(plantId)].filter(Boolean).join('/');
   }
 
   /** The tabs; on the first one the number of entries under "Needs you". */
@@ -382,7 +394,9 @@ export class BrightSidePage extends Base {
     this.card.setListed?.(listed);
     if (insight) this.facades = Boolean(insight.plant?.facades?.length);
     this.showTabs();
-    if (!insight) return void this.showTrouble(trouble);
+    // The first roof is added here too, and there is no house to draw before.
+    const first = trouble === 'noSurface' && this.plant && this.tab === 'setup' && this.area === 'surfaces';
+    if (!insight && !first) return void this.showTrouble(trouble);
     // A bookmark of Weather for a plant that has no facade (any more).
     if (this.tab === 'weather' && !this.facades) return void this.leaveFor(this.address('today'));
     // After midnight the curve is that of yesterday.
@@ -410,7 +424,10 @@ export class BrightSidePage extends Base {
     const settings = (className) => this.go(SETTINGS, words('openSettings'), 'settings', className);
     keep(this.wait, [trouble, admin], () => {
       if (!trouble || trouble === 'loading') return [shapes(words, ['100%', '72px'], ['100%', '220px'], ['100%', '140px'])];
-      if (trouble === 'noSurface') return [empty(words(admin ? 'noSurfaceYet' : 'noSurfaceAsk'), admin ? settings('button main') : null)];
+      if (trouble === 'noSurface') {
+        const add = admin && this.go(this.plant ? this.address('setup', this.plantId, 'surfaces', 'roof/new') : SETTINGS, words('addRoof'), 'first', 'button main');
+        return [empty(words(admin ? 'noSurfaceYet' : 'noSurfaceAsk'), add || null)];
+      }
       return [html('section', { className: 'box' },
         failure(words, { what: words('notShown'), why: words(trouble), retry: () => Promise.all([this.card.retry(), this.refresh()]) }),
         admin && trouble === 'missing' ? settings('button') : null)];

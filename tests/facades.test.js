@@ -2,7 +2,7 @@
 // what is made of its answers.
 import { describe, expect, it, vi } from 'vitest';
 import { BrightSideCardEditor } from '../custom_components/bright_side/frontend/bright-side-card-editor.js';
-import { nameFor, plantWhen, removeFacade, saveFacade } from '../custom_components/bright_side/frontend/facades.js';
+import { nameFor, plantWhen, removePart, saveFacade } from '../custom_components/bright_side/frontend/facades.js';
 import { saveOptions } from '../custom_components/bright_side/frontend/flow.js';
 import { textFor } from '../custom_components/bright_side/frontend/text.js';
 import { GABLE } from './card_plants.js';
@@ -65,9 +65,9 @@ describe('a facade', () => {
 
   it('is removed by the command of Home Assistant', async () => {
     const callWS = vi.fn(async () => null);
-    await removeFacade({ callWS }, 'E', 'F1');
+    await removePart({ callWS }, 'E', 'F1');
     expect(callWS).toHaveBeenCalledWith({ type: 'config_entries/subentries/delete', entry_id: 'E', subentry_id: 'F1' });
-    await expect(removeFacade({ callWS: async () => { throw { code: 'not_found', message: 'Gone' }; } }, 'E', 'F1')).rejects.toThrow('Gone');
+    await expect(removePart({ callWS: async () => { throw { code: 'not_found', message: 'Gone' }; } }, 'E', 'F1')).rejects.toThrow('Gone');
   });
 });
 

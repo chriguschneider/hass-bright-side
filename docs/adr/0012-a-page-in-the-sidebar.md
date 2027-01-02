@@ -226,8 +226,7 @@ present: whether any sensor reports at all. Decided by: owner.
 ## Amendment 2027-01-02 (weather source and station, #152)
 
 *Setup* chooses the weather source and the station (`page-inputs.js`), through the
-options dialog like the switches. Surfaces and facades still lead to Home
-Assistant.
+options dialog like the switches.
 
 - **The dialog is also how the page reads.** `bright_side/page` names neither the
   weather entity nor the station, and that stays. An administrator's page opens the
@@ -247,5 +246,38 @@ Assistant.
   after a question that says what is sent (ADR-0006).
 - *Data*, whether the inputs deliver, is at the top of *Setup* and not on *Today*
   any more: what needs somebody is under *Needs you*.
+
+Decided by: owner (#152).
+
+## Amendment 2027-01-02 (roofs, panels and facades, #152)
+
+*Setup → Surfaces and sensors* adds, changes and takes out roofs and facades
+(`page-surfaces.js`), through the same flows as the dialogs of Home Assistant.
+Only the efficiency, the horizon and *Use for the light calculation* of a surface
+are still set there.
+
+- **Everything has an address:** `/bright-side/setup/surfaces/roof/<id>`, with
+  `facade` for a facade and `new` in place of the ID for one that is added. The ID
+  of a plant comes last, as everywhere.
+- **What was learned belongs to a panel, not to its sensor** (ADR-0004). When
+  sensors were taken out and others chosen, the flow asks for every new one whether
+  it replaces a panel. The page asks that question with nothing chosen beforehand:
+  *new* is what the dialog begins with, and it would cost the panel its shade.
+- **The rated power follows the number of panels.** It is stored for the whole
+  surface, so one panel more would make every other one a weaker panel, and its
+  learned shade would start again. The page scales it until somebody types one.
+  What it sends is not rounded to whole watts for the same reason.
+- **Saving asks only where something learned is lost,** and says what: another
+  direction, tilt or power per panel starts the shade again; a panel or a roof that
+  is taken out loses its shade, its entities and its own days, while its energy stays
+  in the total of the plant (ADR-0014).
+- **A question takes time.** Before the last form is sent the page reads the
+  surface again, and stores nothing when somebody changed it meanwhile. The same
+  holds before something is taken out.
+- **Counting from right to left** is part of the arrangement and stored with it, on
+  top of what is stored at that moment. While an arrangement is not saved yet the
+  row leads there, because saving that one later would undo the change.
+- **The first roof can be added without a house to show.** A plant without surfaces
+  has this area and nothing else of *Setup*.
 
 Decided by: owner (#152).

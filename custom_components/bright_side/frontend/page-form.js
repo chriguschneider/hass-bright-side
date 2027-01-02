@@ -31,7 +31,8 @@ export class BrightSideForm extends Base {
   _data = {};
   _fields = new Map();
   computeLabel = (field) => field.name;
-  // As of `ha-form`: what to say about a mistake the server has found.
+  // As of `ha-form`: what to say below the name, and about a mistake the server has found.
+  computeHelper = () => undefined;
   computeError = (error) => error;
 
   set hass(_) {}
@@ -91,6 +92,7 @@ export class BrightSideForm extends Base {
     this.replaceChildren(html('style', { textContent: `${FORM_TAG} { display: block; ${STYLE} }` }), ...this._schema.map((field) => {
       const { boolean, number, select } = field.selector;
       const id = `wrong-${++count}`;
+      const help = this.computeHelper(field);
       const input = select
         ? html('select', {}, ...select.options.map(({ value, label }) => html('option', { value, textContent: label })))
         : html('input', { type: boolean ? 'checkbox' : number ? 'number' : 'text' });
@@ -98,7 +100,8 @@ export class BrightSideForm extends Base {
       input.required = Boolean(field.required);
       input.setAttribute('aria-describedby', id);
       const said = html('span', { id, className: 'wrong-text', attributes: { role: 'status' } });
-      const root = html('label', { className: boolean ? 'field check' : 'field' }, html('span', { textContent: this.computeLabel(field) }), input, said);
+      const root = html('label', { className: boolean ? 'field check' : 'field' }, html('span', { textContent: this.computeLabel(field) }),
+        help ? html('small', { textContent: help }) : null, input, said);
       const entry = { root, input, said };
       this._fields.set(field.name, entry);
       input.addEventListener(select || boolean ? 'change' : 'input', () => {
