@@ -71,13 +71,19 @@ class ShadingMap:
         # The gain of the bins as they are; None after every change. A forecast
         # asks for it at every step, and it takes a median of every bin.
         self._gain: float | None = None
+        # Counts the changes, so that a map is only written when there are any.
+        self.revision = 0
+
+    def _changed(self) -> None:
+        self._gain = None
+        self.revision += 1
 
     def learn(self, sun: Sun, day: str, beam_share: float, weight: int = 1) -> None:
         """Add one observation; ``day`` is the local date."""
         self._bins.setdefault(bin_key(sun), _Bin()).add(
             day, min(max(beam_share, 0.0), 1.5), weight
         )
-        self._gain = None
+        self._changed()
 
     def add_past(self, past: ShadingMap) -> None:
         """Put the days of ``past`` before the ones known here.
@@ -91,7 +97,7 @@ class ShadingMap:
             if known.accepted:
                 continue
             known.history = [*earlier.days(), *known.history][-KEEP_DAYS:]
-        self._gain = None
+        self._changed()
 
     @property
     def gain(self) -> float:
@@ -131,7 +137,7 @@ class ShadingMap:
             return False
         known.history = [known.total / known.count] * MIN_DAYS
         known.accepted = True
-        self._gain = None
+        self._changed()
         return True
 
     def blocked(self) -> dict[str, float]:

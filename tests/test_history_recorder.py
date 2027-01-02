@@ -1272,7 +1272,7 @@ async def test_a_local_month_in_days_of_utc(
 
 # --- Shade from the same statistics -----------------------------------------
 
-STORE = f"{DOMAIN}.greenwich"
+STORE = f"{DOMAIN}.greenwich.shading"
 SHADED = PANELS[0]
 EVERYTHING = {*PANELS, "back", "wall"}
 # Mid-morning in June: the tree of the invented past stands before the sun.
