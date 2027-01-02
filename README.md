@@ -131,6 +131,13 @@ own. Everything that measures keeps working without it.
   weather entity of the
   [MeteoSwiss integration](https://github.com/chriguschneider/hass-meteoswiss-weather),
   which you choose in a second step.
+- **Old forecasts** are a separate matter, whichever source you chose. Only when
+  an administrator presses *Fetch with old forecasts* under *Setup → History*
+  and answers the question with yes, the location, rounded to about one
+  kilometre, goes to `previous-runs-api.open-meteo.com`: one request per month
+  of days, up to 36 in a run, with the dates and the weather model, and nothing
+  else about your plant. The answer is not remembered, every run asks again.
+  Days calculated from these forecasts never count for the hit rate.
 - **MeteoSwiss** needs version 1.2.0 or newer of that integration, the first
   that delivers diffuse radiation, with its hourly forecast turned on. The forecast is for the place
   chosen there. Its hours are split into quarters along the course of a clear
@@ -382,6 +389,14 @@ only administrators can change something.
   and adds facades, for the page and for every card that has no arrangement of its
   own. Surfaces, forecast and weather station lead to the settings of the
   integration. Beside it you can take the page out of the sidebar again.
+- **Setup → History** fetches older days, back to 1 January of the year before
+  last, as far as the statistics of Home Assistant go. *Only from Home
+  Assistant* starts at once and nothing leaves the house. *Fetch with old
+  forecasts* also asks Open-Meteo what it had forecast, after a question that
+  says what is sent (see [Weather forecast](#weather-forecast)); it needs a
+  chosen weather source. Either way the shade of the panels is learned from
+  these days as well; what *Learn again* threw away does not come back. The run
+  goes on when you close the page and can be stopped. It needs the recorder.
 
 ### Closing a blind
 

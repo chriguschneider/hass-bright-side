@@ -154,13 +154,18 @@ custom_components/bright_side/
 │   ├── monitor.py       # finds a weak panel, tells it from shade (ADR-0004)
 │   ├── calibration.py   # suggests an efficiency from clear hours
 │   ├── forecast.py      # expected power of every panel under a forecast sky
+│   ├── history.py       # the days kept: forecast of the evening before, energy per panel (ADR-0014)
+│   ├── shade_history.py # learns the shade from the hourly statistics (ADR-0004)
+│   ├── shade_year.py    # one number for the shade of a panel over the year
+│   ├── attention.py     # decides over several days which panel needs somebody
 │   ├── nowcast.py       # moves the next hours towards what the plant measures
 │   ├── score.py         # hit rate and error of the forecast (ADR-0009)
 │   ├── caution.py       # cautious yield from days with a similar forecast
 │   ├── station.py       # light against a weather station (ADR-0010)
 │   └── plant.py         # puts it all together: Plant.evaluate()
 ├── sources/             # weather sources (ADR-0005)
-│   ├── open_meteo.py    # the one host, only after opt-in (ADR-0006)
+│   ├── open_meteo.py    # forecasts, only after opt-in (ADR-0006)
+│   ├── open_meteo_past.py  # old forecasts, only after a yes to that run (ADR-0014)
 │   └── meteoswiss.py    # read through its integration (ADR-0007)
 ├── __init__.py          # entry setup/unload, platforms, update listener
 ├── coordinator.py       # reads the sensors, runs the engine, stores what is learned
@@ -171,6 +176,7 @@ custom_components/bright_side/
 ├── card.py              # serves the card, tells it what the plant is, corrects shading (ADR-0011)
 ├── page.py              # the optional page in the sidebar and its commands (ADR-0012)
 ├── arrangement.py       # the arrangement of the house, checked and stored once (ADR-0012)
+├── history.py           # stores the history, fills and fetches it (ADR-0014)
 ├── energy.py            # forecast for the Energy dashboard (ADR-0008)
 ├── diagnostics.py       # redacted diagnostics download
 ├── const.py             # DOMAIN, VERSION, constants
@@ -197,8 +203,12 @@ custom_components/bright_side/
 │   ├── format.js        # numbers and times of the person who looks
 │   ├── text.js          # English and German
 │   ├── bright-side-page.js         # the page: tabs, addresses, the card on it
-│   ├── page-today.js / page-panels.js / page-forecast.js / page-shade.js / page-setup.js  # one tab each
+│   ├── page-today.js / page-solar.js / page-setup.js  # one tab each
+│   ├── page-panels.js / page-forecast.js / page-shade.js  # the views of Solar: Yield, Forecast, Shade
 │   ├── page-arrange.js  # the area of the setup that arranges the house
+│   ├── page-history.js  # the area of the setup that fetches older days
+│   ├── page-bars.js / page-calendar.js  # the bars, and day to year with paging
+│   ├── page-house.js    # the house with the energy of every panel
 │   ├── page-review.js / page-periods.js / page-course.js / page-sky.js  # what the tabs show, pure
 │   └── page-parts.js / page-day.js / page-form.js / page-style.js / page-text.js  # boxes, the chart of a day, form, looks, texts
 ├── brand/               # icon.png, icon@2x.png

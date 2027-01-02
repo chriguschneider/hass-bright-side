@@ -262,6 +262,14 @@ export const PAGE_STYLE = `
   .save .note { flex: 1 1 auto; min-height: 44px; outline: none; }
   :host(.small) .save .note { min-height: 0; }
 
+  /* History */
+  .history { display: grid; gap: 12px; }
+  .history > :empty { display: none; }
+  .history .buttons { margin: 0; }
+  .history .there { font-weight: 600; }
+  .stack .older { justify-self: start; }
+  dialog.question p { overflow-wrap: anywhere; }
+
   /* A phone held sideways has no height to give away. */
   @media (max-height: 480px) { header { position: static; } }
 `;

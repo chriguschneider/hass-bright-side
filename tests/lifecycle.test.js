@@ -220,7 +220,10 @@ describe('the periods of Yield', () => {
     words, number: (v) => String(v), round: 1, admin: true,
     hass: { callWS, config: { time_zone: 'UTC' }, locale: { language: 'en' } },
     insight: { plant: GABLE, cells, settled: true, day: { start: START - 12 * 60 * MINUTE, steps: 0, series: {} }, values: { kwh: new Map() } },
-    review: { looks: [] }, ...more,
+    review: { looks: [] },
+    address: (...parts) => parts.filter(Boolean).join('/'),
+    go: (path, textContent) => Object.assign(new FakeElement('a'), { textContent, attributes: { href: path } }),
+    ...more,
   });
 
   it('show only the answer to the last question when somebody pages fast', async () => {
@@ -378,7 +381,23 @@ describe('the periods of Yield', () => {
       tab.update();
       await settle();
       expect(tab.bar.children[1].children[0].attributes['aria-disabled']).toBe('true');
-      expect(tab.note.said).toBe(admin ? 'nothingYet olderDays' : '');
+      expect(tab.note.said).toBe(admin ? 'nothingYet olderDays olderLink' : '');
+      // The way to where they are fetched, for who may fetch them.
+      expect(tab.note.find('olderLink').map((a) => a.attributes.href)).toEqual(admin ? ['setup/history'] : []);
+    }
+  });
+
+  it('are read again after a look elsewhere while older days are fetched', async () => {
+    let running = true;
+    const callWS = vi.fn(async (message) => ({ ...answer(message.start ? message : { start: '2026-06-15', end: '2026-06-15' }), fetch: { running } }));
+    const tab = new PanelsTab(pageWith(callWS));
+    for (const asked of [1, 2, 2]) {
+      tab.update();
+      await settle();
+      expect(callWS).toHaveBeenCalledTimes(asked);
+      running = false;
+      // Nothing to do after the second answer, which came when the run was over.
+      tab.leave();
     }
   });
 

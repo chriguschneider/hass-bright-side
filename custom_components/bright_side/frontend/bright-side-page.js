@@ -159,6 +159,7 @@ export class BrightSidePage extends Base {
     clearTimeout(this.soon);
     window.removeEventListener(PLANT_CHANGED, this.refresh);
     this.size.disconnect();
+    this.tabs.get(this.tab)?.leave?.();
     withdraw();
   }
 
@@ -189,6 +190,7 @@ export class BrightSidePage extends Base {
   build() {
     const words = (this.words = pageTextFor(languageOf(this._hass)));
     const root = this.shadowRoot ?? this.attachShadow({ mode: 'open' });
+    for (const tab of this.tabs.values()) tab.leave?.();
     this.tabs.clear();
     this.menu = html('button', { type: 'button', className: 'menu', attributes: { 'aria-label': words('menu') } }, icon('menu'));
     this.menu.addEventListener('click', () =>
