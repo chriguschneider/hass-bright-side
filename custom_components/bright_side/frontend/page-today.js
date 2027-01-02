@@ -1,11 +1,9 @@
 // The first tab: how the panels are doing, what needs somebody, and below or
 // beside the house the course of the day and which data is there.
 
-import { topOf } from './chart.js';
-import { atSunrise } from './day.js';
 import { mark } from './icons.js';
-import { courseIn, courseModel, isChosen, slotsOf, sumOf } from './page-day.js';
-import { box, button, Chart, failure, keep, lines, outcome, rows, SETTINGS } from './page-parts.js';
+import { courseIn, DayChart, isChosen } from './page-day.js';
+import { box, button, failure, keep, lines, outcome, rows, SETTINGS } from './page-parts.js';
 import { verdictOf } from './page-review.js';
 import { html, quipped } from './picture.js';
 
@@ -39,7 +37,7 @@ export class TodayTab {
     this.looks = html('div');
     this.note = html('p', { className: 'note', attributes: { role: 'status' } });
     this.needs = html('div', { className: 'needs' }, this.looks, this.note);
-    this.chart = new Chart();
+    this.chart = new DayChart('today');
     this.day = html('div');
     this.data = html('div');
     // What comes before the house, and what after it.
@@ -193,23 +191,16 @@ export class TodayTab {
   fillDay() {
     const { page } = this;
     const { words, number, insight } = page;
-    const { day, sun, plant: { forecast: sensors }, values: { tomorrow } } = insight;
+    const { day, values: { tomorrow, over } } = insight;
     const chosen = isChosen(page);
-    const slots = slotsOf(page, 'today');
-    const morning = sensors.today ? atSunrise(day, sensors.today, sun?.rise) : null;
-    const pairs = [
-      ...(morning === null ? [] : [[words('rowMorning'), `${number(morning, 1)}\u00a0kWh`]]),
-      ...(!chosen || tomorrow === null ? [] : [[words('rowTomorrow'), words('about', { value: `${number(tomorrow, 1)}\u00a0kWh` })]]),
-    ];
-    const sum = sumOf(page, 'today');
-    const state = [slots.length > 0, insight.settled, Boolean(day)];
-    const { over } = insight.values;
+    this.chart.update(page);
+    const pairs = !chosen || tomorrow === null ? [] : [[words('rowTomorrow'), words('about', { value: `${number(tomorrow, 1)}\u00a0kWh` })]];
+    const state = [this.chart.model.entries.length > 0, insight.settled, Boolean(day)];
     const said = over && page.quips ? words('quipSunSet') : null;
-    keep(this.day, [sum, pairs, state, over, said], () => [box([words('dayTitle'), sum],
+    keep(this.day, [pairs, state, over, said], () => [box(words('dayTitle'),
       over ? quipped(html('p', { className: 'muted set', textContent: words('sunHasSet') }), said) : null,
-      ...courseIn(page, 'today', slots, this.chart),
+      ...courseIn(page, 'today', this.chart),
       pairs.length ? rows(pairs) : null)]);
-    if (slots.length) this.chart.update(courseModel(page, 'today', slots, topOf(slots)));
   }
 
   fillData({ up }, count) {

@@ -1,14 +1,14 @@
 // The page in the sidebar, in Node: the verdict, the periods, the charts, the
 // maps of the shade, its texts, and whose arrangement is drawn.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it, vi } from 'vitest';
-import { isPadded, placeOf as addressOf } from '../custom_components/bright_side/frontend/bright-side-page.js';
-import { Chart, placeOf, slotOf, topOf } from '../custom_components/bright_side/frontend/chart.js';
-import { curveOf } from '../custom_components/bright_side/frontend/day.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BrightSidePage, isPadded, placeOf as addressOf } from '../custom_components/bright_side/frontend/bright-side-page.js';
+import { placeOf, slotOf, topOf } from '../custom_components/bright_side/frontend/chart.js';
+import { curveOf, midnight } from '../custom_components/bright_side/frontend/day.js';
 import { arrangedConfig, isArranged, withoutArrangement, withoutGone } from '../custom_components/bright_side/frontend/config.js';
-import { courseIn, courseModel } from '../custom_components/bright_side/frontend/page-day.js';
+import { courseIn, dateIn, DayChart, dayModel } from '../custom_components/bright_side/frontend/page-day.js';
 import { PanelsTab } from '../custom_components/bright_side/frontend/page-panels.js';
-import { courseOf, hitsOf } from '../custom_components/bright_side/frontend/page-course.js';
+import { hitsOf, hoursOf, litHours } from '../custom_components/bright_side/frontend/page-course.js';
 import { energiesOf, loadPeriod, spanOf, tableOf } from '../custom_components/bright_side/frontend/page-periods.js';
 import { reviewOf, verdictOf } from '../custom_components/bright_side/frontend/page-review.js';
 import { frameOf, lettersOf, mapOf, reachOf, summaryOf } from '../custom_components/bright_side/frontend/page-sky.js';
@@ -192,32 +192,56 @@ describe('the periods', () => {
 });
 
 describe('the charts', () => {
-  it('put measured and expected on the same quarters', () => {
-    const at = (h) => new Date(START + h * 60 * MINUTE).toISOString();
-    const curve = curveOf({ [at(5)]: 0, [at(6.25)]: 100, [at(6.5)]: 200, [at(20)]: 0 });
-    const day = { start: START, steps: 79, series: { a: Array.from({ length: 79 }, (_, i) => (i >= 75 ? 60 : 0)) } };
-    const course = courseOf(curve, { day, ids: ['a'], now: START + 6.55 * 60 * MINUTE });
-    expect(course).toHaveLength(4);
-    // What is over is measured and compared with the forecast, what is ahead is expected.
-    expect(course.map((s) => s.measured)).toEqual([0, 60, 60, null]);
-    expect(course.map((s) => s.compared)).toEqual([null, 100, null, null]);
-    expect(course.map((s) => s.expected)).toEqual([null, null, null, null]);
-    expect(course.map((s) => s.unknown)).toEqual([false, false, false, true]);
-    const before = courseOf(curve, { day: { ...day, steps: 12 }, ids: ['a'], now: START + 60 * MINUTE });
-    expect(before.map((s) => s.expected)).toEqual([null, 100, 200, null]);
-    expect(courseOf(new Map())).toEqual([]);
+  const HOUR = 60 * MINUTE;
+  const iso = (time) => new Date(time).toISOString();
+  /** W by quarters for the `hours` of a day that begins at `start`. */
+  const quarters = (start, hours) => Object.fromEntries(hours.flatMap((w, h) => [0, 1, 2, 3].map((q) => [iso(start + h * HOUR + q * MINUTE * 15), w])));
+  /** A day of which `hours` are read: W by hour, null for no value. */
+  const dayOf = (start, hours) => ({ start, steps: hours.length * 12, series: { a: hours.flatMap((w) => Array(12).fill(w)) } });
+
+  it('add the quarters of an ordinary day to hours', () => {
+    const curve = curveOf({ ...quarters(START, [0, 1000]), [iso(START + 2 * HOUR)]: 500 });
+    const day = dayOf(START, [0, 800]);
+    // Half of the third hour is over.
+    day.steps = 30;
+    day.series.a.push(...Array(6).fill(600));
+    const hours = hoursOf({ start: START, end: START + 24 * HOUR, day, ids: ['a'], curve, evening: [0, 900, 400], now: START + 2.5 * HOUR });
+    expect(hours).toHaveLength(24);
+    expect(hours.slice(0, 4).map((h) => h.measured)).toEqual([0, 0.8, 0.3, null]);
+    // An hour without all four quarters has no value.
+    expect(hours.slice(0, 4).map((h) => h.latest)).toEqual([0, 1, null, null]);
+    expect(hours.slice(0, 4).map((h) => h.evening)).toEqual([0, 0.9, 0.4, null]);
+    expect(hours.filter((h) => h.missing)).toEqual([]);
+    expect(litHours(hours)).toEqual([1, 3]);
+    expect(litHours([], [])).toEqual([0, 0]);
+  });
+
+  it.each([
+    ['go forward', Date.UTC(2026, 2, 29, 12), 23],
+    ['go back', Date.UTC(2026, 9, 25, 12), 25],
+  ])('keep every hour of the day on which the clocks %s', (_, now, count) => {
+    const start = midnight(new Date(now), 'Europe/London');
+    const end = midnight(new Date(start + 36 * HOUR), 'Europe/London');
+    const watts = Array.from({ length: count }, (_, i) => (i + 1) * 10);
+    const hours = hoursOf({
+      start, end, day: dayOf(start, watts), ids: ['a'], curve: curveOf(quarters(start, watts)), evening: watts, now: end,
+    });
+    expect(hours).toHaveLength(count);
+    expect(hours.map((h) => h.time)).toEqual(watts.map((_, i) => start + i * HOUR));
+    for (const key of ['measured', 'latest', 'evening']) {
+      expect(hours.map((h) => Math.round(h[key] * 1000))).toEqual(watts);
+    }
   });
 
   it('miss nothing at the edges of the day, where inverters sleep', () => {
-    const at = (h) => START + h * 60 * MINUTE;
     // In mid June the sun is 5 degrees high at 4:30 and at 19:35.
-    const curve = curveOf(Object.fromEntries(Array.from({ length: 96 }, (_, i) => [new Date(at(i / 4)).toISOString(), i < 16 || i >= 81 ? 0 : i < 22 ? 10 : 2000])));
-    const day = { start: START, steps: 22 * 12, series: { a: Array.from({ length: 22 * 12 }, (_, i) => (i >= 72 && i < 144 ? 900 : i >= 156 && i < 216 ? 900 : null)) } };
-    const hours = (place) => courseOf(curve, { day, ids: ['a'], now: at(22), place }).filter((s) => s.unknown).map((s) => (s.time - START) / MINUTE / 60);
-    // Left are the hole at noon and the evening while the sun is still high.
-    expect(hours(PLACE)).toEqual([5.5, 5.75, 12, 12.25, 12.5, 12.75, 18, 18.25, 18.5, 18.75, 19, 19.25]);
+    const curve = curveOf(quarters(START, Array.from({ length: 24 }, (_, h) => (h < 4 || h > 20 ? 0 : 2000))));
+    const day = dayOf(START, Array.from({ length: 22 }, (_, h) => (h >= 6 && h < 12 ? 900 : null)));
+    const hours = (place) => hoursOf({ start: START, end: START + 24 * HOUR, day, ids: ['a'], curve, now: START + 22 * HOUR, place })
+      .flatMap((h, i) => (h.missing ? [i] : []));
+    expect(hours(PLACE)).toEqual([5, 12, 13, 14, 15, 16, 17, 18]);
     // Without a place only what is expected tells.
-    expect(hours()).toEqual([5.5, 5.75, 12, 12.25, 12.5, 12.75, 18, 18.25, 18.5, 18.75, 19, 19.25, 19.5, 19.75, 20]);
+    expect(hours()).toEqual([4, 5, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
   });
 
   it('say how the forecast leans', () => {
@@ -380,7 +404,7 @@ describe('the page', () => {
 
   it('keeps to the steps of text and corners of its family', () => {
     const sizes = [...PAGE_STYLE.replace(/\.sky text \{[^}]*\}/, '').matchAll(/font-size: ([\d.]+px)/g)].map(([, size]) => size);
-    expect([...new Set(sizes)].sort()).toEqual(['12px', '13px', '15px', '18px']);
+    expect([...new Set(sizes)].sort()).toEqual(['12px', '13px', '15px', '18px', '32px']);
     const weights = [...PAGE_STYLE.matchAll(/font-weight: (\w+)/g)].map(([, weight]) => weight);
     expect([...new Set(weights)].sort()).toEqual(['400', '600']);
     expect(PAGE_STYLE).toContain('--primary-color: var(--ha-family-accent, #44739e)');
@@ -422,13 +446,163 @@ describe('the page', () => {
   });
 });
 
+describe('the chart of a day', () => {
+  const HOUR = 60 * MINUTE;
+  const NOW = START + 12.5 * HOUR;
+  beforeEach(() => fakeDom(vi));
+  afterEach(() => vi.unstubAllGlobals());
+
+  const watts = (start, value) => Object.fromEntries(Array.from({ length: 96 }, (_, i) =>
+    [new Date(start + i * 15 * MINUTE).toISOString(), i >= 24 && i < 72 ? value : 0]));
+  const words = pageTextFor('en');
+  /** The page at half past twelve; what it has is chosen per test. */
+  function page({ evening = true, source = true, measured = true, settled = true, read = true } = {}) {
+    const series = { a: Array.from({ length: 150 }, (_, i) => (measured && i >= 72 ? 600 : 0)) };
+    const states = source ? {
+      'sensor.today': { state: '24.2', attributes: { unit_of_measurement: 'kWh', watts: watts(START, 1000) } },
+      'sensor.tomorrow': { state: '29', attributes: { unit_of_measurement: 'kWh', watts: watts(START + 24 * HOUR, 3000) } },
+    } : {};
+    return {
+      words, number: (v, digits = 0) => v.toFixed(digits), clock: (t) => `${new Date(t).getUTCHours()}:00`,
+      hass: { states, config: { time_zone: 'UTC' } },
+      info: { forecast: source ? { source: 'open_meteo' } : null },
+      evening: evening ? { day: '2026-06-12', hours: Array.from({ length: 24 }, (_, h) => (h >= 6 && h < 18 ? 2000 : 0)) } : undefined,
+      insight: {
+        settled, cells: [{ power: 'a' }], day: read ? { start: START, steps: measured ? 150 : 0, series } : null,
+        values: { delivered: measured ? 3.9 : null, over: false },
+        plant: { forecast: source ? { today: 'sensor.today', tomorrow: 'sensor.tomorrow' } : {} },
+      },
+    };
+  }
+  const model = (name, options) => dayModel(page(options), name, NOW);
+  const values = (m, key) => m.entries.map((e) => e[key]);
+
+  it('has the same hours, scale and legend for both days', () => {
+    const today = model('today');
+    const tomorrow = model('tomorrow');
+    expect(today.entries).toHaveLength(12);
+    expect(tomorrow.entries).toHaveLength(12);
+    expect(tomorrow.top).toBe(today.top);
+    expect(today.top).toBe(3);
+    expect(today.beside && tomorrow.beside).toBe(true);
+    expect(tomorrow.series).toEqual(today.series);
+    expect(values(tomorrow, 'full')).toEqual(Array(12).fill(null));
+    // The evening before beside what was measured, the latest forecast as the line.
+    expect(today.entries[6]).toMatchObject({ full: 0.3, pale: 2 });
+    // A whole hour beside the one that is not over yet.
+    expect(today.entries[5].full).toBe(0.6);
+    expect(today.line.values[6]).toBe(1);
+    expect(tomorrow.entries[6].pale).toBe(3);
+    expect(today.now).toBe(6.5);
+    expect(tomorrow.now).toBeNull();
+  });
+
+  it('is without the evening before where there is no curve, also for another day', () => {
+    for (const options of [{ evening: false }, {}]) {
+      const p = page(options);
+      if (p.evening) p.evening.day = '2026-06-11';
+      const today = dayModel(p, 'today', NOW);
+      expect(values(today, 'pale')).toEqual(Array(12).fill(null));
+      expect(today.line.values[6]).toBe(1);
+      expect(today.beside).toBe(true);
+    }
+  });
+
+  it('has only what was measured without a source', () => {
+    const today = model('today', { source: false });
+    expect(today.line).toBeNull();
+    expect(today.beside).toBe(false);
+    expect(values(today, 'pale').filter((v) => v !== null)).toEqual([]);
+    expect(today.entries.map((e) => e.full)).toContain(0.6);
+    expect(model('today', { source: false, measured: false }).entries).toEqual([]);
+  });
+
+  it('keeps the forecasts without a measured value, and judges only a day that was read', () => {
+    const unread = model('today', { read: false });
+    expect(values(unread, 'full').filter((v) => v !== null)).toEqual([]);
+    expect(values(unread, 'missing')).not.toContain(true);
+    expect(values(unread, 'pale')).toContain(2);
+    const silent = page();
+    silent.insight.day.series.a = Array(150).fill(null);
+    expect(dayModel(silent, 'today', NOW).entries.filter((e) => e.missing).length).toBeGreaterThan(0);
+    silent.insight.settled = false;
+    expect(values(dayModel(silent, 'today', NOW), 'missing')).not.toContain(true);
+  });
+
+  it('says the values of an hour to the arrow keys and a screen reader', () => {
+    vi.useFakeTimers({ now: NOW });
+    const chart = new DayChart('today');
+    const p = page();
+    chart.update(p);
+    expect([chart.value.textContent, chart.text.textContent]).toEqual(['about 24.2\u00a0kWh', '3.9\u00a0kWh of it so far']);
+    const bars = chart.host.children[0];
+    const area = bars.children[0];
+    const press = (key) => area.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key }));
+    for (let i = 0; i < 7; i++) press('ArrowRight');
+    expect(chart.value.textContent).toBe('0.3\u00a0kWh');
+    expect(chart.text.textContent).toBe('12:00 · measured so far · Forecast the evening before 2.0\u00a0kWh · Latest forecast 1.0\u00a0kWh');
+    expect(area.attributes['aria-valuetext']).toBe('12:00: Measured 0.3\u00a0kWh, Forecast the evening before 2.0\u00a0kWh, Latest forecast 1.0\u00a0kWh');
+    expect(area.dataset.focus).toBe('hours-today');
+    // Drawn anew, the hour stays picked.
+    p.insight.day.series.a = Array(150).fill(1000);
+    chart.update(p);
+    expect(chart.host.children[0]).not.toBe(bars);
+    // The hours before are lit now; the picked one is still that of noon.
+    expect(chart.value.textContent).toBe('0.5\u00a0kWh');
+    const now = chart.host.children[0].children[0];
+    now.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: 'Escape' }));
+    expect(chart.value.textContent).toBe('about 24.2\u00a0kWh');
+    vi.useRealTimers();
+  });
+
+  it('explains only what is drawn', () => {
+    const legend = (name, options) => {
+      vi.useFakeTimers({ now: NOW });
+      const chart = new DayChart(name);
+      chart.update(page(options));
+      vi.useRealTimers();
+      return chart.host.children[0].children.find((c) => c.className === 'bar-legend').said;
+    };
+    expect(legend('today')).toBe('Measured Forecast the evening before Latest forecast');
+    expect(legend('tomorrow')).toBe(legend('today'));
+    expect(legend('today', { evening: false })).toBe('Measured Latest forecast');
+    expect(legend('today', { source: false })).toBe('Measured');
+  });
+
+  it('asks for the curve of today, and is without one when that fails', async () => {
+    vi.useFakeTimers({ now: NOW });
+    const shown = async (history) => {
+      const sent = [];
+      const el = Object.assign(new BrightSidePage(), {
+        words, _hass: {
+          config: { time_zone: 'UTC' },
+          callWS: async (message) => {
+            sent.push(message);
+            return message.type === 'bright_side/history' ? history() : { plants: [] };
+          },
+        },
+        update() {},
+      });
+      el.picker = {};
+      await el.refresh();
+      clearTimeout(el.soon);
+      return { el, sent };
+    };
+    const { el, sent } = await shown(() => ({ hours: { forecast: [1, 2] } }));
+    expect(sent[0]).toEqual({ type: 'bright_side/history', start: dateIn(NOW, 'UTC'), end: '2026-06-12' });
+    expect(el.evening).toEqual({ day: '2026-06-12', hours: [1, 2] });
+    const old = await shown(() => Promise.reject(Object.assign(new Error('Unknown command.'), { code: 'unknown_command' })));
+    expect(old.el.evening).toEqual({ day: '2026-06-12', hours: null });
+    expect(old.el.failed).toBeNull();
+    vi.useRealTimers();
+  });
+});
+
 describe('while the values of today are being read', () => {
   const page = (settled) => ({
     words: (name) => name, number: String, clock: String, hass: { config: { time_zone: 'UTC' } },
     insight: { settled, day: null, cells: [], values: { kwh: new Map() } }, card: {},
   });
-  const now = START + 12 * 60 * MINUTE;
-  const slots = [0, 1, 2].map((i) => slotOf({ time: START + i * 15 * MINUTE, forecast: 100 }, now, true));
 
   it('says so, and does not judge', () => {
     expect(verdictOf({ looks: [] }, {}, { settled: false }).title).toEqual(['checking']);
@@ -436,27 +610,12 @@ describe('while the values of today are being read', () => {
     for (const words of Object.values(PAGE_LANGUAGES)) expect(words.noAnswerText).toBeTruthy();
   });
 
-  it('draws a calm field instead of a hole, and keeps the forecast', () => {
-    fakeDom(vi);
-    const chart = new Chart();
-    chart.update(courseModel(page(false), 'today', slots, 100));
-    const drawn = () => chart.plot.children.map((child) => child.className ?? child.attributes.class);
-    expect(drawn()).toContain('waiting');
-    expect(drawn()).not.toContain('nobody');
-    expect(chart.keys.unknown.root.hidden).toBe(true);
-    expect(chart.keys.compared.root.hidden).toBe(false);
-    chart.update(courseModel(page(true), 'today', slots, 100));
-    expect(drawn()).toContain('nobody');
-    expect(chart.keys.unknown.root.hidden).toBe(false);
-    vi.unstubAllGlobals();
-  });
-
   it('shows shapes where there is nothing to draw yet', () => {
     fakeDom(vi);
-    const chart = { root: new FakeElement('div') };
-    const [, , waiting, none] = courseIn(page(false), 'today', [], chart);
+    const chart = { root: new FakeElement('div'), model: { entries: [] } };
+    const [, , waiting, none] = courseIn(page(false), 'today', chart);
     expect([waiting.attributes['aria-label'], none]).toEqual(['loading', null]);
-    expect(courseIn(page(false), 'tomorrow', [], chart)[2]).toBeNull();
+    expect(courseIn(page(false), 'tomorrow', chart)[2]).toBeNull();
     const tab = new PanelsTab(page(false));
     tab.update();
     expect(tab.table.hidden).toBe(true);

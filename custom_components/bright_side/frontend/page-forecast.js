@@ -3,14 +3,14 @@
 
 import { languageOf } from './format.js';
 import { hitsOf } from './page-course.js';
-import { courseIn, courseModel, isChosen, slotsOf, sumOf } from './page-day.js';
+import { courseIn, DayChart, isChosen } from './page-day.js';
 import { box, Chart, empty, failure, keep, SETTINGS, topOf } from './page-parts.js';
 import { html } from './picture.js';
 
 export class ForecastTab {
   constructor(page) {
     this.page = page;
-    this.charts = { today: new Chart(), tomorrow: new Chart(), hits: new Chart() };
+    this.charts = { today: new DayChart('today'), tomorrow: new DayChart('tomorrow'), hits: new Chart() };
     this.boxes = { today: html('div'), tomorrow: html('div') };
     this.days = html('div', { className: 'two' }, this.boxes.today, this.boxes.tomorrow);
     this.hits = html('div');
@@ -23,12 +23,9 @@ export class ForecastTab {
     const chosen = isChosen(this.page);
     keep(this.noSource, [chosen, admin], () => (chosen ? [] : [
       empty(words(admin ? 'noSource' : 'noSourceAsk'), admin ? go(SETTINGS, words('openSettings'), 'settings', 'button main') : null)]));
-    const courses = { today: slotsOf(this.page, 'today'), tomorrow: chosen ? slotsOf(this.page, 'tomorrow') : [] };
-    // One scale for both, so that they can be compared.
-    const top = topOf(courses.today, courses.tomorrow);
-    this.day('today', courses.today, top);
+    this.day('today');
     this.boxes.tomorrow.hidden = !chosen;
-    if (chosen) this.day('tomorrow', courses.tomorrow, top);
+    if (chosen) this.day('tomorrow');
     if (chosen && score) this.fillHits(hitsOf(score));
     else {
       keep(this.hits, [chosen, failed], () => (!chosen || !failed ? [] : [box(words('hits'),
@@ -36,18 +33,13 @@ export class ForecastTab {
     }
   }
 
-  day(name, slots, top) {
+  day(name) {
     const { page } = this;
-    const { words, number, insight } = page;
-    const { delivered, over } = insight.values;
-    const measured = name !== 'today' || delivered === null ? null
-      : words(over ? 'measuredAll' : 'soFar', { value: number(delivered, 1) });
-    const sum = sumOf(page, name);
-    const state = [slots.length > 0, insight.settled, Boolean(insight.day)];
-    keep(this.boxes[name], [sum, measured, state], () => [box([words(name), sum],
-      measured ? html('p', { className: 'muted', textContent: measured }) : null,
-      ...courseIn(page, name, slots, this.charts[name]))]);
-    if (slots.length) this.charts[name].update(courseModel(page, name, slots, top));
+    const { words, insight } = page;
+    const chart = this.charts[name];
+    chart.update(page);
+    const state = [chart.model.entries.length > 0, insight.settled, Boolean(insight.day)];
+    keep(this.boxes[name], state, () => [box(words(name), ...courseIn(page, name, chart))]);
   }
 
   fillHits({ window, counted, throttled, incomplete, error, leans, bias, days }) {

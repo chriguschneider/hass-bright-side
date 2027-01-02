@@ -351,8 +351,14 @@ only administrators can change something.
   learned about every panel: the direction of the sun from left to right, its
   height upwards. The larger the square, the more sun is blocked; hatched is not
   learned yet. *Forecast* shows today, tomorrow and how good the last 30 days
-  were; the dashed line is the latest forecast for the hours that are over, what
-  was expected in the morning is kept as a number only.
+  were.
+- **The chart of the day** is the same on *Today* and under *Forecast*, with a bar
+  per hour. The full bar is what was measured, the pale one beside it the
+  forecast of the evening before, the dashed line the latest forecast. Tomorrow
+  has no full bars yet; its pale ones are the forecast as it is now. Both days
+  share height and scale. Pick an hour, by touch, mouse or the arrow keys, to
+  read its values. The pale bars are missing while there is no forecast of the
+  evening before, as on the first day.
 - **Setup** is there for administrators only. It lists what can be set and says
   how it is. *Arrange the house* puts panels, dormers and chimneys in their place
   and adds facades, for the page and for every card that has no arrangement of its
