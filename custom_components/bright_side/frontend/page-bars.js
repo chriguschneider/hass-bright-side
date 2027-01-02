@@ -222,10 +222,11 @@ export function bars({
     return { name: entry.name ?? entry.label, cells };
   });
   const head = (textContent, scope) => html('th', { textContent, attributes: { scope } });
-  const table = html('table', { className: 'spoken' },
+  // In a box of its own: a table is never narrower than what it holds.
+  const table = html('div', { className: 'spoken' }, html('table', {},
     html('caption', { textContent: [label, isKnown(threshold?.value) ? [threshold.name, withUnit(threshold.value)].filter(Boolean).join(' ') : null].filter(Boolean).join(', ') }),
     html('thead', {}, html('tr', {}, html('td'), ...heads.map((s) => head(s.name ?? '', 'col')))),
-    html('tbody', {}, ...rows.map((row) => html('tr', {}, head(row.name, 'row'), ...row.cells.map((textContent) => html('td', { textContent }))))));
+    html('tbody', {}, ...rows.map((row) => html('tr', {}, head(row.name, 'row'), ...row.cells.map((textContent) => html('td', { textContent })))))));
 
   const kind = `bars${small ? ' small' : ''}${values ? ' with-values' : ''}`;
   const root = html('div', { className: kind }, area, scale, keys.length ? html('div', { className: 'bar-legend', attributes: { 'aria-hidden': 'true' } }, ...keys) : null, table);
