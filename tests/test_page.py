@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from datetime import UTC, date, datetime, timedelta
 from http import HTTPStatus
 from types import MappingProxyType
 from typing import Any
 from unittest.mock import patch
 
 import pytest
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components import frontend
 from homeassistant.config_entries import ConfigEntryState, ConfigSubentry
 from homeassistant.const import EVENT_PANELS_UPDATED
@@ -31,7 +33,7 @@ from custom_components.bright_side.const import (
 )
 from custom_components.bright_side.page import PAGE_PATH
 
-from .conftest import SUBENTRIES
+from .conftest import PANELS, SUBENTRIES
 from .synthetic import LATITUDE
 from .test_forecast_sensors import fetch, forecast_plant, history  # noqa: F401
 
@@ -262,6 +264,9 @@ async def test_inputs_without_forecast_and_station(
         "forecast": None,
         "station": None,
         "no_humour": False,
+        "needs": [],
+        "compared": 0,
+        "total": 4,
     }
     assert (await _ask(client, "score"))["result"] == {
         "window": 30,
@@ -324,6 +329,203 @@ async def test_the_days_behind_the_hit_rate(
     assert sorted(d["measured"] for d in score["days"]) == [24, 30, 30]
     assert score["error"] == pytest.approx(6 / 84, abs=0.001)
     assert score["bias"] == pytest.approx(6 / 84, abs=0.001)
+
+
+# --- Panels that need somebody -----------------------------------------------
+
+TODAY = date(2026, 6, 21)
+NOTHING = {"surface": "roof", "panel": "1.3", "kind": "nothing", "loss": None}
+WEAK = {"surface": "roof", "panel": "1.2", "kind": "weak", "days": None}
+
+
+def _measure(entry: MockConfigEntry, *ago: int, **wh: int) -> None:
+    """Energies of these days: 1 kWh per panel, or what ``wh`` says by number."""
+    panels = {p: wh.get(f"p{n}", 1000) for n, p in enumerate(PANELS, start=1)}
+    kept = entry.runtime_data.history
+    for day in ago:
+        when = (TODAY - timedelta(days=day)).isoformat()
+        kept.days.measure(when, panels, TODAY.isoformat())
+    # As after a reading, so that a reload finds them.
+    kept._async_schedule_save()
+
+
+async def _attention(client) -> tuple[list[dict], int, int]:
+    page = (await _ask(client, "page"))["result"]
+    return page["needs"], page["compared"], page["total"]
+
+
+async def _weaken(entry: MockConfigEntry, panel: str) -> None:
+    coordinator = entry.runtime_data.coordinator
+    coordinator.plant.monitor.restore({"streak": {panel: 3}, "loss": {panel: 0.8}})
+    await coordinator.async_refresh()
+
+
+async def _later(client, entry: MockConfigEntry, panel: str = "1.3", **other) -> dict:
+    where = {"entry_id": entry.entry_id, "surface": "roof", "panel": panel}
+    return await _ask(client, "attention/later", **{**where, **other})
+
+
+async def test_everybody_sees_which_panels_need_somebody(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    hass_read_only_access_token: str,
+) -> None:
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    _measure(sunny_plant, 1, 2, p3=0)
+    assert await _attention(client) == ([], 0, 4)
+    _measure(sunny_plant, 3, p3=0)
+    assert await _attention(client) == ([{**NOTHING, "days": 3}], 4, 4)
+
+    # By the sensor and by the list: the same panel, and the sensor as before.
+    await _weaken(sunny_plant, PANELS[1])
+    needs, *_ = await _attention(client)
+    assert needs == [{**NOTHING, "days": 3}, {**WEAK, "loss": 0.8}]
+    weak = hass.states.get("binary_sensor.roof_weak_panel")
+    assert (weak.state, weak.attributes["panels"]) == ("on", ["1.2"])
+
+
+async def test_nobody_has_delivered_nothing_while_days_are_still_to_be_read(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """After a pause the days are read from the oldest to the newest."""
+    client = await hass_ws_client(hass)
+    _measure(sunny_plant, 10, 11, 12, p3=0)
+    assert await _attention(client) == ([], 0, 4)
+    _measure(sunny_plant, 9, 8, 7, 6, 5, 4, 3, 2)
+    assert await _attention(client) == ([], 0, 4)
+    _measure(sunny_plant, 1)
+    assert await _attention(client) == ([], 4, 4)
+
+
+async def test_the_list_stays_until_the_statistics_of_the_night_are_there(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The day changes at local midnight, 23:00 UTC in London in June."""
+    await hass.config.async_set_time_zone("Europe/London")
+    client = await hass_ws_client(hass)
+    _measure(sunny_plant, 1, 2, 3, p3=0)
+    listed = [{**NOTHING, "days": 3}]
+    freezer.move_to(datetime(2026, 6, 21, 23, 29, tzinfo=UTC))
+    assert await _attention(client) == (listed, 4, 4)
+    freezer.move_to(datetime(2026, 6, 21, 23, 30, tzinfo=UTC))
+    assert await _attention(client) == ([], 0, 4)
+    _measure(sunny_plant, 0, p3=0)
+    assert await _attention(client) == ([{**NOTHING, "days": 4}], 4, 4)
+
+
+async def test_a_removed_panel_is_not_listed(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    client = await hass_ws_client(hass)
+    _measure(sunny_plant, 1, 2, 3, p3=0)
+    roof = sunny_plant.subentries["roof"]
+    panels = [
+        # A new sensor does not make another panel of it.
+        {**p, "entity_id": "sensor.other"} if p["id"] == PANELS[0] else p
+        for p in roof.data["panels"]
+        if p["id"] != PANELS[2]
+    ]
+    with patch.object(hass.config_entries, "async_reload"):
+        hass.config_entries.async_update_subentry(
+            sunny_plant, roof, data={**roof.data, "panels": panels}
+        )
+        await hass.async_block_till_done()
+        # The reload may still wait for another one.
+        assert await _attention(client) == ([], 3, 3)
+    assert await hass.config_entries.async_reload(sunny_plant.entry_id)
+    await hass.async_block_till_done()
+    assert await _attention(client) == ([], 3, 3)
+
+
+async def test_later_hides_a_panel_for_seven_local_days(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    hass_storage: dict[str, Any],
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    await hass.config.async_set_time_zone("Europe/London")
+    client, other = await hass_ws_client(hass), await hass_ws_client(hass)
+    _measure(sunny_plant, 1, 2, 3, p3=0)
+    await _weaken(sunny_plant, PANELS[1])
+    assert (await _ask(other, "changes"))["success"]
+
+    assert (await _later(client, sunny_plant))["result"] == {"until": "2026-06-28"}
+    # At once: on disk, in the list and in every open window.
+    data = hass_storage[f"{DOMAIN}.{sunny_plant.entry_id}"]["data"]
+    assert data["set_aside"] == {PANELS[2]: "2026-06-21"}
+    assert (await other.receive_json())["type"] == "event"
+    assert await _attention(client) == ([{**WEAK, "loss": 0.8}], 3, 4)
+
+    assert await hass.config_entries.async_reload(sunny_plant.entry_id)
+    await hass.async_block_till_done()
+    assert await _attention(client) == ([{**WEAK, "loss": 0.8}], 3, 4)
+
+    _measure(sunny_plant, *range(0, -7, -1), p3=0)
+    # A minute before and after the local midnight of the seventh day.
+    freezer.move_to(datetime(2026, 6, 27, 22, 59, tzinfo=UTC))
+    assert await _attention(client) == ([{**WEAK, "loss": 0.8}], 3, 4)
+    freezer.move_to(datetime(2026, 6, 27, 23, 1, tzinfo=UTC))
+    needs, *counts = await _attention(client)
+    assert needs[0].items() >= NOTHING.items()
+    assert (len(needs), counts) == (2, [4, 4])
+
+
+async def test_later_does_not_hide_the_weak_panel_from_its_sensor(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    client = await hass_ws_client(hass)
+    await _weaken(sunny_plant, PANELS[1])
+    before = hass.states.get("binary_sensor.roof_weak_panel")
+    assert (await _later(client, sunny_plant, "1.2"))["success"]
+    assert await _attention(client) == ([], 0, 4)
+    await sunny_plant.runtime_data.coordinator.async_refresh()
+    after = hass.states.get("binary_sensor.roof_weak_panel")
+    assert (after.state, after.attributes) == (before.state, before.attributes)
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"entry_id": "other"},
+        {"surface": "shed"},
+        {"panel": "9.9"},
+        {"surface": "back", "panel": "1.1"},
+    ],
+)
+async def test_later_needs_a_panel_that_exists(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    wrong: dict[str, str],
+) -> None:
+    client = await hass_ws_client(hass)
+    reply = await _later(client, sunny_plant, **wrong)
+    assert reply["error"]["code"] == "not_found"
+    assert sunny_plant.runtime_data.coordinator.set_aside == {}
+
+
+async def test_only_administrators_set_a_panel_aside(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    hass_read_only_access_token: str,
+) -> None:
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    _measure(sunny_plant, 1, 2, 3, p3=0)
+    reply = await _later(client, sunny_plant)
+    assert reply["error"]["code"] == "unauthorized"
+    assert await _attention(client) == ([{**NOTHING, "days": 3}], 4, 4)
 
 
 # --- The arrangement ---------------------------------------------------------
