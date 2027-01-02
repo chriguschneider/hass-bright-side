@@ -1,24 +1,20 @@
 // The first tab: how the panels are doing, what needs somebody, and below or
-// beside the house the course of the day and which data is there.
+// beside the house the course of the day.
 
 import { within } from './day.js';
 import { reasonOf } from './changes.js';
 import { languageOf } from './format.js';
 import { mark } from './icons.js';
 import { courseIn, DayChart, isChosen } from './page-day.js';
-import { box, button, failure, keep, lines, outcome, rows, SETTINGS } from './page-parts.js';
+import { box, button, keep, lines, outcome, rows } from './page-parts.js';
 import { verdictOf } from './page-review.js';
 import { html, surfaceOf } from './picture.js';
 
-// Minutes after which a forecast that is read every hour is late.
-const LATE = 180;
 // How many panels are listed at once. On a phone the house comes below them
 // and has to stay within reach.
 const FEW = { small: 2, wide: 4 };
 // How long it stays there what came of a button, in milliseconds.
 const TOLD = 3 * 60_000;
-
-const SOURCES = { open_meteo: 'Open-Meteo', meteoswiss: 'MeteoSwiss' };
 
 const nameOf = ({ surface, label }) => `${surface.name} ${label}`;
 
@@ -46,10 +42,9 @@ export class TodayTab {
     this.needs = html('div', { className: 'needs' }, this.looks, this.note);
     this.chart = new DayChart('today');
     this.day = html('div');
-    this.data = html('div');
     // What comes before the house, and what after it.
     this.before = [this.verdict, this.needs];
-    this.root = html('div', { className: 'side' }, this.day, this.data);
+    this.root = html('div', { className: 'side' }, this.day);
   }
 
   /** Somebody goes to another tab. */
@@ -72,7 +67,6 @@ export class TodayTab {
     for (const [by, keys] of Object.entries(this.pointed)) this.pointed[by] = keys.filter((key) => this.listed.has(key));
     this.light();
     this.fillDay();
-    this.fillData(values, insight.cells.length);
     this.needs.hidden = !this.note.textContent && !this.note.childElementCount && !this.looks.childElementCount;
   }
 
@@ -254,35 +248,5 @@ export class TodayTab {
     keep(this.day, [pairs, state], () => [box(words('dayTitle'),
       ...courseIn(page, 'today', this.chart),
       pairs.length ? rows(pairs) : null)]);
-  }
-
-  fillData({ up }, count) {
-    const { words, admin, go, info, failed, review: { reports, mute } } = this.page;
-    const panels =
-      reports === count ? ['ok', words('allReport', { count })]
-      : reports ? ['notice', words('someReport', { good: reports, count })]
-      : !up ? ['unknown', words('nightSilent')]
-      // At dawn nobody has a value yet, and nothing is wrong.
-      : [mute ? 'problem' : 'unknown', words('noneReport')];
-    const source = SOURCES[info?.forecast?.source];
-    const age = info?.forecast?.age ?? null;
-    const forecast =
-      !info?.forecast ? [null, words('notChosen')]
-      : age === null ? ['notice', words('noForecastNow', { source })]
-      : age < LATE ? ['ok', words('minutesOld', { source, value: age })]
-      : ['notice', words('hoursOld', { source, value: Math.round(age / 60) })];
-    const station =
-      !info?.station ? [null, words('notChosen')]
-      : info.station.reports ? ['ok', words('stationReports')]
-      : ['notice', words('stationSilent')];
-    const inputs = [['dataPanels', panels], ...(info ? [['dataForecast', forecast], ['dataStation', station]] : [])];
-    const missing = inputs.some(([, [state]]) => state === null || state === 'notice' || state === 'problem');
-    keep(this.data, [inputs, admin, failed], () => [box(words('data'),
-      rows(inputs.map(([name, [state, text]]) => [
-        words(name), html('span', { className: 'state' }, state && mark(state), text),
-      ])),
-      failed ? failure(words, { what: words('noInputs'), why: failed, retry: () => this.page.refresh() }) : null,
-      missing && admin ? go(SETTINGS, words('openSettings'), 'settings', 'button') : null,
-    )]);
   }
 }

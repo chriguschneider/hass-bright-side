@@ -28,7 +28,8 @@
     },
     "error": {
       "curtailment_incomplete": "Fill in all three of battery charge, PV input and inverter output, or none.",
-      "summer_states_missing": "Say which states of the season entity mean summer."
+      "summer_states_missing": "Say which states of the season entity mean summer.",
+      "station_unit": "This sensor does not measure in W/m². The check needs the global radiation in W/m²; the brightness a light sensor reports in lux cannot be converted to it well enough."
     },
     "abort": {
       "single_instance_allowed": "Already configured. Only a single configuration is possible."
@@ -80,7 +81,8 @@
     },
     "error": {
       "curtailment_incomplete": "Fill in all three of battery charge, PV input and inverter output, or none.",
-      "summer_states_missing": "Say which states of the season entity mean summer."
+      "summer_states_missing": "Say which states of the season entity mean summer.",
+      "station_unit": "This sensor does not measure in W/m². The check needs the global radiation in W/m²; the brightness a light sensor reports in lux cannot be converted to it well enough."
     }
   },
   "config_subentries": {

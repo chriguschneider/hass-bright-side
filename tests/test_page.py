@@ -25,13 +25,16 @@ from pytest_homeassistant_custom_component.typing import (
 )
 
 from custom_components.bright_side.const import (
+    CONF_FORECAST_SOURCE,
     CONF_NO_HUMOUR,
     CONF_SEASON,
     CONF_SIDEBAR,
     CONF_STATION,
     CONF_SUMMER_STATES,
     CONF_UPDATE_INTERVAL,
+    CONF_WEATHER_ENTITY,
     DOMAIN,
+    SOURCE_METEOSWISS,
 )
 from custom_components.bright_side.page import PAGE_PATH
 
@@ -966,3 +969,65 @@ async def test_the_page_takes_itself_out_of_the_sidebar(
     await hass.async_block_till_done()
     assert sunny_plant.options == {**before, CONF_SIDEBAR: False}
     assert _panel(hass) is None
+
+
+def _given(form: dict[str, Any]) -> dict[str, Any]:
+    """The values a form is opened with, as flow.js reads them."""
+    values = {
+        field["name"]: (field.get("description") or {}).get(
+            "suggested_value", field.get("default")
+        )
+        for field in form["data_schema"]
+    }
+    return {name: value for name, value in values.items() if value is not None}
+
+
+async def test_the_page_chooses_the_source_and_the_station(
+    hass: HomeAssistant,
+    sunny_plant: MockConfigEntry,
+    hass_client: ClientSessionGenerator,
+) -> None:
+    """Both forms at once, read again without storing, and an error by its field."""
+    http = await hass_client()
+
+    async def send(path: str, data: dict[str, Any]) -> dict[str, Any]:
+        return await (await http.post(f"{OPTIONS}{path}", json=data)).json()
+
+    hass.states.async_set("weather.hill", "sunny")
+    start = {"handler": sunny_plant.entry_id}
+    form = await send("", start)
+    second = await send(
+        f"/{form['flow_id']}",
+        {**_given(form), CONF_FORECAST_SOURCE: SOURCE_METEOSWISS},
+    )
+    assert (second["type"], second["step_id"]) == ("form", "meteoswiss")
+    # Closed here, nothing is half stored.
+    before = dict(sunny_plant.options)
+    assert (await http.delete(f"{OPTIONS}/{form['flow_id']}")).status == HTTPStatus.OK
+    await hass.async_block_till_done()
+    assert sunny_plant.options == before
+
+    form = await send("", start)
+    values = {**_given(form), CONF_FORECAST_SOURCE: SOURCE_METEOSWISS}
+    await send(f"/{form['flow_id']}", values)
+    done = await send(f"/{form['flow_id']}", {CONF_WEATHER_ENTITY: "weather.hill"})
+    assert done["type"] == "create_entry"
+    await hass.async_block_till_done()
+    stored = dict(sunny_plant.options)
+    assert stored == {**values, CONF_WEATHER_ENTITY: "weather.hill"}
+
+    # Reading: the second form knows the entity, and is never answered.
+    form = await send("", start)
+    second = await send(f"/{form['flow_id']}", _given(form))
+    assert _given(second) == {CONF_WEATHER_ENTITY: "weather.hill"}
+    await http.delete(f"{OPTIONS}/{form['flow_id']}")
+    assert sunny_plant.options == stored
+    assert not hass.config_entries.options.async_progress()
+
+    hass.states.async_set("sensor.terrace", "8000", {"unit_of_measurement": "lx"})
+    form = await send("", start)
+    refused = await send(
+        f"/{form['flow_id']}", {**_given(form), CONF_STATION: "sensor.terrace"}
+    )
+    assert refused["errors"] == {CONF_STATION: "station_unit"}
+    assert sunny_plant.options == stored

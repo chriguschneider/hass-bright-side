@@ -1,7 +1,7 @@
 // Building blocks of the page: boxes, rows, and one of a few.
 
 import { icon, logo } from './icons.js';
-import { ask, button, isPlain, neighbour, outcome } from './look.js';
+import { ask, button, isPlain, keep, neighbour, outcome } from './look.js';
 import { html, quipped } from './picture.js';
 
 export { Chart, topOf } from './chart.js';
@@ -33,9 +33,10 @@ export const lines = (title, text, said) =>
 
 /**
  * One of a few, all of them visible: { label, options: [[value, text]], run }.
- * Only the chosen one is reached with Tab, the arrow keys go on from there.
+ * Only the chosen one is reached with Tab, the arrow keys go on from there. They
+ * choose at once, or with `careful` only move: for what is stored when chosen.
  */
-export function choice({ label, options, run }) {
+export function choice({ label, options, run, careful = false }) {
   const items = options.map(([value, text]) => {
     const item = html('button', { type: 'button', textContent: text, attributes: { role: 'radio' } });
     item.dataset.value = value;
@@ -48,7 +49,7 @@ export function choice({ label, options, run }) {
     if (!next) return;
     event.preventDefault();
     next.focus();
-    run(next.dataset.value);
+    if (!careful) run(next.dataset.value);
   });
   const show = (value) => {
     for (const item of items) {
@@ -57,7 +58,7 @@ export function choice({ label, options, run }) {
       item.tabIndex = chosen ? 0 : -1;
     }
   };
-  return { root, show };
+  return { root, show, items };
 }
 
 /**
@@ -100,6 +101,64 @@ export function toggle({ title, text, on, sure, art, run, done, failed }) {
     return true;
   };
   return root;
+}
+
+// Several can be on the page at once.
+let count = 0;
+
+/**
+ * A row to choose one of many from, which works like a switch: at once, and it
+ * goes back and says why when that fails. `run` takes the new value, `sure` is
+ * a question for it or null, `done` and `failed` say what came of it. What is
+ * returned has `fill({ text, options, value })`; an option is [value, text], or
+ * { label, options } for a group of them. `hush` ends what was said.
+ */
+export function pick({ title, sure, run, done, failed }) {
+  const id = `bs-pick-${++count}`;
+  const says = html('small');
+  const list = html('select', { attributes: { 'aria-label': title, 'aria-describedby': id } });
+  const note = html('p', { id, className: 'answer', attributes: { role: 'status' } });
+  const root = html('div', { className: 'pick' },
+    html('div', { className: 'row setting' }, html('span', { className: 'text' }, html('strong', { textContent: title }), says), list), note);
+  let state = '';
+  let working = false;
+  const option = ([value, textContent]) => html('option', { value, textContent });
+  const tell = (said) => {
+    root.classList.toggle('wrong', said?.ok === false);
+    list.setAttribute('aria-invalid', String(said?.ok === false));
+    note.replaceChildren(...outcome(said));
+  };
+  list.addEventListener('change', async () => {
+    const { value } = list;
+    const question = sure?.(value);
+    if (working || value === state || (question && !(await ask(list, question)))) {
+      list.value = state;
+      return;
+    }
+    working = true;
+    tell(null);
+    list.setAttribute('aria-busy', 'true');
+    try {
+      await run(value);
+      state = value;
+      tell({ ok: true, text: done(value) });
+    } catch (error) {
+      tell({ ok: false, text: failed(error, value) });
+    }
+    working = false;
+    list.setAttribute('aria-busy', 'false');
+    list.value = state;
+  });
+  const fill = ({ text = '', options, value }) => {
+    if (says.textContent !== text) says.textContent = text;
+    says.hidden = !text;
+    keep(list, options, () => options.map((o) => (Array.isArray(o) ? option(o) : html('optgroup', { label: o.label }, ...o.options.map(option)))));
+    // Changed elsewhere: what was said about the last choice is over.
+    if (value !== state && !working) tell(null);
+    state = value;
+    if (!working) list.value = state;
+  };
+  return { root, list, fill, hush: () => tell(null) };
 }
 
 /** The way back from something that was opened over the page. */

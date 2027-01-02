@@ -4,7 +4,7 @@
 import { languageOf } from './format.js';
 import { hitsOf } from './page-course.js';
 import { courseIn, DayChart, isChosen } from './page-day.js';
-import { box, Chart, empty, failure, keep, SETTINGS, topOf } from './page-parts.js';
+import { box, Chart, empty, failure, keep, topOf } from './page-parts.js';
 import { html } from './picture.js';
 
 export class ForecastTab {
@@ -19,10 +19,10 @@ export class ForecastTab {
   }
 
   update() {
-    const { words, admin, go, score, failed } = this.page;
+    const { words, admin, go, plantId, score, failed } = this.page;
     const chosen = isChosen(this.page);
     keep(this.noSource, [chosen, admin], () => (chosen ? [] : [
-      empty(words(admin ? 'noSource' : 'noSourceAsk'), admin ? go(SETTINGS, words('openSettings'), 'settings', 'button main') : null)]));
+      empty(words(admin ? 'noSource' : 'noSourceAsk'), admin ? go(this.page.address('setup', plantId, 'weather'), words('chooseSource'), 'source', 'button main') : null)]));
     this.day('today');
     this.boxes.tomorrow.hidden = !chosen;
     if (chosen) this.day('tomorrow');

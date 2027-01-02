@@ -279,6 +279,19 @@ export const PAGE_STYLE = `
   .thresholds > p { margin-bottom: 8px; }
   .thresholds > .moves { margin: 8px 0 0; overflow-wrap: anywhere; }
 
+  .box > .small + .row { margin-top: 12px; }
+  /* Weather source and station; a setting is the same row as on Weather */
+  .inputs > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .inputs > div:empty, .inputs div:empty { display: none; }
+  .setting select { flex: 0 1 300px; max-width: 100%; }
+  :host(.small) .setting :is(select, .choice) { flex: 1 1 100%; }
+  .inputs .answer { margin-top: 0; }
+  .pick .answer:not(:empty) { margin: 4px 0 8px; }
+  .wrong select { border: 2px solid var(--bs-problem); padding: 0 11px; }
+  .status.small { padding: 12px; gap: 12px; border-radius: 8px; }
+  .status.small i.mark { width: 20px; height: 20px; }
+  .status.small i.mark .symbol { width: 14px; height: 14px; }
+
   /* History */
   .history { display: grid; gap: 12px; }
   .history > :empty { display: none; }
