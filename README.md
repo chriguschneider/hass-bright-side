@@ -375,10 +375,16 @@ only administrators can change something.
   show. Tap a panel for its course of the day. On a phone a house with many
   panels can be moved sideways. The last 35 days are stored from the start; the
   arrow back ends where nothing is stored, and a panel whose sensor has no
-  statistics is named. *Shade* maps what was
-  learned about every panel: the direction of the sun from left to right, its
-  height upwards. The larger the square, the more sun is blocked; hatched is not
-  learned yet. *Forecast* pages like *Yield* through days, weeks, months and
+  statistics is named. *Shade* shows your
+  house with one number per panel: the share of the direct sun it misses over a
+  cloudless year. A pale number is not fully known yet, as less than half of that
+  sun has been learned. Tap a panel for the box below or beside the house: how it
+  is, from when to when it is in the shade today, its energy of today, the best
+  panel of the surface and a map of the sky, with the direction of the sun from
+  left to right and its height upwards. The larger the square, the more sun is
+  blocked; hatched is not learned yet. Administrators can there say *This is
+  normal shade* or *Learn again*. The same box opens under *Yield* for a panel
+  that *Show panel* under *Needs you* leads to. *Forecast* pages like *Yield* through days, weeks, months and
   years, one day ahead at most: the pale bar is the forecast of the evening
   before, the full one what was measured. Days recalculated later from old
   weather forecasts are marked. Beside it, *How good was the forecast?* always

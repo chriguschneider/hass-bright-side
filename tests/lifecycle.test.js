@@ -403,10 +403,10 @@ describe('the periods of Yield', () => {
 
   it('has the long list last, so that nobody has to scroll past it to the chart', async () => {
     const tab = new PanelsTab(pageWith(vi.fn(async (message) => answer(message.start ? message : { start: '2026-06-15', end: '2026-06-15' }))));
-    for (const [kind, first] of [['week', 'course'], ['day', 'drawing'], ['month', 'course']]) {
+    for (const [kind, first] of [['week', 'course'], ['day', 'above'], ['month', 'course']]) {
       tab.go(kind, 0);
       await settle();
-      const second = first === 'course' ? 'drawing' : 'course';
+      const second = first === 'course' ? 'above' : 'course';
       expect(tab.content.children).toEqual([tab[first], tab[second], tab.table]);
     }
   });

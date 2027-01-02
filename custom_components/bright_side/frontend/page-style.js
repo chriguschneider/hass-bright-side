@@ -116,7 +116,7 @@ export const PAGE_STYLE = `
   .menu:active, .panel-row:active, a.row:active { background: var(--bs-soft-strong); }
   .tabs a:focus-visible, .panel-row:focus-visible, a.row:focus-visible { outline-offset: -2px; }
   /* Not under the header, nor under the tabs at the bottom. */
-  main :is(a, button, select, .plot, .area, .note) { scroll-margin: calc(72px + ${covered('top')}) 0 calc(8px + var(--bs-below)); }
+  main :is(a, button, select, .plot, .area, .note, .panel-box) { scroll-margin: calc(72px + ${covered('top')}) 0 calc(8px + var(--bs-below)); }
   .needs > .note { padding: 0 4px; }
 
   /* Mark, two lines, and a value, a button or an arrow */
@@ -222,12 +222,23 @@ export const PAGE_STYLE = `
 
   /* Forecast */
 
-  /* Shade */
-  .keys { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: 13px; }
+  /* Shade, and the box of one panel */
+  .beside { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--bs-gap); align-items: start; }
+  .beside:has(> [hidden]) { grid-template-columns: minmax(0, 1fr); }
+  :host(.tight) .beside, :host(.small) .beside { grid-template-columns: minmax(0, 1fr); }
+  .panel-box h3 { margin: 16px 0 8px; font-size: 15px; font-weight: 600; }
+  .panel-box .status { margin-bottom: 8px; }
+  .status.small-status { gap: 12px; padding: 12px; border-radius: 8px; }
+  .status.small-status i.mark { width: 28px; height: 28px; }
+  .status.small-status i.mark .symbol { width: 18px; height: 18px; }
+  .status.small-status :is(strong, small) { display: block; }
+  .status.small-status .quip { display: block; }
+  .panel-box :is(h2, h3, .status) { scroll-margin: calc(72px + ${covered('top')}) 0 calc(8px + var(--bs-below)); }
+  .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .keys { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 8px; font-size: 13px; }
   .keys span { display: inline-flex; align-items: center; gap: 8px; }
   .keys svg { width: 18px; height: 18px; }
-  .maps { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: var(--bs-gap); }
-  .sky { display: block; width: 100%; margin-bottom: 8px; }
+  .sky { display: block; width: 100%; max-width: 480px; margin-bottom: 8px; }
   /* Drawn a little larger than it is here: 12 px on the screen. */
   .sky text { fill: var(--secondary-text-color); font-size: 9.5px; text-anchor: middle; }
   .ground { stroke: var(--divider-color); stroke-width: 1; }
