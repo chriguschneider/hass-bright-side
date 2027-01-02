@@ -1,4 +1,4 @@
-"""The energies of the history, read from invented statistics (no network).
+"""What fills the history: invented statistics and old forecasts (no network).
 
 A module of its own, like ``test_forecast_recorder.py``: the recorder must start
 before ``hass``.
@@ -7,11 +7,13 @@ before ``hass``.
 from __future__ import annotations
 
 import asyncio
+import json
 import threading
 from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
@@ -30,17 +32,27 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 )
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
-from custom_components.bright_side.const import DOMAIN
+from custom_components.bright_side import history as module
+from custom_components.bright_side.const import (
+    CONF_FORECAST_SOURCE,
+    DOMAIN,
+    SOURCE_METEOSWISS,
+    SOURCE_OPEN_METEO,
+)
 from custom_components.bright_side.engine.history import Day
+from custom_components.bright_side.engine.score import Day as ScoredDay
 from custom_components.bright_side.history import (
     QUERY_DAYS,
     _last_readable,
     _readable,
     _spans,
+    _utc_days,
 )
 
 from .conftest import PANELS, WALL, shine, surface_data
-from .synthetic import NOON
+from .synthetic import LATITUDE, LONGITUDE, NIGHT, NOON, sun
+from .test_forecast_sensors import sky
+from .test_source_open_meteo_past import DIFFUSE, GLOBAL, NOT_COVERED
 
 KEY = f"{DOMAIN}.greenwich.history"
 MINUTE = timedelta(minutes=1)
@@ -532,7 +544,7 @@ async def test_fetch_month_by_month(
         "finished": False,
     }
     gate = Gate(hass, query)
-    status = (await order(client, forecasts=True))["result"]
+    status = (await order(client))["result"]
     assert status["running"]
     # June is there, so the rest of May is the first one to read.
     await gate.arrived()
@@ -704,3 +716,529 @@ async def test_only_administrators_fetch(
     client = await hass_ws_client(hass)
     answer = await order(client, entry_id="other")
     assert answer["error"]["code"] == "not_found"
+
+
+# --- Old weather forecasts --------------------------------------------------
+
+
+class Archive:
+    """The host with the past forecasts, under an invented clear sky."""
+
+    def __init__(self) -> None:
+        self.asked: list[dict[str, str]] = []
+        self.status = 200
+        self.body: str | None = None
+        self.exception: Exception | None = None
+        # Ends of the hours without a value, and the only ones with light.
+        self.nulls: set[datetime] = set()
+        self.only: datetime | None = None
+        # Called while a request is under way.
+        self.meanwhile: Callable[[], None] = lambda: None
+
+    @property
+    def months(self) -> list[tuple[str, str]]:
+        return [(p["start_date"], p["end_date"]) for p in self.asked]
+
+    @asynccontextmanager
+    async def get(self, url: str, params: dict[str, str], timeout: Any):
+        assert url == "https://previous-runs-api.open-meteo.com/v1/forecast"
+        self.asked.append(params)
+        self.meanwhile()
+        await asyncio.sleep(0)
+        if self.exception is not None:
+            raise self.exception
+        yield self
+
+    async def read(self) -> bytes:
+        return (self.body or json.dumps(self._answer(self.asked[-1]))).encode()
+
+    def _answer(self, params: dict[str, str]) -> dict[str, Any]:
+        first, last = (
+            datetime.fromisoformat(params[key]).replace(tzinfo=UTC)
+            for key in ("start_date", "end_date")
+        )
+        hours = ((last - first).days + 1) * 24
+        ends = [first + timedelta(hours=n) for n in range(hours)]
+        light = []
+        for end in ends:
+            high = sun(end - timedelta(minutes=30)).elevation
+            lit = high > 0 and self.only in (None, end)
+            value = (round(8.0 * high + 60), 60) if lit else (0, 0)
+            light.append((None, None) if end in self.nulls else value)
+        return {
+            "hourly_units": {"time": "unixtime", GLOBAL: "W/m²", DIFFUSE: "W/m²"},
+            "hourly": {
+                "time": [int(end.timestamp()) for end in ends],
+                GLOBAL: [value[0] for value in light],
+                DIFFUSE: [value[1] for value in light],
+            },
+        }
+
+
+@pytest.fixture
+def archive() -> Iterator[Archive]:
+    """Every request of a past forecast lands here; the regular one is invented."""
+    fake = Archive()
+    with (
+        patch.object(module, "async_get_clientsession", return_value=fake),
+        patch(
+            "custom_components.bright_side.sources.open_meteo.async_fetch",
+            AsyncMock(return_value=sky(NIGHT, 4)),
+        ),
+    ):
+        yield fake
+
+
+def choose(
+    hass: HomeAssistant, entry: MockConfigEntry, source: str = SOURCE_OPEN_METEO
+) -> None:
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_FORECAST_SOURCE: source}
+    )
+
+
+def recalculated(entry: MockConfigEntry) -> list[str]:
+    history = entry.runtime_data.history.days
+    return [d for d in sorted(history.as_dict()["days"]) if history.day(d).recalculated]
+
+
+async def test_old_forecasts_month_by_month(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    archive: Archive,
+    hass_storage,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    first = date(2026, 4, 10)
+    await record(hass, first, TODAY)
+    choose(hass, config_entry)
+    await set_up(hass, config_entry)
+    client = await hass_ws_client(hass)
+    # Neither by itself nor when somebody only wants the energies.
+    await order(client)
+    await settle(hass)
+    assert measured(config_entry) == span(first, YESTERDAY)
+    assert archive.asked == []
+
+    assert (await order(client, forecasts=True))["result"]["running"]
+    await settle(hass)
+    # The newest month first and only up to the last day that is over.
+    assert archive.months == [
+        ("2026-06-01", "2026-06-20"),
+        ("2026-05-01", "2026-05-31"),
+        ("2026-04-01", "2026-04-30"),
+    ]
+    for params in archive.asked:
+        assert {k: v for k, v in params.items() if not k.endswith("_date")} == {
+            "latitude": "51.48",
+            "longitude": "0.00",
+            "hourly": f"{GLOBAL},{DIFFUSE}",
+            "models": "best_match",
+            "timezone": "UTC",
+            "timeformat": "unixtime",
+        }
+    status = (await ask(client))["fetch"]
+    assert status == {
+        "running": False,
+        "month": None,
+        "done": 33,
+        "of": 33,
+        "error": None,
+        "finished": True,
+    }
+    # Only days that were measured, and those keep their energies.
+    assert recalculated(config_entry) == span(first, YESTERDAY)
+    day = day_of(config_entry, YESTERDAY)
+    assert day.panels == DAY_WH
+    assert len(day.forecast) == 24
+    answer = await ask(client, start=str(YESTERDAY), end=str(YESTERDAY))
+    assert answer["hours"] == {"forecast": list(day.forecast)}
+    assert answer["days"] == [
+        {
+            "day": str(YESTERDAY),
+            "measured": sum(DAY_WH.values()),
+            "forecast": sum(day.forecast),
+            "recalculated": True,
+        }
+    ]
+    assert sum(day.forecast) > 5000
+    # Saved at once.
+    stored = hass_storage[KEY]["data"]["days"]
+    assert all(stored[day].endswith(";r") for day in span(first, YESTERDAY))
+
+    # Complete months are not asked for again.
+    await order(client, forecasts=True)
+    await settle(hass)
+    assert len(archive.asked) == 3
+    assert (await ask(client))["fetch"]["finished"]
+
+
+async def test_meteoswiss_has_a_model_and_a_beginning_of_its_own(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    archive: Archive,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    await record(hass, date(2025, 6, 20), date(2025, 7, 10))
+    choose(hass, config_entry, SOURCE_METEOSWISS)
+    await set_up(hass, config_entry)
+    await order(await hass_ws_client(hass), forecasts=True)
+    await settle(hass)
+    assert archive.months == [("2025-07-01", "2025-07-31")]
+    assert archive.asked[0]["models"] == "meteoswiss_icon_ch2"
+    assert recalculated(config_entry) == span(date(2025, 7, 4), date(2025, 7, 10))
+
+
+async def test_without_a_source_nothing_is_asked(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    archive: Archive,
+    query: MagicMock,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    await record(hass, YESTERDAY, YESTERDAY)
+    await set_up(hass, config_entry)
+    query.reset_mock()
+    client = await hass_ws_client(hass)
+    answer = await order(client, forecasts=True)
+    assert answer["error"]["code"] == "no_source"
+    await settle(hass)
+    assert not query.called
+    assert archive.asked == []
+    assert not config_entry.runtime_data.history.fetch.running
+
+
+async def test_only_administrators_ask_for_old_forecasts(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    archive: Archive,
+    hass_ws_client: WebSocketGenerator,
+    hass_read_only_access_token: str,
+) -> None:
+    await record(hass, YESTERDAY, YESTERDAY)
+    choose(hass, config_entry)
+    await set_up(hass, config_entry)
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    answer = await order(client, forecasts=True)
+    assert answer["error"]["code"] == "unauthorized"
+    await settle(hass)
+    assert archive.asked == []
+
+
+@pytest.mark.parametrize(
+    ("day", "hours", "end", "lit"),
+    [
+        # 11 to 12 UTC is 12 to 13 in London in summer, and 11 to 12 in winter.
+        (date(2026, 6, 10), 24, datetime(2026, 6, 10, 12, tzinfo=UTC), 12),
+        (date(2026, 3, 28), 24, datetime(2026, 3, 28, 12, tzinfo=UTC), 11),
+        # By the hours since midnight: one at night was skipped, or came twice.
+        (date(2026, 3, 29), 23, datetime(2026, 3, 29, 12, tzinfo=UTC), 11),
+        (date(2026, 10, 25), 25, datetime(2026, 10, 25, 12, tzinfo=UTC), 12),
+    ],
+)
+async def test_the_light_lands_in_the_hour_that_ends_at_the_timestamp(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    archive: Archive,
+    day: date,
+    hours: int,
+    end: datetime,
+    lit: int,
+) -> None:
+    freezer.move_to(dt_util.start_of_local_day(day + ONE_DAY) + timedelta(hours=12))
+    await record(hass, day, day)
+    choose(hass, config_entry)
+    await set_up(hass, config_entry)
+    archive.only = end
+    config_entry.runtime_data.history.async_fetch(True)
+    await settle(hass)
+    forecast = day_of(config_entry, day).forecast
+    assert len(forecast) == hours
+    assert [n for n, wh in enumerate(forecast) if wh] == [lit]
+
+
+async def test_a_forecast_that_was_really_made_stays(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    archive: Archive,
+    hass_storage,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """Also one of which only the hit rate knows the sum; it learns nothing."""
+    first = TODAY - timedelta(days=30)
+    await record(hass, first, TODAY)
+    hass_storage[KEY] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": KEY,
+        "data": {"units": [], "days": {YESTERDAY.isoformat(): "9:5"}},
+    }
+    choose(hass, config_entry)
+    await set_up(hass, config_entry)
+    coordinator = config_entry.runtime_data.coordinator
+    scored = span(first, first + timedelta(days=24))
+    for n, day in enumerate(scored):
+        coordinator.scorecard._days[day] = ScoredDay(
+            surfaces={s: (9000.0 + 100 * n, 8000.0) for s in ("roof", "back", "wall")}
+        )
+
+    async def judged() -> tuple[Any, ...]:
+        coordinator._past = None
+        await coordinator.async_refresh()
+        energy = coordinator.data.forecast_energy
+        return (
+            coordinator.scorecard.as_dict(),
+            coordinator.data.score,
+            energy.today_cautious,
+            energy.tomorrow_cautious,
+            energy.hindsight,
+        )
+
+    before = await judged()
+    assert before[1].days == 25
+    assert before[3][None] is not None
+
+    client = await hass_ws_client(hass)
+    await order(client, forecasts=True)
+    await settle(hass)
+    assert day_of(config_entry, YESTERDAY) == Day((0,) * 9 + (5,), DAY_WH)
+    assert recalculated(config_entry) == span(
+        first + timedelta(days=25), YESTERDAY - ONE_DAY
+    )
+    answer = await ask(client, start=scored[0], end=scored[0])
+    assert answer["days"][0]["forecast"] == 27000
+    assert not answer["days"][0]["recalculated"]
+    assert await judged() == before
+
+
+async def test_a_gap_by_day_leaves_the_day_out_and_one_at_night_does_not(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    archive: Archive,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    await record(hass, date(2026, 6, 1), TODAY)
+    choose(hass, config_entry)
+    await set_up(hass, config_entry)
+    archive.nulls = {
+        datetime(2026, 6, 5, 11, tzinfo=UTC),
+        datetime(2026, 6, 7, 1, tzinfo=UTC),
+    }
+    client = await hass_ws_client(hass)
+    await order(client, forecasts=True)
+    await settle(hass)
+    assert (await ask(client))["fetch"]["finished"]
+    days = span(date(2026, 6, 1), YESTERDAY)
+    assert recalculated(config_entry) == [d for d in days if d != "2026-06-05"]
+    # It may be there the next time.
+    archive.nulls = set()
+    await order(client, forecasts=True)
+    await settle(hass)
+    assert recalculated(config_entry) == days
+
+
+@pytest.mark.parametrize(
+    ("trouble", "error"),
+    [
+        ({"exception": TimeoutError()}, "offline"),
+        ({"status": 502, "body": "Bad gateway"}, "offline"),
+        ({"status": 429, "body": "{}"}, "limit"),
+        ({"status": 400, "body": NOT_COVERED}, "not_covered"),
+        ({"status": 400, "body": '{"reason": "secret-xyz 51.48"}'}, "unknown"),
+        ({"body": "{"}, "unknown"),
+        ({"exception": OSError("secret-xyz 51.48")}, "unknown"),
+    ],
+)
+async def test_a_failed_request_ends_the_run_and_the_next_goes_on(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    archive: Archive,
+    hass_ws_client: WebSocketGenerator,
+    caplog: pytest.LogCaptureFixture,
+    trouble: dict[str, Any],
+    error: str,
+) -> None:
+    first = date(2026, 4, 10)
+    await record(hass, first, TODAY)
+    choose(hass, config_entry)
+    await set_up(hass, config_entry)
+    client = await hass_ws_client(hass)
+
+    def break_in_may() -> None:
+        if len(archive.asked) == 2:
+            for name, value in trouble.items():
+                setattr(archive, name, value)
+
+    archive.meanwhile = break_in_may
+    await order(client, forecasts=True)
+    await settle(hass)
+    status = (await ask(client))["fetch"]
+    assert (status["running"], status["finished"]) == (False, False)
+    assert (status["error"], status["done"], status["of"]) == (error, 31, 33)
+    assert len(archive.asked) == 2
+    # June stays, and all energies are there.
+    assert recalculated(config_entry) == span(date(2026, 6, 1), YESTERDAY)
+    assert measured(config_entry) == span(first, YESTERDAY)
+    log = [m for m in told(caplog) if "orecast" in m]
+    assert len(log) == 1
+    assert log[0].startswith("Past forecasts not fetched: ")
+    for secret in ("secret-xyz", "51.4", "latitude", "previous-runs-api"):
+        assert secret not in caplog.text
+
+    archive.meanwhile = lambda: None
+    archive.status, archive.body, archive.exception = 200, None, None
+    await order(client, forecasts=True)
+    await settle(hass)
+    assert archive.months[2:] == [
+        ("2026-05-01", "2026-05-31"),
+        ("2026-04-01", "2026-04-30"),
+    ]
+    status = (await ask(client))["fetch"]
+    assert (status["error"], status["finished"]) == (None, True)
+    assert recalculated(config_entry) == span(first, YESTERDAY)
+
+
+async def test_stopped_while_it_asks(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    archive: Archive,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    await record(hass, date(2026, 4, 10), TODAY)
+    choose(hass, config_entry)
+    await set_up(hass, config_entry)
+    history = config_entry.runtime_data.history
+    archive.meanwhile = history.async_stop_fetch
+    client = await hass_ws_client(hass)
+    await order(client, forecasts=True)
+    await settle(hass)
+    assert len(archive.asked) == 1
+    # The month is still calculated to its end.
+    assert recalculated(config_entry) == span(date(2026, 6, 1), YESTERDAY)
+    status = (await ask(client))["fetch"]
+    assert (status["running"], status["finished"]) == (False, False)
+    assert (status["error"], status["done"]) == (None, 31)
+
+
+async def test_the_last_call_decides_about_the_forecasts(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    archive: Archive,
+    query: MagicMock,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """Also for a run that goes on."""
+    await record(hass, date(2026, 4, 10), TODAY)
+    choose(hass, config_entry)
+    await set_up(hass, config_entry)
+    client = await hass_ws_client(hass)
+    gate = Gate(hass, query)
+    await order(client)
+    await gate.arrived()
+    await order(client, forecasts=True)
+    # Once the first month is there, somebody wants the energies only.
+    archive.meanwhile = lambda: config_entry.runtime_data.history.async_fetch(False)
+    gate.let(1000)
+    await settle(hass)
+    assert len(archive.asked) == 1
+    status = (await ask(client))["fetch"]
+    assert (status["done"], status["of"], status["finished"]) == (31, 31, True)
+
+
+async def test_unloaded_while_it_calculates(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    archive: Archive,
+    hass_storage,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """In the middle of a month: what is there is written, and it goes on there."""
+    first = date(2026, 5, 20)
+    await record(hass, first, TODAY)
+    choose(hass, config_entry)
+    await set_up(hass, config_entry)
+    old = config_entry.runtime_data.history
+    real, unloads = old.days.recalculate, []
+
+    def third_day(*args: Any) -> bool:
+        changed = real(*args)
+        if len(recalculated(config_entry)) == 3:
+            unloads.append(
+                hass.async_create_task(
+                    hass.config_entries.async_unload(config_entry.entry_id)
+                )
+            )
+        return changed
+
+    client = await hass_ws_client(hass)
+    with patch.object(old.days, "recalculate", third_day):
+        await order(client, forecasts=True)
+        await settle(hass)
+    assert await unloads[0]
+    assert not old.fetch.running
+    stored = hass_storage[KEY]["data"]["days"]
+    there = [day for day, row in stored.items() if row.endswith(";r")]
+    assert sorted(there) == span(YESTERDAY - 2 * ONE_DAY, YESTERDAY)
+    assert len(archive.asked) == 1
+
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await settle(hass)
+    # It does not go on by itself: the answer was for that one run.
+    assert len(archive.asked) == 1
+    assert recalculated(config_entry) == sorted(there)
+    await order(client, forecasts=True)
+    await settle(hass)
+    assert archive.months[1:] == [
+        ("2026-06-01", "2026-06-20"),
+        ("2026-05-01", "2026-05-31"),
+    ]
+    assert recalculated(config_entry) == span(first, YESTERDAY)
+
+
+async def test_the_loop_gets_its_turn_after_every_day(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    archive: Archive,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    await record(hass, date(2026, 6, 1), TODAY)
+    choose(hass, config_entry)
+    await set_up(hass, config_entry)
+    turns: list[str] = []
+    real = module.evening_hours
+
+    def one_day(*args: Any) -> Any:
+        turns.append("day")
+        hass.loop.call_soon(turns.append, "others")
+        return real(*args)
+
+    client = await hass_ws_client(hass)
+    with patch.object(module, "evening_hours", one_day):
+        await order(client, forecasts=True)
+        await settle(hass)
+    assert turns == ["day", "others"] * 20
+
+
+@pytest.mark.parametrize(
+    ("zone", "latitude", "longitude", "asked"),
+    [
+        ("Europe/London", LATITUDE, LONGITUDE, ("2026-06-01", "2026-06-30")),
+        ("Europe/Berlin", 52.5, 13.4, ("2026-06-01", "2026-06-30")),
+        ("Pacific/Auckland", -36.8, 174.8, ("2026-05-31", "2026-06-30")),
+        ("America/Los_Angeles", 34.0, -118.2, ("2026-06-01", "2026-07-01")),
+        # The sun does not set.
+        ("Europe/Oslo", 71.0, 25.8, ("2026-05-31", "2026-06-30")),
+    ],
+)
+async def test_a_local_month_in_days_of_utc(
+    hass: HomeAssistant,
+    zone: str,
+    latitude: float,
+    longitude: float,
+    asked: tuple[str, str],
+) -> None:
+    """The dates of the month, unless a part of its daylight were missing."""
+    await hass.config.async_set_time_zone(zone)
+    days = _utc_days(date(2026, 6, 1), date(2026, 6, 30), latitude, longitude)
+    assert tuple(map(str, days)) == asked
