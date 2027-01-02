@@ -8,9 +8,10 @@
 // Node, where HTMLElement and customElements do not exist.
 
 import { EDITOR_TAG } from './bright-side-card-editor.js';
+import { registerTileCard } from './bright-side-tile-card.js';
 import { follow, PLANT_CHANGED, reasonOf } from './changes.js';
 import { placeOf, slotOf, ticksOf, topOf } from './chart.js';
-import { COLORS, DARK_COLORS, isDark } from './colors.js';
+import { COLORS, isDark } from './colors.js';
 import { arrangedConfig, validateConfig } from './config.js';
 import {
   ask, atSunrise, barsOf, curveOf, dimmed, drawnAzimuth, energyOf, filled, incidence, isUp, lastStep, numberOf, sharedDay,
@@ -20,13 +21,13 @@ import { besideSun, boxesOf, edgePoint, endRuns, endsOf, hits, pointAt, timeNear
 import { clockIn, languageOf, numberIn } from './format.js';
 import { freshen, freshenNow, watchHands } from './fresh.js';
 import { layoutOf } from './layout.js';
-import { button, failure, gently, isPlain, LOOK, shapes } from './look.js';
+import { button, failure, FRAME_STYLE, gently, isPlain, LOOK, shapes } from './look.js';
 import { barsAhead, energyBetween, expectedAt, outlookOf, surfacesAt } from './outlook.js';
 import { html, Picture, PICTURE_STYLE, surfaceOf, svg, text } from './picture.js';
 import { openDialog } from './popup.js';
 import { layoutOfSurfaces, SurfacePicture, SURFACES_STYLE } from './surfaces.js';
 import { textFor } from './text.js';
-import { bestOf, blockedAt, canAccept, cellsOf, glow, headline, shadeOf, sumOf } from './values.js';
+import { bestOf, blockedAt, canAccept, cellsOf, deliveredOf, glow, headline, isOver, sensorsOf, shadeOf, sumOf } from './values.js';
 
 export const CARD_VERSION = '0.1.0-beta.6';
 export const CARD_TAG = 'bright-side-card';
@@ -66,14 +67,7 @@ const STYLE = `
   :host { display: block; }
   ha-card { position: relative; overflow: hidden; color: var(--primary-text-color); -webkit-tap-highlight-color: transparent;
     font-size: 15px; line-height: 1.4; --bs-line: none;${COLORS} }
-  /* On a page of its own nobody may have loaded the card of Home Assistant. */
-  ha-card:not(:defined) { display: block; background: var(--ha-card-background, var(--card-background-color, #fff));
-    border: 1px solid var(--divider-color); border-radius: var(--ha-card-border-radius, 12px); }
-  ha-card.dark {${DARK_COLORS} }
-  ha-card.home-assistant { --bs-block: color-mix(in srgb, var(--bs-panel) 8%, transparent);
-    --bs-line: color-mix(in srgb, var(--bs-panel) 45%, transparent); }
-  /* The page gives it the corners and the edge of the boxes beside it. */
-  ha-card.bubble { border: var(--bs-edge, 0); border-radius: var(--bs-corner, 32px); }
+${FRAME_STYLE}
   .content { padding: ${RIM}px; }
   .head { container-type: inline-size; }
   .message { padding: 16px; }
@@ -285,13 +279,11 @@ export class BrightSideCard extends Base {
 
   /** The values of today. What was there stays when no better answer comes. */
   async _loadDay(hass = this._hass) {
-    const power = this._cells.map((c) => c.power).filter(Boolean);
-    const irradiance = this._plant.facades.map((f) => f.irradiance).filter(Boolean);
+    const sensors = sensorsOf(this._plant, this._cells);
+    const { power, irradiance } = sensors;
     let day = null;
     try {
-      day = await sharedDay(hass, {
-        power, irradiance, forecast: [this._forecast.today, this._forecast.remaining_today].filter(Boolean),
-      });
+      day = await sharedDay(hass, sensors);
       this._day = day;
     } catch (error) {
       // Without the recorder the card still shows what is measured now.
@@ -644,12 +636,8 @@ export class BrightSideCard extends Base {
     const watts = new Map(cells.map((c) => [c.key, read(c.power)]));
     const kwh = new Map(cells.map((c) => [c.key, energyOf(day, c.power, step === null ? undefined : step + 1)]));
     const up = at !== null || (sun?.up ?? this._isUp(time));
-    const noon = day ? (day.start + day.end) / 2 : 0;
-    // After sunset the day is over; before sunrise it has not begun. While the
-    // day is not there, nothing can be said about it.
-    const over = Boolean(day) && !up && time > (sun?.set ?? noon);
-    let delivered = sumOf(kwh.values());
-    if (delivered === null && day && !up && !over) delivered = 0;
+    const over = isOver({ day, sun, up, time });
+    const delivered = deliveredOf(kwh, { day, up, over });
     return {
       time,
       up,
@@ -1303,3 +1291,6 @@ if (globalThis.customElements && !globalThis.customElements.get(CARD_TAG)) {
   });
   console.info(`%c${CARD_TAG} ${CARD_VERSION}`, 'font-weight: bold');
 }
+
+// One box of the page for a dashboard; after the card, which the picker names first.
+registerTileCard();

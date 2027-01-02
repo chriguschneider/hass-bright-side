@@ -197,6 +197,10 @@ custom_components/bright_side/
 │   ├── bright-side-card.js         # the card
 │   ├── bright-side-card-editor.js  # its visual editor
 │   ├── popup.js         # its pop-ups
+│   ├── bright-side-tile-card.js / bright-side-tile-card-editor.js  # one box of Today as a card, and its editor
+│   ├── tile-config.js / tile-feed.js / tile-view.js  # its configuration (pure), the shared questions, the drawing
+│   ├── box-style.js     # the looks of the boxes of Today, for page and tile cards
+│   ├── areas.js         # the areas of the card editors
 │   ├── layout.js        # where every panel goes, pure
 │   ├── edge.js          # sun, times and compass on the edge of the tile, pure
 │   ├── values.js        # shade, best panels, sun on a facade and the headline, pure

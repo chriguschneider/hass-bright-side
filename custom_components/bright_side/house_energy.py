@@ -148,13 +148,13 @@ _MONEY = ("cost", "earned", "saved")
 # Of how a day is put together (``engine/balance.py``). Another number here reads
 # the last days anew. 2: what came from the grid is not cut.
 _RULES = 2
-# What is kept of a day as a number of Wh or of money; not the mark.
 # The suggestion that holds for a day is the first one in this time after
 # midnight.
 _HOLD_FROM, _HOLD_UNTIL = timedelta(minutes=5), timedelta(hours=1)
 # Of the options of house, grid and battery, those that change nothing about what
 # is suggested or compared.
 _BESIDE = (CONF_BATTERY_MODE, CONF_PLANT_COST, CONF_PLANT_SINCE)
+# What is kept of a day as a number of Wh or of money; not the mark.
 _VALUES = tuple(f.name for f in fields(DayEnergy) if f.name != "rough")
 
 
