@@ -9,12 +9,26 @@ release notes.
 
 ## [Unreleased]
 
-### Added
+## [v0.1.0-beta.7] — 2027-01-02
 
-- You can now put single boxes of *Today* on your own dashboard: power right now, consumption, where the power comes from, battery, facades, money or the course of the day. Pick *Bright Side tile* in the card picker. With the page in the sidebar, a tap takes you to the matching tab.
+![Seven cards on a dashboard, with an invented house: the power right now and where it goes, the course of the day, the facades with "Shade now", where the power comes from, consumption, the money of today and the charge of the battery.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/beta-7.png)
+
+**Put single boxes of *Today* on your own dashboard.** Consumption, battery, facades, money and three more, each as a card of its own. And if you let Bright Side suggest what to do with the battery, *Energy* now tells you whether following it would have paid.
+
+**This is a beta** for people who have panels facing at least two directions and like to test: in *Settings → Marketplace* (HACS before Home Assistant 2026.11) add `https://github.com/chriguschneider/hass-bright-side` under *Custom repositories*, choose *Include pre-releases* in the ⋮ menu of Bright Side and install or update it.
+
+**What you need to do:** restart Home Assistant after the update and reload the browser. Then choose *Bright Side tile* when you add a card to a dashboard. Everything you have set and what was learned stays.
+
+**Good to know:** when your sensors together say more than the house used, the share from the grid is still shown a little too small. Nothing is ever switched: Bright Side only reads and suggests.
+
+### Details
+
+#### Added
+
+- **Single boxes of *Today* for your own dashboard:** power right now, consumption, where the power comes from, battery, facades, money or the course of the day. Pick *Bright Side tile* in the card picker. With the page in the sidebar, a tap takes you to the matching tab. A card takes at least 3 of the 12 columns of a section.
 - **See whether the battery suggestion would have paid.** With *Suggest what to do*, every day is calculated once more when it is over, with what was really used, produced and paid. By week, month and year *Energy* says under the battery on how many days following the suggestion would have brought more, on how many less, and how much in all, also when that is less. It starts with the day after the update and speaks from 5 compared days on. Nothing is switched.
 
-### Changed
+#### Changed
 
 - The note under the money that not every day is known reads right for one day too.
 
@@ -225,7 +239,8 @@ Needs Home Assistant 2026.2.0 or newer. Values, entity names and options may sti
 - Throttling is only noticed when a full battery causes it and battery charge, PV input and inverter output are configured.
 - Forecast and light are less accurate in winter; numbers are in [`docs/validation.md`](https://github.com/chriguschneider/hass-bright-side/blob/master/docs/validation.md).
 
-[Unreleased]: https://github.com/chriguschneider/hass-bright-side/compare/v0.1.0-beta.6...HEAD
+[Unreleased]: https://github.com/chriguschneider/hass-bright-side/compare/v0.1.0-beta.7...HEAD
+[v0.1.0-beta.7]: https://github.com/chriguschneider/hass-bright-side/releases/tag/v0.1.0-beta.7
 [v0.1.0-beta.6]: https://github.com/chriguschneider/hass-bright-side/releases/tag/v0.1.0-beta.6
 [v0.1.0-beta.5]: https://github.com/chriguschneider/hass-bright-side/releases/tag/v0.1.0-beta.5
 [v0.1.0-beta.4]: https://github.com/chriguschneider/hass-bright-side/releases/tag/v0.1.0-beta.4

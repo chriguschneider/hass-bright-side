@@ -252,8 +252,9 @@ paid, beside what the battery does by itself. By week, month and year *Energy*
 says under the battery on how many days following it would have brought more and
 on how many less, and how much in all, from 5 compared days on. A day with a gap
 in a sensor or a price, or without a suggestion by 01:00, is not compared and
-counted as such; a day without Home Assistant running is not counted at all. It needs sensors for house and grid and their statistics of five
-minutes, and Home Assistant running after midnight.
+counted as such; a day without Home Assistant running is not counted at all. It
+needs sensors for house and grid and their statistics of five minutes, and Home
+Assistant running after midnight.
 
 #### Prices known ahead
 
