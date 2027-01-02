@@ -89,6 +89,9 @@ export const PAGE_STYLE = `
   .with-card .status { grid-column: 1 / -1; }
   .with-card .card { grid-column: 2; grid-row: 2 / span 2; }
   .with-card :is(.needs, .side) { grid-column: 1; min-width: 0; }
+  /* Without a status all begins in the first row. */
+  main.with-card:has(.status[hidden]) { grid-template-rows: auto 1fr; }
+  .with-card:has(.status[hidden]) .card { grid-row: 1 / span 2; }
   :host(.small) main.with-card { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
   :host(.small) .with-card :is(.card, .needs, .side) { grid-column: 1; grid-row: auto; }
   .card { --bs-corner: 16px; --bs-edge: 1px solid var(--divider-color); min-width: 0; }
@@ -158,7 +161,6 @@ export const PAGE_STYLE = `
   .quip { color: var(--secondary-text-color); font-weight: 400; white-space: nowrap; }
 
   /* Today */
-  .set { margin-bottom: 8px; }
   .look { flex-wrap: wrap; }
   .look .text { flex: 1 1 200px; }
   .look .buttons { margin: 0; }

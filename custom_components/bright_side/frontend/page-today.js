@@ -1,11 +1,14 @@
 // The first tab: how the panels are doing, what needs somebody, and below or
 // beside the house the course of the day and which data is there.
 
+import { within } from './day.js';
+import { reasonOf } from './changes.js';
+import { languageOf } from './format.js';
 import { mark } from './icons.js';
 import { courseIn, DayChart, isChosen } from './page-day.js';
 import { box, button, failure, keep, lines, outcome, rows, SETTINGS } from './page-parts.js';
 import { verdictOf } from './page-review.js';
-import { html, quipped, surfaceOf } from './picture.js';
+import { html, surfaceOf } from './picture.js';
 
 // Minutes after which a forecast that is read every hour is late.
 const LATE = 180;
@@ -17,8 +20,10 @@ const TOLD = 3 * 60_000;
 
 const SOURCES = { open_meteo: 'Open-Meteo', meteoswiss: 'MeteoSwiss' };
 
-/** A panel, or a surface that is measured as a whole. */
-const nameOf = ({ surface, label }) => (label ? `${surface.name} ${label}` : surface.name);
+const nameOf = ({ surface, label }) => `${surface.name} ${label}`;
+
+/** A title as a sentence among others. */
+const stopped = (said) => (/[.!?…]$/.test(said) ? said : `${said}.`);
 
 export class TodayTab {
   // Whether all panels that need a look are listed.
@@ -36,6 +41,8 @@ export class TodayTab {
     this.verdict = html('section', { attributes: { role: 'status' } });
     this.looks = html('div');
     this.note = html('p', { className: 'note', attributes: { role: 'status' } });
+    // Takes the focus when the last row is gone.
+    this.note.tabIndex = -1;
     this.needs = html('div', { className: 'needs' }, this.looks, this.note);
     this.chart = new DayChart('today');
     this.day = html('div');
@@ -55,38 +62,34 @@ export class TodayTab {
 
   update() {
     if (this.until !== null && Date.now() >= this.until) this.leave();
-    const { insight, review, lost, clock } = this.page;
-    const { values, settled, day } = insight;
-    this.fillVerdict(verdictOf(review, values, { settled, missing: settled && !day, offline: lost && clock(lost) }));
+    const { insight, review, lost, clock, info, failed } = this.page;
+    const { values, settled, day, shading } = insight;
+    this.fillVerdict(verdictOf(review, values, {
+      info, failed, shading, settled, missing: settled && !day, offline: lost && clock(lost),
+    }));
     this.fillLooks(settled ? review.looks : []);
     // A panel that left the list is not lit any more.
     for (const [by, keys] of Object.entries(this.pointed)) this.pointed[by] = keys.filter((key) => this.listed.has(key));
     this.light();
     this.fillDay();
     this.fillData(values, insight.cells.length);
-    this.needs.hidden = !this.note.textContent && !this.looks.childElementCount;
+    this.needs.hidden = !this.note.textContent && !this.note.childElementCount && !this.looks.childElementCount;
   }
 
-  fillVerdict({ state, title, text }) {
-    const { words } = this.page;
-    const said = this.page.quips && state === 'ok' ? words('quipAll') : null;
-    keep(this.verdict, [state, title, text, said], () => {
+  /** The status; with humour a short reference is its title, and the plain sentence stands below. */
+  fillVerdict(verdict) {
+    // A plant with a single panel has no verdict, and no empty box either.
+    this.verdict.hidden = !verdict;
+    if (!verdict) return;
+    const { words, quips } = this.page;
+    const { state, title, text, quip } = verdict;
+    const said = quips && quip ? words(quip) : null;
+    const plain = (said ? [title, ...text] : text).map((part) => stopped(words(...part))).join(' ');
+    keep(this.verdict, [state, said ?? words(...title), plain], () => {
       this.verdict.className = `status ${state}`;
       return [mark(state), html('div', {},
-        quipped(html('h2', { textContent: words(...title) }), said), html('p', { textContent: words(...text) }))];
+        html('h2', { textContent: said ?? words(...title) }), plain ? html('p', { textContent: plain }) : null)];
     });
-  }
-
-  /** What is the matter with a panel: one line, and what it is known from. */
-  say({ cell, now, time, own, best, silent, fault }) {
-    const { words, number, clock } = this.page;
-    const said = own === undefined ? [] : [words(now ? 'weakNow' : 'weakThen', {
-      own: number(own), best: number(best.value), label: best.cell.label, time: clock(Math.round(time / 900_000) * 900_000),
-    })];
-    if (silent) said.push(words(silent === 'now' ? 'silentNow' : 'silentToday'));
-    if (fault) said.push(words('fault'));
-    const title = silent ? 'looksSilent' : own === undefined ? 'looksFault' : now ? 'looksWeak' : 'looksWeakThen';
-    return { title: words(title, { panel: nameOf(cell) }), text: said.join(' ') };
   }
 
   /** From a row or from the card: which panel or surface `by` is on, null for none. */
@@ -136,18 +139,25 @@ export class TodayTab {
   }
 
   fillLooks(looks) {
-    const { words, admin, small, card, quips } = this.page;
-    const items = looks.map((look) => ({
-      key: look.cell.key, name: nameOf(look.cell), weak: !look.silent, ...this.say(look), may: Boolean(look.now) && card.mayAccept(look.cell),
-    }));
+    const { words, number, admin, small, card, quips } = this.page;
+    const items = looks.map(({ cell, kind, days, loss }) => {
+      const panel = nameOf(cell);
+      const nothing = kind === 'nothing';
+      return {
+        key: cell.key, name: panel, nothing,
+        title: words(nothing ? 'looksNothing' : 'looksFault', { panel, days }),
+        text: nothing ? words('nothingDo') : words('weakDo', { value: number(Math.round(loss * 100)) }),
+        may: !nothing && card.mayAccept(cell),
+      };
+    });
     // Weak, and right now there is nothing to measure its shade with.
-    const later = admin && looks.some((l, i) => l.own !== undefined && !items[i].may);
+    const hint = admin && items.some((item) => !item.nothing && !item.may);
     const few = small ? FEW.small : FEW.wide;
     // One more line is no longer than the button that would show it.
     const shown = this.all || items.length <= few + 1 ? items : items.slice(0, few);
-    // One joke is enough: beside the first panel that is weak, not a silent one.
-    const joked = quips ? shown.find((item) => item.weak)?.key : undefined;
-    keep(this.looks, [items, shown.length, later, admin, joked], () => {
+    // One joke is enough: beside the first panel that delivers nothing.
+    const joked = quips ? shown.find((item) => item.nothing)?.key : undefined;
+    keep(this.looks, [items, shown.length, hint, admin, joked], () => {
       this.listed = new Map();
       return !items.length ? [] : [box(words('looks'),
       ...shown.map(({ key, name, title, text, may }) => {
@@ -156,19 +166,22 @@ export class TodayTab {
           mark('notice'),
           lines(title, text, key === joked ? words('quipWeak') : null),
           html('div', { className: 'buttons' },
+            button({
+              text: words('show'), label: words('showPanel', { panel: name }), className: items.length === 1 ? 'main' : '', focus: `show ${key}`,
+              run: () => this.page.showPanel(key),
+            }),
+            admin ? button({
+              text: words('askLater'), label: words('askLaterOf', { panel: name }), focus: `later ${key}`, run: () => this.askLater(cell),
+            }) : null,
             may ? button({
               text: words('acceptShort'), label: words('acceptOf', { panel: name }), focus: `accept ${key}`, sure: card.question('accept', name),
               run: () => this.accept(cell),
-            }) : null,
-            button({
-              text: words('show'), label: words('showPanel', { panel: name }), className: items.length === 1 ? 'main' : '', focus: `show ${key}`,
-              run: (from) => card.openCell(key, from),
-            }))), key);
+            }) : null)), key);
       }),
       shown.length < items.length ? html('div', { className: 'buttons' }, button({
         text: words('showAll', { count: items.length }), className: 'plain', focus: 'all', run: () => this.showAll(items[few].key),
       })) : null,
-      later ? html('p', { className: 'small muted later', textContent: words('acceptLater') }) : null,
+      hint ? html('p', { className: 'small muted later', textContent: words('acceptLater') }) : null,
     )];
     });
   }
@@ -179,25 +192,66 @@ export class TodayTab {
     this.looks.querySelector(`[data-focus="${CSS.escape(`show ${next}`)}"]`)?.focus({ preventScroll: true });
   }
 
+  /** Have the integration leave a panel out of the list for a week. */
+  setAside({ surface, label }) {
+    const { hass, insight } = this.page;
+    return within(hass.callWS({ type: 'bright_side/attention/later', entry_id: insight.plant.entry_id, surface: surface.id, panel: label }));
+  }
+
+  async askLater(cell) {
+    const { words } = this.page;
+    let until;
+    try {
+      ({ until } = await this.setAside(cell));
+    } catch (error) {
+      return this.tell(cell, { ok: false, text: reasonOf(error, words) });
+    }
+    const date = new Intl.DateTimeFormat(languageOf(this.page.hass), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+      .format(Date.parse(`${until}T12:00:00Z`));
+    this.drop(cell, { ok: true, text: words('laterUntil', { date }) });
+  }
+
   async accept(cell) {
-    const { ok, text } = await this.page.card.correct(cell, 'accept');
-    // Outside of the box: the panel it is about may just have left it.
+    const said = await this.page.card.correct(cell, 'accept');
+    if (!said.ok) return this.tell(cell, said);
+    // The monitor finds the panel weak until sunny days have told it better,
+    // and there is nothing left to do about it meanwhile.
+    try {
+      await this.setAside(cell);
+    } catch (error) {
+      console.warn('bright-side-page: the panel stays listed', error);
+      return this.tell(cell, said);
+    }
+    this.drop(cell, said);
+  }
+
+  /** What came of a button, outside of the box: the panel it is about may just have left it. */
+  tell(cell, { ok, text }) {
     this.note.replaceChildren(...outcome({ ok, text: `${nameOf(cell)}: ${text}` }));
     this.until = Date.now() + TOLD;
     this.page.update();
   }
 
+  /** Take the row of a panel away, say why, and go on to the next one. */
+  drop(cell, said) {
+    const keys = this.page.review.looks.map((l) => l.cell.key);
+    const at = keys.indexOf(cell.key);
+    const next = keys[at + 1] ?? keys[at - 1];
+    this.page.leaveOut(cell);
+    this.tell(cell, said);
+    const row = next && this.looks.querySelector(`[data-focus="${CSS.escape(`show ${next}`)}"]`);
+    (row || this.note).focus({ preventScroll: true });
+  }
+
   fillDay() {
     const { page } = this;
     const { words, number, insight } = page;
-    const { day, values: { tomorrow, over } } = insight;
+    const { day, values: { tomorrow } } = insight;
     const chosen = isChosen(page);
     this.chart.update(page);
     const pairs = !chosen || tomorrow === null ? [] : [[words('rowTomorrow'), words('about', { value: `${number(tomorrow, 1)}\u00a0kWh` })]];
     const state = [this.chart.model.entries.length > 0, insight.settled, Boolean(day)];
-    const said = over && page.quips ? words('quipSunSet') : null;
-    keep(this.day, [pairs, state, over, said], () => [box(words('dayTitle'),
-      over ? quipped(html('p', { className: 'muted set', textContent: words('sunHasSet') }), said) : null,
+    keep(this.day, [pairs, state], () => [box(words('dayTitle'),
       ...courseIn(page, 'today', this.chart),
       pairs.length ? rows(pairs) : null)]);
   }

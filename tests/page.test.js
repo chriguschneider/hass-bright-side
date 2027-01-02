@@ -15,6 +15,7 @@ import { reviewOf, verdictOf } from '../custom_components/bright_side/frontend/p
 import { frameOf, lettersOf, mapOf, reachOf, summaryOf } from '../custom_components/bright_side/frontend/page-sky.js';
 import { PAGE_STYLE } from '../custom_components/bright_side/frontend/page-style.js';
 import { PAGE_LANGUAGES, pageTextFor } from '../custom_components/bright_side/frontend/page-text.js';
+import { TodayTab } from '../custom_components/bright_side/frontend/page-today.js';
 import { LANGUAGES } from '../custom_components/bright_side/frontend/text.js';
 import { blockedAt, cellsOf } from '../custom_components/bright_side/frontend/values.js';
 import { count, EAST_WEST, GABLE, STRINGS } from './card_plants.js';
@@ -26,24 +27,22 @@ const START = Date.UTC(2026, 5, 12);
 const cells = cellsOf(GABLE);
 const key = (surface, label) => JSON.stringify([surface, label]);
 
-/** A day until `hour`; `watts(cell, hour)` is what a panel delivers, null for no value. */
-function insight(hour, watts, { of = cells, shading = null, up = true, over = false, live = true } = {}) {
-  const steps = hour * 12;
-  const series = Object.fromEntries(of.map((c) => [c.power, Array.from({ length: steps }, (_, i) => watts(c, i / 12))]));
+/** What the card knows of a day until `hour`; `watts(cell)` is what a panel delivers, null for no value. */
+function insight(hour, watts = () => 200, { of = cells, up = true, over = false, live = true } = {}) {
+  const series = Object.fromEntries(of.map((c) => [c.power, Array.from({ length: hour * 12 }, () => watts(c))]));
   return {
     cells: of,
-    day: { start: START, steps, series },
-    shading,
-    blocked: new Map(),
+    day: { start: START, steps: hour * 12, series },
     values: {
       time: START + hour * 60 * MINUTE, up, over,
-      watts: new Map(of.map((c) => [c.key, live ? watts(c, hour) : null])),
+      watts: new Map(of.map((c) => [c.key, live ? watts(c) : null])),
     },
   };
 }
-const review = (data, faults = {}) => reviewOf(data, new Map(Object.entries(faults)), PLACE);
-const weakOnly = (label, from, to, low = 40) => (c, hour) =>
-  (hour < 6 ? 0 : c.surface.id === 'south_roof' && c.label === label && hour >= from && hour < to ? low : 200);
+/** An answer of `bright_side/page`: eleven panels, all of them judged. */
+const answer = (more) => ({ needs: [], compared: 11, total: 11, ...more });
+const weakPanel = { surface: 'south_roof', panel: '1.2', kind: 'weak', days: null, loss: 0.62 };
+const deadPanel = { surface: 'garage', panel: '1', kind: 'nothing', days: 4, loss: null };
 
 describe('the texts', () => {
   it('keep a number and its unit together', () => {
@@ -57,97 +56,179 @@ describe('the texts', () => {
 });
 
 describe('the verdict', () => {
-  it('praises a day on which everything ran well', () => {
-    const data = insight(12, (c, h) => (h < 6 ? 0 : 200));
-    const result = review(data);
-    expect(result).toMatchObject({ total: 11, compared: 11, good: 11, reports: 11, looks: [] });
-    expect(verdictOf(result, data.values)).toEqual({ title: ['allWell', { count: 11 }], text: ['nobodyWeak'], state: 'ok' });
+  const noon = insight(12);
+  const review = (info, data = noon) => reviewOf(data, info, PLACE);
+  const status = (info, { data = noon, ...state } = {}) => verdictOf(review(info, data), data.values, { info, ...state });
+  const learned = { panels: [{ surface: 'south_roof', panel: '1.1', blocked: { '18/5': 0 } }] };
+  const unlearned = { panels: [{ surface: 'south_roof', panel: '1.1', blocked: {} }] };
+
+  it('says that all run well when the integration lists nobody, whatever this hour looks like', () => {
+    const cloudy = insight(12, (c) => (c.key === key('south_roof', '1.2') ? 40 : 200));
+    expect(review(answer(), cloudy)).toMatchObject({ total: 11, compared: 11, good: 11, reports: 11, looks: [] });
+    expect(status(answer(), { data: cloudy, shading: learned })).toEqual(
+      { state: 'ok', title: ['allWell', { count: 11 }], text: [['nobodyWeak']], quip: 'quipAll' });
   });
 
-  it('names a panel that was weak for half an hour, and when', () => {
-    const data = insight(14, weakOnly('1.2', 10, 11));
-    const result = review(data);
-    expect(result.looks).toMatchObject([{ cell: { key: key('south_roof', '1.2') }, now: false, own: 40, best: { value: 200 } }]);
-    expect(new Date(result.looks[0].time).getUTCHours()).toBe(10);
-    expect(verdictOf(result, data.values)).toMatchObject({ state: 'notice', title: ['someWell', { good: 10, count: 11 }], text: ['oneLooks', { count: 1 }] });
+  it('lists what the integration lists, and leaves a panel it does not know', () => {
+    const gone = { ...deadPanel, panel: '9' };
+    const result = review(answer({ needs: [deadPanel, weakPanel, gone] }));
+    expect(result.looks).toMatchObject([
+      { cell: { key: key('garage', '1') }, kind: 'nothing', days: 4 },
+      { cell: { key: key('south_roof', '1.2') }, kind: 'weak', loss: 0.62 },
+    ]);
+    expect(status(answer({ needs: [deadPanel, weakPanel] }), { shading: unlearned })).toEqual({
+      state: 'notice', title: ['someWell', { good: 9, count: 11 }], text: [['manyLook', { count: 2 }]], quip: null,
+    });
+    // Before the sun: somebody is needed, also after sunset.
+    expect(status(answer({ needs: [weakPanel] }), { data: insight(23, () => 0, { up: false, over: true }) }).title[0]).toBe('someWell');
   });
 
-  it('does not mind a cloud of a quarter of an hour', () => {
-    expect(review(insight(14, weakOnly('1.2', 10, 10.25))).looks).toEqual([]);
+  it('condemns no panel that nobody could judge', () => {
+    expect(status(answer({ needs: [weakPanel], compared: 1 })))
+      .toMatchObject({ state: 'notice', title: ['oneLooks', { count: 1 }], text: [] });
   });
 
-  it('agrees with the card about the present', () => {
-    expect(review(insight(14, weakOnly('1.2', 14, 15))).looks).toMatchObject([{ now: true, own: 40 }]);
+  it('does not say that all run well of a panel that is set aside for a reason', () => {
+    expect(status(answer({ compared: 10 }))).toEqual({
+      state: 'ok', title: ['allComparedWell', { count: 10 }], text: [['notJudged', { count: 1 }]], quip: null,
+    });
   });
 
-  it('excuses shade that is known, also where only the place beside it was learned', () => {
-    const data = insight(14, weakOnly('1.2', 10, 11));
-    const sun = (az, el) => `${az}/${el}`;
-    const everywhere = Object.fromEntries(Array.from({ length: 36 }, (_, a) => [sun(a, 9), 0.8]));
-    const shading = { azimuth: 10, elevation: 6, panels: [{ surface: 'south_roof', panel: '1.2', blocked: everywhere }] };
-    expect(blockedAt(shading, { azimuth: 140, elevation: 50 }).get(key('south_roof', '1.2'))).toBe(0);
-    expect(review({ ...data, shading }).looks).toEqual([]);
+  it('has no verdict before three days count, nor of an integration without `needs`', () => {
+    const none = { state: 'unknown', title: ['noVerdictYet'], text: [['threeDays']], quip: null };
+    expect(status(answer({ compared: 0 }), { shading: unlearned })).toEqual(none);
+    const old = { plants: [], no_humour: false };
+    expect(review(old)).toMatchObject({ total: 11, compared: 0, looks: [] });
+    expect(status(old)).toEqual(none);
+    expect(verdictOf(review(undefined), noon.values, { failed: 'no answer' })).toMatchObject({ text: [['notChecked']] });
+    expect(verdictOf(review(undefined), noon.values)).toMatchObject({ title: ['checking'] });
   });
 
-  it('says nothing at night, in the dark and without single panels', () => {
-    const night = insight(3, () => 0, { up: false });
-    expect(verdictOf(review(night), night.values)).toEqual({ state: 'unknown', title: ['noVerdictYet'], text: ['beforeSunrise'] });
-    const dim = insight(12, () => 20);
-    expect(verdictOf(review(dim), dim.values)).toMatchObject({ state: 'unknown', title: ['noVerdictYet'], text: ['tooDarkYet'] });
-    const dull = insight(23, () => 20, { up: false, over: true });
-    expect(verdictOf(review(dull), dull.values)).toMatchObject({ state: 'unknown', title: ['noVerdictToday'] });
-    const strings = insight(12, () => 2000, { of: cellsOf(STRINGS) });
-    expect(verdictOf(review(strings), strings.values)).toMatchObject({ state: 'unknown', title: ['noSingles'] });
+  it('says that the sun has set, and what it knows beside it', () => {
+    const dusk = insight(23, () => 0, { up: false, over: true });
+    expect(status(answer(), { data: dusk, shading: unlearned })).toEqual(
+      { state: 'ok', title: ['sunHasSet'], text: [['allWell', { count: 11 }]], quip: 'quipSunSet' });
+    expect(status(answer({ compared: 0 }), { data: dusk }))
+      .toMatchObject({ state: 'unknown', title: ['sunHasSet'], text: [['noVerdictYet'], ['threeDays']] });
   });
 
-  it('keeps the verdict of the day after sunset', () => {
-    const data = insight(23, weakOnly('1.2', 10, 12), { up: false, over: true, live: false });
-    expect(verdictOf(review(data), data.values)).toMatchObject({ state: 'notice', title: ['someWell', { good: 10, count: 11 }] });
+  it('says that no shade is learned yet, once the map was read', () => {
+    expect(status(answer(), { shading: unlearned })).toEqual(
+      { state: 'unknown', title: ['noShadeYet'], text: [['shadeTakes']], quip: 'quipShade' });
+    expect(status(answer(), { shading: null }).title[0]).toBe('allWell');
   });
 
-  it('counts only what had light', () => {
-    const data = insight(12, (c) => (c.surface.id === 'north_roof' ? 10 : 200));
-    expect(verdictOf(review(data), data.values)).toMatchObject({ state: 'ok', title: ['allComparedWell', { count: 9 }], text: ['othersTooDark', { count: 2 }] });
+  it('has no verdict, and no box, for a single panel', () => {
+    const one = insight(12, () => 200, { of: cellsOf(STRINGS) });
+    const info = answer({ compared: 0, total: 0 });
+    expect(status(info, { data: one, shading: learned })).toBeNull();
+    expect(status({ no_humour: false }, { data: one })).toBeNull();
   });
 
-  it('finds a panel without a value, and tells lost from never there', () => {
-    const gone = (until) => (c, h) => (c.key === key('garage', '1') && h >= until ? null : 200);
-    expect(review(insight(12, gone(11))).looks).toMatchObject([{ silent: 'now' }]);
-    expect(review(insight(12, gone(0))).looks).toMatchObject([{ silent: 'today' }]);
-  });
-
-  it('has no verdict when all sensors are gone in full sun', () => {
+  it('has a problem when all sensors are gone in full sun', () => {
     const data = insight(12, () => 200, { live: false });
-    const result = review(data);
-    expect(result).toMatchObject({ reports: 0, mute: true });
-    expect(verdictOf(result, data.values)).toMatchObject({ state: 'problem', title: ['noValues'] });
+    expect(review(answer(), data)).toMatchObject({ reports: 0, mute: true });
+    expect(status(answer(), { data })).toMatchObject({ state: 'problem', title: ['noValues'] });
     // At dusk the inverters go to sleep, and that is no fault.
-    expect(review(insight(20, () => 200, { live: false }))).toMatchObject({ reports: 11, mute: false });
-  });
-
-  it('shows a fault of days, without inventing a comparison for today', () => {
-    const night = insight(3, () => 0, { up: false });
-    const result = review(night, { south_roof: ['2.1'] });
-    expect(result.looks).toMatchObject([{ cell: { label: '2.1' }, fault: true }]);
-    expect(verdictOf(result, night.values)).toEqual({ state: 'notice', title: ['noVerdictYet'], text: ['oneLooks', { count: 1 }] });
-  });
-
-  it('misses a surface that is measured as a whole, and only that one', () => {
-    const strings = cellsOf(STRINGS);
-    const gone = insight(12, (c) => (c === strings[0] ? null : 2000), { of: strings });
-    const result = review(gone);
-    expect(result.looks).toMatchObject([{ cell: { key: strings[0].key }, silent: 'today' }]);
-    expect(verdictOf(result, gone.values)).toMatchObject({ state: 'notice', text: ['oneSurfaceLooks', { count: 1 }] });
-    // At dusk it sleeps, and when nobody reports that is said once.
-    expect(review(insight(20, (c) => (c === strings[0] ? null : 5), { of: strings })).looks).toEqual([]);
-    expect(review(insight(12, () => null, { of: strings }))).toMatchObject({ mute: true, looks: [] });
+    expect(review(answer(), insight(20, () => 200, { live: false }))).toMatchObject({ reports: 11, mute: false });
   });
 
   it('does not judge before the day was read, nor without a connection', () => {
-    const data = insight(12, (c, h) => (h < 6 ? 0 : 200));
-    const result = review(data);
-    expect(verdictOf(result, data.values, { settled: false })).toMatchObject({ state: 'unknown', title: ['checking'] });
-    expect(verdictOf(result, data.values, { offline: '12:00' })).toMatchObject({ state: 'unknown', title: ['offlineTitle', { time: '12:00' }] });
+    expect(status(answer(), { settled: false })).toMatchObject({ state: 'unknown', title: ['checking'] });
+    expect(status(answer(), { missing: true })).toMatchObject({ title: ['noAnswer'] });
+    expect(status(answer(), { offline: '12:00' })).toMatchObject({ state: 'unknown', title: ['offlineTitle', { time: '12:00' }] });
+  });
+});
+
+describe('what can be done about a panel', () => {
+  beforeEach(() => {
+    fakeDom(vi);
+    vi.stubGlobal('CSS', { escape: String });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const [dead, weak] = [{ ...deadPanel }, { ...weakPanel }];
+  /** The first tab of a page whose integration lists two panels. */
+  function first({ admin = true, may = false, callWS = vi.fn(async () => ({ until: '2026-06-19' })), language = 'en' } = {}) {
+    const page = new BrightSidePage();
+    const card = { mayAccept: () => may, question: () => null, correct: vi.fn(async () => ({ ok: true, text: 'Stored.' })), highlight: vi.fn() };
+    Object.assign(page, {
+      card, words: pageTextFor(language), number: String, info: answer({ needs: [dead, weak] }),
+      _hass: { user: { is_admin: admin }, callWS, language, locale: { language } }, showPanel: vi.fn(),
+    });
+    const data = { ...insight(12), plant: { entry_id: 'plant' }, settled: true };
+    const tab = new TodayTab(page);
+    Object.defineProperty(page, 'insight', { value: data });
+    page.update = () => {
+      page.review = page.judge(data);
+      tab.fillLooks(page.review.looks);
+    };
+    page.update();
+    const rows = () => (tab.looks.children[0]?.children ?? []).filter((c) => c.className === 'row look');
+    const focus = (row) => rows()[row]?.children.at(-1).children[0].dataset.focus;
+    // The fake page finds nothing by itself.
+    tab.looks.querySelector = (selector) => rows().flatMap((r) => r.children.at(-1).children).find((b) => selector.includes('show') && b.dataset.focus.startsWith('show'));
+    return { page, tab, card, rows, focus, callWS };
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+  it('is in its row, with what to check', () => {
+    const { tab, rows } = first({ may: true });
+    expect(rows()[0].said).toContain('Garage 1 has delivered nothing for 4 days');
+    expect(rows()[0].said).toContain('Check the plug');
+    expect(rows()[1].said).toContain('has been weak for days');
+    expect(rows()[1].said).toContain('62\u00a0% is missing');
+    expect(rows()[0].said).not.toContain('Normal shade');
+    expect(rows()[1].said).toContain('Normal shade');
+    expect(tab.looks.said).not.toContain('If you know');
+  });
+
+  it('asks again in a week: the row goes, a line says until when, and the focus goes on', async () => {
+    const { page, tab, rows, callWS } = first();
+    rows()[0].press('Ask again in a week');
+    await settle();
+    expect(callWS).toHaveBeenCalledWith({ type: 'bright_side/attention/later', entry_id: 'plant', surface: 'garage', panel: '1' });
+    expect(rows()).toHaveLength(1);
+    expect(page.info).toMatchObject({ compared: 10, total: 11 });
+    expect(tab.note.said).toContain('Garage 1: Not listed again before Friday');
+    expect(FakeElement.focused.dataset.focus).toBe(`show ${key('south_roof', '1.2')}`);
+    rows()[0].press('Ask again in a week');
+    await settle();
+    expect(rows()).toHaveLength(0);
+    expect(FakeElement.focused).toBe(tab.note);
+  });
+
+  it('keeps the row and says why when that fails', async () => {
+    const { tab, rows } = first({ callWS: vi.fn(async () => Promise.reject(new Error('No such panel'))) });
+    rows()[0].press('Ask again in a week');
+    await settle();
+    expect(rows()).toHaveLength(2);
+    expect(tab.note.said).toContain('No such panel');
+  });
+
+  it('is not offered to others', () => {
+    const { tab } = first({ admin: false });
+    expect(tab.looks.said).not.toContain('Ask again');
+    expect(tab.looks.said).toContain('Show panel');
+  });
+
+  it('takes a panel away whose shade was called normal', async () => {
+    const { tab, rows, card, callWS } = first({ may: true });
+    rows()[1].press('Normal shade');
+    await settle();
+    expect(card.correct).toHaveBeenCalledWith(expect.objectContaining({ label: '1.2' }), 'accept');
+    expect(callWS).toHaveBeenCalledWith(expect.objectContaining({ type: 'bright_side/attention/later', panel: '1.2' }));
+    expect(rows()).toHaveLength(1);
+    expect(tab.note.said).toContain('1.2: Stored.');
+  });
+
+  it('leads to the panel under Yield', () => {
+    const { page, rows } = first();
+    rows()[1].press('Show panel');
+    expect(page.showPanel).toHaveBeenCalledWith(key('south_roof', '1.2'));
+    const other = Object.assign(new BrightSidePage(), { navigate: vi.fn(), _route: { prefix: '/bright-side' }, plantId: 'abc' });
+    other.showPanel('a');
+    expect([other.wanted, other.navigate.mock.calls]).toEqual(['a', [['/bright-side/solar/abc']]]);
   });
 });
 
@@ -655,7 +736,7 @@ describe('while the values of today are being read', () => {
 
   it('says so, and does not judge', () => {
     expect(verdictOf({ looks: [] }, {}, { settled: false }).title).toEqual(['checking']);
-    expect(verdictOf({ looks: [] }, {}, { settled: true, missing: true }).title).toEqual(['noAnswer']);
+    expect(verdictOf({ looks: [] }, {}, { info: {}, missing: true }).title).toEqual(['noAnswer']);
     for (const words of Object.values(PAGE_LANGUAGES)) expect(words.noAnswerText).toBeTruthy();
   });
 
@@ -716,6 +797,18 @@ describe('the house of Yield', () => {
     expect(element.classList.contains('unknown')).toBe(true);
     expect(element.classList.contains('lone')).toBe(true);
     expect(element.attributes['aria-label']).toBe('South roof 1.2: No data');
+  });
+
+  it('opens the panel that was asked for, in the numbers of today', () => {
+    fakeDom(vi);
+    vi.stubGlobal('CSS', { escape: String });
+    const at = { ...page(GABLE), wanted: key('south_roof', '1.1') };
+    const tab = new PanelsTab(at);
+    Object.assign(tab, { kind: 'week', offset: -1 });
+    tab.load = vi.fn();
+    tab.update();
+    expect([tab.kind, tab.offset, at.wanted]).toEqual(['day', 0, null]);
+    expect(at.card.openCell).toHaveBeenCalledWith(key('south_roof', '1.1'), null);
   });
 
   it('opens the pop-up of a panel by a tap and by Enter', () => {
