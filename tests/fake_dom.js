@@ -34,6 +34,7 @@ export class FakeElement extends EventTarget {
   }
 
   replaceChildren(...children) {
+    this.#blur(this.children);
     this.children = this.#mine(children);
   }
 
@@ -42,7 +43,17 @@ export class FakeElement extends EventTarget {
     return children;
   }
 
+  contains(node) {
+    return node === this || this.children.some((c) => c.contains?.(node));
+  }
+
+  /** As in a browser, what is taken out loses the focus, also when it is put back at once. */
+  #blur(taken) {
+    if (taken.some((c) => c.contains?.(FakeElement.focused))) FakeElement.focused = null;
+  }
+
   remove() {
+    this.#blur([this]);
     if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((c) => c !== this);
     this.parentNode = null;
   }

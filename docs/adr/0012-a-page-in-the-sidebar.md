@@ -249,6 +249,17 @@ options dialog like the switches.
 
 Decided by: owner (#152).
 
+## Amendment 2027-01-02 (tab Solar, #165)
+
+The tabs *Panels*, *Shade* and *Forecast* are one tab *Solar* with the views
+*Yield*, *Shade* and *Forecast* (#137). The addresses are `/bright-side/solar`,
+`/bright-side/solar/shade` and `/bright-side/solar/forecast`; the old ones, such
+as `/bright-side/panels`, still open the same view. The forecast of the evening
+before is now recorded and drawn, and *Estimated this morning* left *Today*
+(ADR-0014 replaces *The morning's forecast is a number*). Weather source and
+station are chosen under *Setup* (amendment #152), not under *Devices &
+services*. Decided by: owner (#165).
+
 ## Amendment 2027-01-02 (roofs, panels and facades, #152)
 
 *Setup → Surfaces and sensors* adds, changes and takes out roofs and facades

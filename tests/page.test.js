@@ -6,7 +6,7 @@ import { BrightSidePage, isPadded, placeOf as addressOf } from '../custom_compon
 import { placeOf, slotOf, topOf } from '../custom_components/bright_side/frontend/chart.js';
 import { curveOf, midnight } from '../custom_components/bright_side/frontend/day.js';
 import { arrangedConfig, isArranged, withoutArrangement, withoutGone } from '../custom_components/bright_side/frontend/config.js';
-import { courseIn, dateIn, DayChart, dayModel } from '../custom_components/bright_side/frontend/page-day.js';
+import { courseIn, dateIn, DayChart, dayModel, isChosen } from '../custom_components/bright_side/frontend/page-day.js';
 import { HistoryArea } from '../custom_components/bright_side/frontend/page-history.js';
 import { ForecastTab } from '../custom_components/bright_side/frontend/page-forecast.js';
 import { PanelsTab } from '../custom_components/bright_side/frontend/page-panels.js';
@@ -15,6 +15,7 @@ import { dayOfRows, dayRange, loadDayOf, measuredOf, monthsOf, panelsOf, tableOf
 import { reviewOf, verdictOf } from '../custom_components/bright_side/frontend/page-review.js';
 import { frameOf, lettersOf, mapOf, reachOf, summaryOf } from '../custom_components/bright_side/frontend/page-sky.js';
 import { PAGE_STYLE } from '../custom_components/bright_side/frontend/page-style.js';
+import { SolarTab, VIEWS } from '../custom_components/bright_side/frontend/page-solar.js';
 import { PAGE_LANGUAGES, pageTextFor } from '../custom_components/bright_side/frontend/page-text.js';
 import { TodayTab } from '../custom_components/bright_side/frontend/page-today.js';
 import { LANGUAGES } from '../custom_components/bright_side/frontend/text.js';
@@ -403,6 +404,20 @@ describe('the charts', () => {
   });
 });
 
+describe('the source of the forecast', () => {
+  const insight = { plant: { forecast: { today: 'sensor.forecast_today' } } };
+
+  it('is not chosen once somebody chose none, though its entities stay', () => {
+    expect(isChosen({ insight, info: { forecast: null } })).toBe(false);
+    expect(isChosen({ insight, info: { forecast: { source: 'open_meteo' } } })).toBe(true);
+  });
+
+  it('is read from the entities until the page has its answer', () => {
+    expect(isChosen({ insight })).toBe(true);
+    expect(isChosen({ insight: { plant: { forecast: {} } }, info: {} })).toBe(false);
+  });
+});
+
 describe('the map of the shade', () => {
   const grid = { azimuth: 10, elevation: 6 };
   const south = reachOf({ azimuth: 180, tilt: 35 }, 51.5, grid);
@@ -491,6 +506,10 @@ describe('the page', () => {
     expect(addressOf('/%', true).tab).toBe('today');
     expect(addressOf('/setup', true).tab).toBe('setup');
     expect(addressOf('/setup', false).tab).toBe('today');
+    // An area of the setup is not the name of a plant.
+    expect(addressOf('/setup/history', false)).toEqual({ tab: 'today', area: null, plantId: null });
+    expect(addressOf('/setup/history/abc', false)).toEqual({ tab: 'today', area: null, plantId: 'abc' });
+    expect(addressOf('/setup/surfaces/roof/new/abc', false)).toEqual({ tab: 'today', area: null, plantId: 'abc' });
   });
 
   it('has an address for every view of Solar, also of a second plant', () => {
@@ -574,6 +593,63 @@ describe('the page', () => {
     };
     follow('bright-side-card.js');
     expect([...loaded].filter((name) => name.includes('page'))).toEqual([]);
+  });
+});
+
+describe('the seams between the views', () => {
+  beforeEach(() => fakeDom(vi));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('leaves the switch of the views in place, so that it keeps the focus', () => {
+    const before = { ...VIEWS };
+    const view = (bar) => ({ ...before.yield, Tab: class {
+      root = new FakeElement('div');
+      bar = bar ? new FakeElement('div') : undefined;
+      update() {}
+    } });
+    Object.assign(VIEWS, { yield: view(true), shade: view(false), forecast: view(true) });
+    try {
+      const page = { words: pageTextFor('en'), area: null };
+      const tab = new SolarTab(page);
+      tab.update();
+      const chosen = tab.choice.root.children[0];
+      chosen.focus();
+      for (const area of ['shade', 'forecast', null]) {
+        page.area = area;
+        tab.update();
+        expect(FakeElement.focused).toBe(chosen);
+        expect(tab.bar.children).toEqual([tab.choice.root, tab.open.bar].filter(Boolean));
+      }
+    } finally {
+      Object.assign(VIEWS, before);
+    }
+  });
+
+  it('draws nothing while the page was left, so that nothing asks again', () => {
+    const tab = { root: new FakeElement('div'), update: vi.fn() };
+    const page = Object.assign(new BrightSidePage(), {
+      card: { insight: { settled: false, values: { up: true }, plant: {} } }, tab: 'setup', words: pageTextFor('en'),
+      notice: new FakeElement('div'), main: new FakeElement('main'), place: new FakeElement('div'), content: new FakeElement('div'),
+      before: new FakeElement('div'), classList: { toggle: vi.fn() }, _hass: { themes: {}, config: {} },
+      judge: () => ({ looks: [] }), showTabs: vi.fn(), isConnected: false,
+    });
+    page.tabs.set('setup', tab);
+    page.update();
+    expect(tab.update).not.toHaveBeenCalled();
+    page.isConnected = true;
+    page.update();
+    expect(tab.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('forgets the hit rate of one plant when another is opened', () => {
+    const page = Object.assign(new BrightSidePage(), {
+      _hass: {}, _route: { path: '/solar/forecast/second' }, card: {}, plantId: 'first', tab: 'solar', area: 'forecast',
+      info: { plants: [] }, score: { error: 0.1 }, failed: 'no answer', tabs: new Map(),
+      build: vi.fn(), refresh: vi.fn(), update: vi.fn(),
+    });
+    page.start();
+    expect(page.plantId).toBe('second');
+    expect([page.info, page.score, page.failed]).toEqual([undefined, undefined, null]);
   });
 });
 

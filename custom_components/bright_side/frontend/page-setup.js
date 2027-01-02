@@ -1,7 +1,9 @@
 // The last tab: a list of areas, each of which says what is set and opens over
 // the page with a way back, and beside it what concerns the page itself.
 //
-// On top of the list is whether what the calculation needs arrives.
+// On top of the list is whether what the calculation needs arrives. Here the
+// roofs and the facades are set up, the house is arranged, the weather source and
+// the station are chosen and older days are fetched.
 
 import { isArranged } from './config.js';
 import { saveOptions } from './flow.js';

@@ -203,8 +203,9 @@ custom_components/bright_side/
 │   ├── format.js        # numbers and times of the person who looks
 │   ├── text.js          # English and German
 │   ├── bright-side-page.js         # the page: tabs, addresses, the card on it
-│   ├── page-today.js / page-solar.js / page-setup.js  # one tab each
-│   ├── page-panels.js / page-forecast.js / page-shade.js  # the views of Solar: Yield, Forecast, Shade
+│   ├── page-today.js / page-solar.js / page-weather.js / page-setup.js  # one tab each
+│   ├── page-panels.js / page-shade.js / page-forecast.js  # the views of page-solar.js: Yield, Shade, Forecast
+│   ├── page-paged.js    # what the views with periods share: paging, reading, the box of bars
 │   ├── page-arrange.js  # the area of the setup that arranges the house
 │   ├── page-history.js  # the area of the setup that fetches older days
 │   ├── page-surfaces.js # the area of the setup for roofs, panels and facades

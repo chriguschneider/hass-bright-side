@@ -26,8 +26,8 @@ import { html } from './picture.js';
 
 export const PAGE_TAG = 'bright-side-page';
 
-// Methods of the card that 0.1.0-beta.2 did not have. A window that was open
-// during an update can still hold the element of that version, as an element is
+// Methods of the card that an earlier beta did not have. A window that was open
+// during an update can still hold the element of such a version, as an element is
 // defined only once: every call to one of these has to do without it.
 export const NEWER = ['setQuips', 'setWeak', 'highlight', 'showSurfaces', 'setListed', 'readPlant'];
 
@@ -57,9 +57,10 @@ export function placeOf(path, admin) {
   let [tab, ...rest] = String(path ?? '').split('/').filter(Boolean).map(decoded);
   if (Object.hasOwn(FORMER, tab ?? '')) [tab, rest] = ['solar', [FORMER[tab], ...rest]];
   const known = Object.hasOwn(TABS, tab ?? '') && (tab !== 'setup' || admin);
-  let area = known && Object.hasOwn(PARTS[tab] ?? {}, rest[0] ?? '') ? rest.shift() : null;
-  if (tab === 'solar' && area === 'yield') area = null;
-  const thing = THINGS[area]?.includes(rest[0]) && rest[1] ? rest.splice(0, 2).join('/') : undefined;
+  // Also of a tab somebody may not open: its area is not the name of a plant.
+  let area = Object.hasOwn(PARTS[tab] ?? {}, rest[0] ?? '') ? rest.shift() : null;
+  let thing = THINGS[area]?.includes(rest[0]) && rest[1] ? rest.splice(0, 2).join('/') : undefined;
+  if (!known || (tab === 'solar' && area === 'yield')) [area, thing] = [null, undefined];
   return { tab: known ? tab : 'today', area, thing, plantId: rest[0] ?? null };
 }
 
@@ -181,7 +182,10 @@ export class BrightSidePage extends Base {
     window.addEventListener(PLANT_CHANGED, this.refresh);
     this.size = new ResizeObserver(() => this.fit());
     this.size.observe(this);
-    if (this._hass) this.refresh();
+    if (!this._hass) return;
+    this.refresh();
+    // What arrived while the page was not there is drawn now.
+    this.update();
   }
 
   disconnectedCallback() {
@@ -204,6 +208,8 @@ export class BrightSidePage extends Base {
       this.plantId = plantId;
       // Of another plant: its switch says nothing about this one.
       this.info = undefined;
+      this.score = undefined;
+      this.failed = null;
       this.evening = undefined;
       this.facades = false;
       this.build();
@@ -367,7 +373,8 @@ export class BrightSidePage extends Base {
   }
 
   update() {
-    if (!this.card || !this.tab) return;
+    // An answer may arrive after the page was left: a tab would start to ask again.
+    if (!this.card || !this.tab || this.isConnected === false) return;
     const { insight, trouble } = this.card;
     const old = NEWER.some((name) => typeof this.card[name] !== 'function');
     const stale = this.card.stale ?? (old ? 'staleUpdated' : null);
