@@ -19,6 +19,8 @@ import { AREAS, SetupTab } from './page-setup.js';
 import { PAGE_STYLE } from './page-style.js';
 import { SolarTab, VIEWS } from './page-solar.js';
 import { pageTextFor } from './page-text.js';
+import { EnergyTab } from './page-energy.js';
+import { hasEnergy } from './page-energy-model.js';
 import { TodayTab } from './page-today.js';
 import { WeatherTab } from './page-weather.js';
 import { html } from './picture.js';
@@ -38,8 +40,8 @@ const AGAIN = 30_000;
 // below which their symbols do not fit beside the name in every language.
 const ONE_COLUMN = 760;
 const SYMBOLS_FIT = 940;
-const TABS = { today: TodayTab, solar: SolarTab, weather: WeatherTab, setup: SetupTab };
-const NAMES = { today: 'tabToday', solar: 'tabSolar', weather: 'tabWeather', setup: 'tabSetup' };
+const TABS = { today: TodayTab, solar: SolarTab, energy: EnergyTab, weather: WeatherTab, setup: SetupTab };
+const NAMES = { today: 'tabToday', solar: 'tabSolar', energy: 'tabEnergy', weather: 'tabWeather', setup: 'tabSetup' };
 // What can stand after the name of a tab: the areas of the setup, the views of Solar.
 const PARTS = { setup: AREAS, solar: VIEWS };
 // Addresses from before Solar was one tab; people have bookmarks.
@@ -88,6 +90,9 @@ export class BrightSidePage extends Base {
   quips = false;
   // Whether the plant has a facade, and with it the tab Weather.
   facades = false;
+  // What `bright_side/energy` last answered, for the tab Energy and the setup:
+  // undefined without an answer yet, null with an integration that has no such command.
+  energy = undefined;
   // How often everything was read anew: what failed is asked for again then.
   round = 0;
   number = (value, digits) => numberIn(this.hass, value, digits);
@@ -200,6 +205,7 @@ export class BrightSidePage extends Base {
       this.score = undefined;
       this.failed = null;
       this.evening = undefined;
+      this.energy = undefined;
       this.facades = false;
       this.build();
       this.refresh();
@@ -286,8 +292,10 @@ export class BrightSidePage extends Base {
   showTabs() {
     if (!this.nav || !this.tab) return;
     const { words, count } = this;
-    const shown = (tab) => (tab !== 'setup' || this.admin) && (tab !== 'weather' || this.facades);
-    keep(this.nav, [this.tab, this.plantId, this.admin, count, this.facades, this._route?.prefix], () =>
+    // The tab Energy is there with the first sensor for it; also while it is open and not answered yet.
+    const energy = hasEnergy(this.energy?.set) || (this.tab === 'energy' && this.energy === undefined);
+    const shown = (tab) => (tab !== 'setup' || this.admin) && (tab !== 'weather' || this.facades) && (tab !== 'energy' || energy);
+    keep(this.nav, [this.tab, this.plantId, this.admin, count, this.facades, energy, this._route?.prefix], () =>
       Object.keys(TABS).filter(shown).map((tab) => {
         const name = words(NAMES[tab]);
         const link = this.go(this.address(tab), '', tab);
@@ -330,8 +338,9 @@ export class BrightSidePage extends Base {
     const { plantId } = this;
     clearTimeout(this.soon);
     const day = dateIn(Date.now(), this._hass.config?.time_zone);
-    const [evening, ...answers] = await Promise.allSettled([
+    const [evening, energy, ...answers] = await Promise.allSettled([
       within(loadEvening(this._hass, plantId, day)),
+      within(ask(this._hass, 'energy', plantId)),
       ...['page', 'score'].map((what) => within(ask(this._hass, what, plantId))),
     ]);
     this.asking = false;
@@ -340,6 +349,9 @@ export class BrightSidePage extends Base {
       const lost = answers.find((a) => a.reason)?.reason;
       // What was there stays; the tabs say what is missing, and why.
       if (info.value) this.info = info.value;
+      // Apart from the others: an integration without it is no failure of the page.
+      if (energy.value?.set) this.energy = energy.value;
+      else if (energy.reason?.code === 'unknown_command') this.energy = null;
       if (score.value) this.score = score.value;
       // Without an answer there is no curve, and the page says nothing about it.
       if (evening.status === 'fulfilled') this.evening = { day, hours: evening.value };
@@ -393,6 +405,8 @@ export class BrightSidePage extends Base {
     if (!insight) return void this.showTrouble(trouble);
     // A bookmark of Weather for a plant that has no facade (any more).
     if (this.tab === 'weather' && !this.facades) return void this.leaveFor(this.address('today'));
+    // And one of Energy for a plant without a sensor for it.
+    if (this.tab === 'energy' && this.energy !== undefined && !hasEnergy(this.energy?.set)) return void this.leaveFor(this.address('today'));
     // After midnight the curve is that of yesterday.
     if (this.evening && this.evening.day !== dateIn(Date.now(), this._hass.config?.time_zone) && !this.asking) this.refresh();
     if (!this.tabs.has(this.tab)) this.tabs.set(this.tab, new TABS[this.tab](this));

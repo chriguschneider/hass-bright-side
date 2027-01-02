@@ -260,3 +260,19 @@ before is now recorded and drawn, and *Estimated this morning* left *Today*
 (ADR-0014 replaces *The morning's forecast is a number*). Weather source and
 station are chosen under *Setup* (amendment #152), not under *Devices &
 services*. Decided by: owner (#165).
+
+## Amendment 2027-01-02 (tab Energy, #159)
+
+The tabs are *Today*, *Solar*, *Energy*, *Weather* and *Setup*, the new one at
+`/bright-side/energy`, with its area of the setup at `/bright-side/setup/energy`.
+
+- It is there with the first sensor for house, grid or battery, for everybody
+  who may read the page. `bright_side/page` says nothing about it: the page asks
+  `bright_side/energy` beside it, and an integration without that command has no
+  tab and is no failure.
+- It reads that one command and nothing else (ADR-0015). Past days are sums, so
+  they have no picture by the hour.
+- The setup shows what is set and leads to the options of Home Assistant; there
+  is no form of its own.
+
+Decided by: owner (#159).

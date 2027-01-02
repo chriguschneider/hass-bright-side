@@ -212,7 +212,7 @@ custom_components/bright_side/
 │   ├── format.js        # numbers and times of the person who looks
 │   ├── text.js          # English and German
 │   ├── bright-side-page.js         # the page: tabs, addresses, the card on it
-│   ├── page-today.js / page-solar.js / page-weather.js / page-setup.js  # one tab each
+│   ├── page-today.js / page-solar.js / page-energy.js / page-weather.js / page-setup.js  # one tab each
 │   ├── page-panels.js / page-shade.js / page-forecast.js  # the views of page-solar.js: Yield, Shade, Forecast
 │   ├── page-paged.js    # what the views with periods share: paging, reading, the box of bars
 │   ├── page-arrange.js  # the area of the setup that arranges the house
@@ -222,6 +222,7 @@ custom_components/bright_side/
 │   ├── page-house.js    # the house with one value per panel
 │   ├── page-panel-box.js  # everything about one panel, under Shade and Yield
 │   ├── page-review.js / page-periods.js / page-course.js / page-sky.js  # what the tabs show, pure
+│   ├── page-energy-model.js / page-energy-setup.js  # what Energy and its area of the setup say, pure
 │   └── page-parts.js / page-day.js / page-form.js / page-style.js / page-text.js  # boxes, the chart of a day, form, looks, texts
 ├── brand/               # icon.png, icon@2x.png
 ├── strings.json / translations/

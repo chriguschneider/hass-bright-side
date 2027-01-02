@@ -9,14 +9,16 @@
 import { isArranged } from './config.js';
 import { saveOptions } from './flow.js';
 import { icon } from './icons.js';
+import { namesOf } from './page-energy.js';
+import { energyRows, groupsOf } from './page-energy-setup.js';
 import { Arrange, isDrafted } from './page-arrange.js';
 import { HistoryArea } from './page-history.js';
 import { InputState, SOURCES, StationArea, WeatherArea } from './page-inputs.js';
-import { arrow, box, keep, lines, rows, SETTINGS, toggle, wayBack } from './page-parts.js';
+import { arrow, box, failure, keep, lines, rows, SETTINGS, shapes, toggle, wayBack } from './page-parts.js';
 import { html, svg } from './picture.js';
 
 /** The areas in the order of all pages of this family: what it is about first. */
-export const AREAS = { arrange: 'house', surfaces: 'panels', weather: 'weather', station: 'station', history: 'history' };
+export const AREAS = { arrange: 'house', surfaces: 'panels', weather: 'weather', station: 'station', energy: 'energy', history: 'history' };
 
 // How long the sheet laughs before its text is blacked out, in milliseconds.
 const LAUGH = 800;
@@ -117,6 +119,7 @@ export class SetupTab {
       this.fillList(insight.plant);
     } else if (this.parts[area]) this.parts[area].update();
     else if (area === 'surfaces') this.fillSurfaces(insight.plant);
+    else if (area === 'energy') this.fillEnergy();
   }
 
   /** Somebody goes to another tab, or the page goes away. */
@@ -155,6 +158,12 @@ export class SetupTab {
         .filter(([count]) => count).map(([count, key]) => words(count === 1 ? key : `${key}s`, { count })).join(', '),
       weather: () => (!info ? '' : source ?? words('notChosen')),
       station: () => (!info ? '' : words(info.station ? 'chosen' : 'notChosen')),
+      energy: () => {
+        const { energy } = this.page;
+        if (!energy) return '';
+        const parts = groupsOf(energy.set);
+        return parts.length ? namesOf(this.page, parts) : words('notChosen');
+      },
       history: () => this.parts.history.since,
     }[area]();
   }
@@ -168,6 +177,25 @@ export class SetupTab {
       row.append(html('i', { className: 'round' }, icon(AREAS[area])), lines(words(`${area}Title`), text), arrow());
       return row;
     }));
+  }
+
+  /** What is set for house, grid, battery and prices, and the way to change it. */
+  fillEnergy() {
+    const { words, go, energy, failed } = this.page;
+    const shown = energy ? [energy.set, energy.missing, energy.late, energy.statistics] : [energy === null, failed];
+    keep(this.inside, shown, () => {
+      if (energy === null) return [box(words('energyTitle'), html('p', { textContent: words('needsRestart') }))];
+      if (!energy) {
+        return [box(words('energyTitle'), failed
+          ? failure(words, { what: words('noInfo'), why: failed, retry: () => this.page.refresh() })
+          : shapes(words, ['100%', '160px']))];
+      }
+      return [html('section', { className: 'box' },
+        html('p', { className: 'muted', textContent: words('energyText') }),
+        rows(energyRows(this.page, energy)),
+        html('p', { className: 'small muted note-line', textContent: words('energyHow') }),
+        go(SETTINGS, words('openSettings'), 'settings', 'button main'))];
+    });
   }
 
   /** The roofs and the facades as they are, and the way to where they are set up. */

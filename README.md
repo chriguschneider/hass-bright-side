@@ -197,8 +197,9 @@ Illuminance in lux cannot be converted to W/m² well enough for this check.
 
 ### House, grid, battery and prices
 
-Optional, and **not shown yet**: the page that uses it follows. What you set now is
-already measured and kept, so there is something to see from the first day.
+Optional. The tab *Energy* of the [page in the sidebar](#page-in-the-sidebar)
+shows it, and from the day you set it up Bright Side keeps what your house used,
+where that came from and what it cost.
 
 Open *Configure* on the integration page and switch on *Go on to house, grid,
 battery and prices*. Four short steps follow, and every field may stay empty:
@@ -356,6 +357,8 @@ Card and page follow the light or dark theme by themselves. A theme can set its 
 | `bright-side-panel-color` | Panels, and in lighter tones all that rests | `#44739E` |
 | `bright-side-panel-text-color` | Numbers on the panels | `#FFFFFF` |
 | `bright-side-yield-color` | Bar in a panel | `#FF9800` |
+| `bright-side-battery-color` | On the page the power of the battery | `#44739E` |
+| `bright-side-grid-color` | On the page the power of the grid, and the buying price | `#90A0AB` |
 | `bright-side-light-color` | Day so far, energy, facades in the sun | `#FF9800` |
 | `bright-side-sun-color` | The sun | `#FFD700` |
 | `bright-side-sun-ring-color` | The ring around it | `#FF9800` |
@@ -419,6 +422,17 @@ only administrators can change something.
   covers the last 30 days: how far off on average, how many days were within
   25 %, how many more than 25 % off, which do not count and why, and the
   tendency. Recalculated days never count there.
+- **Energy** is there with the first sensor for house, grid or battery (see
+  [House, grid, battery and prices](#house-grid-battery-and-prices)). It pages
+  through days, weeks, months and years like *Yield*. It says which share of the
+  power was home-made, from sun and battery, and how much came from the grid;
+  what the house used, beside what is usual on that weekday; how full the battery
+  is, when it is full and how long it lasts; the prices by the hour when one of
+  them is a sensor; and what the plant earned and saved, what it still owes and
+  about when it is paid off. Today is shown by the hour, with what is expected
+  until midnight in pale. Of past days only the sums are kept. A box without its
+  sensors is not there, and one line tells an administrator what would add one.
+  The page only reads.
 - **Weather** is there when the plant has a facade. One box per facade shows the
   direct sun on it now, its hours of today and one sentence: shade now, shade
   later today from about when to when, or leave it open. *Shade now* is what the
@@ -438,8 +452,9 @@ only administrators can change something.
   set and says how it is. *Arrange the house* puts panels, dormers and chimneys in their place
   and adds facades, for the page and for every card that has no arrangement of its
   own. *Weather forecast* and *Check against a station* are chosen there and saved
-  at once; before Open-Meteo is chosen, a question says what is sent. Surfaces and
-  facades lead to the settings of the integration. Beside it you can take the page out of the sidebar again.
+  at once; before Open-Meteo is chosen, a question says what is sent. Surfaces,
+  facades and *House, grid, battery and prices*, which says what is set and what
+  has no value, lead to the settings of the integration. Beside it you can take the page out of the sidebar again.
 - **Setup → History** fetches older days, back to 1 January of the year before
   last, as far as the statistics of Home Assistant go. *Only from Home
   Assistant* starts at once and nothing leaves the house. *Fetch with old
