@@ -28,7 +28,8 @@
     },
     "error": {
       "curtailment_incomplete": "Ladestand, PV-Eingang und Ausgang des Wechselrichters alle drei ausfüllen oder alle drei leer lassen.",
-      "summer_states_missing": "Angeben, welche Zustände der Jahreszeit Sommer bedeuten."
+      "summer_states_missing": "Angeben, welche Zustände der Jahreszeit Sommer bedeuten.",
+      "station_unit": "Dieser Sensor misst nicht in W/m². Die Kontrolle braucht die Globalstrahlung in W/m²; die Helligkeit eines Lichtsensors in Lux lässt sich nicht genau genug umrechnen."
     },
     "abort": {
       "single_instance_allowed": "Bereits eingerichtet. Nur eine Einrichtung ist möglich."
@@ -80,7 +81,8 @@
     },
     "error": {
       "curtailment_incomplete": "Ladestand, PV-Eingang und Ausgang des Wechselrichters alle drei ausfüllen oder alle drei leer lassen.",
-      "summer_states_missing": "Angeben, welche Zustände der Jahreszeit Sommer bedeuten."
+      "summer_states_missing": "Angeben, welche Zustände der Jahreszeit Sommer bedeuten.",
+      "station_unit": "Dieser Sensor misst nicht in W/m². Die Kontrolle braucht die Globalstrahlung in W/m²; die Helligkeit eines Lichtsensors in Lux lässt sich nicht genau genug umrechnen."
     }
   },
   "config_subentries": {

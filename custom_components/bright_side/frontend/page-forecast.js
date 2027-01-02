@@ -7,7 +7,7 @@ import { clockIn } from './format.js';
 import { hitsOf, hoursOf, litHours } from './page-course.js';
 import { courseIn, dateIn, DayChart, isChosen } from './page-day.js';
 import { Course, PagedView } from './page-paged.js';
-import { box, empty, failure, keep, SETTINGS } from './page-parts.js';
+import { box, empty, failure, keep } from './page-parts.js';
 import { dayRange, loadDayOf, measuredOf, totalOf } from './page-periods.js';
 import { html, quipped } from './picture.js';
 
@@ -53,10 +53,10 @@ export class ForecastTab extends PagedView {
   }
 
   show() {
-    const { words, admin, go, score, failed: unread } = this.page;
+    const { words, admin, go, plantId, score, failed: unread } = this.page;
     const chosen = isChosen(this.page);
     keep(this.noSource, [chosen, admin], () => (chosen ? [] : [
-      empty(words(admin ? 'noSource' : 'noSourceAsk'), admin ? go(SETTINGS, words('openSettings'), 'settings', 'button main') : null)]));
+      empty(words(admin ? 'noSource' : 'noSourceAsk'), admin ? go(this.page.address('setup', plantId, 'weather'), words('chooseSource'), 'source', 'button main') : null)]));
 
     const { period, today, key } = this.chosen();
     this.period.show(period, this.nameOf(period));

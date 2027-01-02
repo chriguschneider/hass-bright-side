@@ -222,3 +222,30 @@ as the reason, each with what can be done about it. Before three days count, and
 with an integration that does not send the list, there is no verdict. A single
 panel has none and no box for it. What the page still judges by itself is the
 present: whether any sensor reports at all. Decided by: owner.
+
+## Amendment 2027-01-02 (weather source and station, #152)
+
+*Setup* chooses the weather source and the station (`page-inputs.js`), through the
+options dialog like the switches. Surfaces and facades still lead to Home
+Assistant.
+
+- **The dialog is also how the page reads.** `bright_side/page` names neither the
+  weather entity nor the station, and that stays. An administrator's page opens the
+  options dialog, reads the values of its forms and closes it. Nothing is stored,
+  as the last form is never answered.
+- **All forms or nothing.** Every form gets its own values, and Home Assistant
+  stores after the last one. A dialog that fails in between is closed.
+- **Nobody is overwritten silently.** What is sent is compared with what the dialog
+  says now. If that is not what the page showed, nothing is sent and the page shows
+  the new value.
+- **The words of the dialog are the words of the page** for errors: the page takes
+  them from the translations of the integration.
+- **A station must measure in W/m²** (ADR-0010). The selector only filters its own
+  list, so the flow checks the unit when a station is chosen. One that is stored
+  already does not block the other options.
+- **A source is suggested, never chosen** (ADR-0005), and Open-Meteo is chosen only
+  after a question that says what is sent (ADR-0006).
+- *Data*, whether the inputs deliver, is at the top of *Setup* and not on *Today*
+  any more: what needs somebody is under *Needs you*.
+
+Decided by: owner (#152).

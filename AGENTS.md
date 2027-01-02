@@ -207,6 +207,7 @@ custom_components/bright_side/
 │   ├── page-panels.js / page-forecast.js / page-shade.js  # the views of Solar: Yield, Forecast, Shade
 │   ├── page-arrange.js  # the area of the setup that arranges the house
 │   ├── page-history.js  # the area of the setup that fetches older days
+│   ├── page-inputs.js   # weather source, station, and whether the inputs deliver
 │   ├── page-bars.js / page-calendar.js  # the bars, and day to year with paging
 │   ├── page-house.js    # the house with one value per panel
 │   ├── page-panel-box.js  # everything about one panel, under Shade and Yield
