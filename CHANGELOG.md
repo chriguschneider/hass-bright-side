@@ -16,6 +16,7 @@ release notes.
 
 ### Changed
 
+- **The card marks a panel in orange only when it has been weak for days,** as the *Weak panel* sensor says. A panel that delivers less than its neighbours for a while, for example in the morning shadow of a chimney, is no longer marked: its pop-up says so in neutral words. Without the *Weak panel* sensor the card on a dashboard shows no orange corner. The page also marks the panels listed under *Needs you*.
 - **The page has three tabs: *Today*, *Solar* and *Setup*.** The former tabs *Panels*, *Shade* and *Forecast* are now the views *Yield*, *Shade* and *Forecast* of *Solar*, and show the same as before. Bookmarks of the old addresses still work.
 - **The house on *Today* shows your roofs instead of every single panel.** Each surface has one field with its name, its energy of today and a bar: how much of what the whole day should bring is there already. The bar needs a weather forecast. When panels of a surface are listed under *Needs you*, their number is in its corner, and pointing at one lights up the other. Tap a surface to see its panels under *Solar → Yield*. The card on a dashboard stays as it was, with every panel.
 

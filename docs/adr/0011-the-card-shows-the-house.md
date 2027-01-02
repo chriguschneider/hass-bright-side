@@ -102,7 +102,10 @@ is a red line with a dot. So hatching is not free for anything else:
 
 - A panel in a **known shade** is darker and has a small shade symbol.
 - A **weak** panel keeps its colour and gets a small orange triangle in its top
-  corner. It has no frame: a frame would say that it was chosen.
+  corner. It has no frame: a frame would say that it was chosen. Weak is what
+  the sensor for weak panels (ADR-0004) or the list of the page (ADR-0012)
+  names, never a difference of one moment: a panel in the shadow of a chimney
+  for an hour is healthy. That difference is said in neutral words.
 - A panel or facade whose sensor reports nothing in the light is hatched. At
   night nothing is missing, and neither in a quarter of an hour with the sun below
   5° or with next to nothing expected: inverters sleep then, and the chart stays

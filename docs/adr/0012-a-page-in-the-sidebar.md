@@ -144,10 +144,11 @@ would have been a second way to write the same thing.
   saves another arrangement meanwhile, the page says so, and *Save* asks before it
   takes the place of that one.
 
-**The verdict looks at the whole day** (`page-review.js`). The card marks a
-panel that is weak at this moment, which a cloud can do. The page asks for half
-an hour of it, in quarters of an hour in which the best panel of the surface
-delivers at least 50 W. What the card marks right now is listed as well. A
+**The verdict looks at the whole day** (`page-review.js`). A panel can be weak
+for a moment because of a cloud. The page asks for half an hour of it, in
+quarters of an hour in which the best panel of the surface delivers at least
+50 W. A panel that is weak right now is listed as well, and the card on the
+page marks what is listed. A
 shade that is known is no reason, and neither is one right beside a known one,
 because a shadow does not end where the grid of the map does.
 

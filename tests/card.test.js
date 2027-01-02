@@ -1,6 +1,6 @@
 // The card in Node: configuration, the values of the day and version sync.
 import { readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrightSideCard, CARD_TAG, CARD_VERSION } from '../custom_components/bright_side/frontend/bright-side-card.js';
 import { validateConfig } from '../custom_components/bright_side/frontend/config.js';
 import {
@@ -623,7 +623,7 @@ describe('pop-ups', () => {
     });
     const weak = card._model({ cell: second.key });
     expect(rows(weak).Shade).toBe('not known yet');
-    expect(weak.note).toMatch(/clearly less/);
+    expect(weak.note).toMatch(/less than its neighbours right now/);
     expect(weak.buttons.map((b) => b.name)).toEqual(['more', 'forget', 'accept']);
 
     const { azimuth, elevation } = sunAt(Date.now(), 51.5, 0);
@@ -794,5 +794,94 @@ describe('one unit for a set of energies', () => {
     expect(written([null, 2])).toEqual(['kWh', null, '2.00']);
     expect(written([null, null])).toEqual(['Wh', null, null]);
     expect(written([])).toEqual(['Wh']);
+  });
+});
+
+describe('the orange corner', () => {
+  const NOON = Date.UTC(2026, 5, 15, 13);
+  const SENSOR = 'binary_sensor.south_weak_panel';
+  const roof = { ...GABLE.surfaces[0], weak_panel: SENSOR };
+  const plant = { ...GABLE, surfaces: [roof, ...GABLE.surfaces.slice(1)] };
+  const cells = cellsOf(plant);
+  // The second panel of the roof is at 20 % of the best one.
+  const low = cells[1];
+  const named = { state: 'on', attributes: { panels: [low.label] } };
+
+  /** The card and what it draws on the low panel: at 13:00, or after sunset. */
+  function look({ sensor, over = false, onPage = false, listed = [], language = 'en', at = null, value = 40 } = {}) {
+    const card = new BrightSideCard();
+    Object.assign(card, {
+      onPage, _config: {}, _words: textFor(language), _at: at,
+      _hass: { states: sensor ? { [SENSOR]: sensor } : {}, config: { latitude: 51.5, longitude: 0, time_zone: 'UTC' } },
+    });
+    card._take(plant);
+    let drawn;
+    card._parts = { picture: { root: { classList: { toggle: vi.fn() } }, setCells: (all) => (drawn = all), setBar: vi.fn() } };
+    card.setWeak(listed);
+    const values = new Map(cells.map((c) => [c.key, c.key === low.key ? value : 200]));
+    card._renderHouse({ time: at ?? NOON, up: !over, over, ahead: at > NOON, watts: values, kwh: values, direct: new Map() });
+    return { card, ...drawn.get(low.key) };
+  }
+  const popUp = (card) => {
+    for (const c of cells) card._hass.states[c.power] = { state: c.key === low.key ? '40' : '200', attributes: {} };
+    Object.assign(card, { _day: null, _shading: null, _forecast: {} });
+    card._chart = () => null;
+    return card._model({ cell: low.key });
+  };
+
+  beforeEach(() => vi.useFakeTimers({ now: NOON }));
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    ['en', 'less than its neighbours right now'], ['de', 'gerade weniger als die Nachbarn'],
+  ])('is not there for a difference of the moment, said in neutral words (%s)', (language, words) => {
+    const { card, state, label } = look({ language, sensor: { state: 'off', attributes: { panels: [] } } });
+    expect(state).toBeUndefined();
+    expect(label).toMatch(new RegExp(`: 40\\u00a0W, ${words}$`));
+    const model = popUp(card);
+    expect(model.note.toLowerCase()).toContain(words.toLowerCase());
+    expect(model.mark).toBeNull();
+  });
+
+  it.each([['en', 'weak for days', /for days/], ['de', 'seit Tagen schwach', /Seit Tagen/]])(
+    'is there when the sensor names the panel, and the pop-up says since when (%s)', (language, words, since) => {
+      const { card, state, label } = look({ language, sensor: named });
+      expect(state).toBe('weak');
+      expect(label).toContain(words);
+      const model = popUp(card);
+      expect(model.note).toMatch(since);
+      expect(model.mark).toBe('notice');
+    });
+
+  it.each([
+    ['after sunset', { over: true }], ['at an earlier time', { at: NOON - 3_600_000 }], ['ahead', { at: NOON + 3_600_000 }],
+  ])('stays %s', (_, when) => {
+    expect(look({ sensor: named, ...when }).state).toBe('weak');
+  });
+
+  it('leaves the words of the moment to the present', () => {
+    expect(look({ at: NOON - 3_600_000 }).label).toMatch(/, less than its neighbours$/);
+    expect(look({ at: NOON + 3_600_000 }).label).not.toContain('neighbours');
+  });
+
+  it('gives way to the sign of a sensor that reports nothing', () => {
+    const { state, label } = look({ sensor: named, value: null });
+    expect(state).toBe('unknown');
+    expect(label).toContain('weak for days');
+  });
+
+  it.each([['disabled', undefined], ['unavailable', { state: 'unavailable', attributes: {} }]])(
+    'is not there while the sensor is %s', (_, sensor) => {
+      for (const over of [false, true]) {
+        const { card, state } = look({ sensor, over });
+        expect(state).toBeUndefined();
+        expect(popUp(card).mark).toBeNull();
+      }
+    });
+
+  it.each([[false], [true]])('follows the list of the page, also after sunset: %s', (over) => {
+    expect(look({ onPage: true, listed: [low.key], over }).state).toBe('weak');
+    expect(look({ onPage: true, over }).state).toBeUndefined();
+    expect(look({ listed: [low.key], over }).state).toBeUndefined();
   });
 });

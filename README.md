@@ -236,10 +236,12 @@ of your panels, with the sunny side of the house at the bottom.
 - **The bars around the house** are your facades: the stronger the orange, the
   more directly the sun shines on them. Under clouds they stay pale.
 - **Darker, with a small shade symbol** is a panel in a shade that Bright Side
-  has learned. A **small orange triangle** in its top corner marks one that
-  delivers less than two thirds of the best panel of its surface without a known
-  reason. **Hatched** always means that nobody knows: a sensor that reports
-  nothing, a gap in a chart.
+  has learned. A **small orange triangle** in its top corner marks a panel that
+  has been weak for days, as the *Weak panel* sensor of its surface says; on the
+  page also one listed under *Needs you*. A difference of the moment, like the
+  morning shadow of a chimney, is not marked: the pop-up only says that the
+  panel delivers less than its neighbours right now. **Hatched** always means
+  that nobody knows: a sensor that reports nothing, a gap in a chart.
 - **Tap** the numbers at the top, a panel or a facade for its course of the day
   and the details. What was measured is in full colour, what is expected is pale.
 

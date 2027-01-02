@@ -37,7 +37,8 @@ export function bestOf(cells, values) {
 
 /**
  * Panels clearly below the best one of their surface: key -> 'known' when the
- * learned shade explains it, 'weak' when it does not.
+ * learned shade explains it, 'weak' when it does not. Of one moment, that is no
+ * finding about the panel: the card marks one only when it is weak for days.
  *
  * `blocked` is the share of the direct sun that does not arrive, as learned.
  * What is left of the best panel is the least to expect: light of the sky
