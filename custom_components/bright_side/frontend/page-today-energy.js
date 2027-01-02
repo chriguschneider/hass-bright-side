@@ -78,7 +78,7 @@ export function nowBox(page, answer, time = Date.now()) {
     return { tone: row.tone, symbol: SYMBOLS[row.part], name, line, value: row.value === undefined ? null : powerOf(number, row.value) };
   });
   const data = { head, split: model.split, rows };
-  const draw = () => {
+  const draw = (title = words('nowTitle')) => {
     const big = html('p', { className: 'flow' }, icon(head.symbol),
       html('b', { className: 'number', textContent: head.value }), html('span', { className: 'say', textContent: head.text }));
     const split = model.split && html('div', { className: 'split', attributes: { 'aria-hidden': 'true' } }, ...model.split.map(({ tone, share }) => {
@@ -86,7 +86,7 @@ export function nowBox(page, answer, time = Date.now()) {
       part.style.flex = `0 0 ${Number((share * 100).toFixed(2))}%`;
       return part;
     }));
-    return box(words('nowTitle'), big,
+    return box(title, big,
       head.line ? html('p', { className: 'small muted', textContent: head.line }) : null,
       split || null,
       ...rows.map((row) => html('div', { className: 'row' }, html('i', { className: `dot tone-${row.tone}` }), icon(row.symbol),
@@ -178,7 +178,7 @@ export function tilesOf(page, answer, time = Date.now()) {
 }
 
 /** The facades: what to do now, and the sun on the one it is about. */
-function facadeTile(page, time) {
+export function facadeTile(page, time = Date.now()) {
   const { words, number, hass } = page;
   const advised = adviseFacades(page, time);
   const of = (kind) => advised.filter((a) => a.advice.kind === kind);
@@ -201,6 +201,22 @@ function facadeTile(page, time) {
 
 const capital = (said) => said.charAt(0).toUpperCase() + said.slice(1);
 
+/** What a tile shows, in the order it stands there; `leads` says that it leads on. */
+export function tileContent({ words }, tile, leads = true) {
+  const pic = tile.chart
+    // A picture only: the tile is what is pressed.
+    ? html('div', { className: 'pic', attributes: { inert: '', 'aria-hidden': 'true' } },
+      bars({ ...tile.chart, small: true, numbers: false, words }))
+    : null;
+  return [
+    html('span', { className: 'top' }, icon(tile.symbol), html('strong', { textContent: tile.title }), ...(leads ? [icon('more')] : [])),
+    html('span', { className: 'number' }, html('b', { textContent: tile.value }),
+      ...(tile.small ? [' ', html('small', { textContent: tile.small })] : [])),
+    tile.text ? html('span', { className: 'small muted', textContent: tile.text }) : null,
+    pic,
+  ].filter(Boolean);
+}
+
 /** A tile is a link to its tab, with a name that says so. */
 export function tileLink(page, tile) {
   const { words } = page;
@@ -208,17 +224,6 @@ export function tileLink(page, tile) {
   const value = [tile.value, tile.small].filter(Boolean).join(' ');
   const link = page.go(page.address(tile.tab), '', `tile-${tile.key}`, 'box tile');
   link.setAttribute('aria-label', words('tileLink', { title: tile.title, value, text: tile.text ? sentences(capital(tile.text)) : '', tab }));
-  const pic = tile.chart
-    // A picture only: the tile is what is pressed.
-    ? html('div', { className: 'pic', attributes: { inert: '', 'aria-hidden': 'true' } },
-      bars({ ...tile.chart, small: true, numbers: false, words }))
-    : null;
-  link.append(...[
-    html('span', { className: 'top' }, icon(tile.symbol), html('strong', { textContent: tile.title }), icon('more')),
-    html('span', { className: 'number' }, html('b', { textContent: tile.value }),
-      ...(tile.small ? [' ', html('small', { textContent: tile.small })] : [])),
-    tile.text ? html('span', { className: 'small muted', textContent: tile.text }) : null,
-    pic,
-  ].filter(Boolean));
+  link.append(...tileContent(page, tile));
   return link;
 }

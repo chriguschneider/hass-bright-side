@@ -7,6 +7,7 @@
 
 import { CHART_STYLE } from './chart.js';
 import { COLORS, DARK_COLORS, PAGE_COLORS, PAGE_DARK_COLORS } from './colors.js';
+import { BOX_STYLE, LIST_STYLE, NOW_STYLE, ROW_STYLE, STAT_STYLE, TEXT_STYLE, TILE_STYLE } from './box-style.js';
 import { LOOK } from './look.js';
 import { BARS_STYLE } from './page-bars.js';
 import { PERIOD_STYLE } from './page-calendar.js';
@@ -42,11 +43,7 @@ export const PAGE_STYLE = `
   ${BARS_STYLE}
   ${PERIOD_STYLE}
   [hidden] { display: none !important; }
-  h1, h2, h3, p, dl, dd { margin: 0; }
-  h1, h2 { font-size: 18px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; outline: none; }
-  strong { font-weight: 600; }
-  small, .small { font-size: 13px; }
-  .muted, small { color: var(--secondary-text-color); }
+${TEXT_STYLE}
 
   /* Around the tabs */
   header { position: sticky; top: var(--bs-edge-top); box-shadow: 0 calc(-1 * var(--bs-edge-top)) var(--primary-background-color); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
@@ -101,14 +98,7 @@ export const PAGE_STYLE = `
   :is(.side, .stack, .needs) > :empty { display: none; }
   .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--bs-gap); }
 
-  .box { box-sizing: border-box; min-width: 0; padding: 16px; border: 1px solid var(--divider-color); border-radius: 16px;
-    background: var(--card-background-color); }
-  .box > h2, .top { margin-bottom: 8px; }
-  .top { display: flex; align-items: baseline; gap: 8px 16px; }
-  .top h2 { flex: 1; min-width: 0; }
-  .value { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .box > .button { margin-top: 16px; }
-  .box > .failure:not(:last-child) { margin-bottom: 16px; }
+${BOX_STYLE}
   @media (hover: hover) {
     .menu:hover, .tabs a:not([aria-selected='true']):hover, .panel-row:hover, :is(a, button).row:hover { background: var(--bs-soft); }
     :host(.below) .tabs a:hover { background: none; }
@@ -119,14 +109,7 @@ export const PAGE_STYLE = `
   main :is(a, button, select, .plot, .area, .note, .panel-box) { scroll-margin: calc(72px + ${covered('top')}) 0 calc(8px + var(--bs-below)); }
   .needs > .note { padding: 0 4px; }
 
-  /* Mark, two lines, and a value, a button or an arrow */
-  .row { display: flex; align-items: center; gap: 12px; box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 0;
-    border-top: 1px solid var(--divider-color); color: inherit; text-decoration: none; }
-  .row:first-child, h2 + .row { border-top: 0; }
-  .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  .text :is(strong, small) { display: block; }
-  .row > .symbol:last-child { color: var(--secondary-text-color); }
-  .round { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--bs-soft); }
+${ROW_STYLE}
 
   /* How something is */
   .status { display: flex; align-items: center; gap: 16px; min-width: 0; padding: 16px; border-radius: 16px; background: var(--bs-soft); }
@@ -144,12 +127,7 @@ export const PAGE_STYLE = `
   .empty > .button { margin: 0; }
   .empty > .buttons { justify-content: center; margin: 0; }
 
-  dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--divider-color); }
-  dl > div:first-child { border-top: 0; }
-  .box > dl:last-child > div:last-child { padding-bottom: 0; }
-  dd { text-align: end; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .muted + dl { margin-top: 8px; }
-  .day-chart + dl { margin-top: 12px; border-top: 1px solid var(--divider-color); }
+${LIST_STYLE}
 
   /* Forecast: the period beside how good the forecast was, below it on a phone. */
   .forecast { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--bs-gap); }
@@ -160,12 +138,7 @@ export const PAGE_STYLE = `
   .accuracy .stat { margin: 8px 0; }
   .accuracy dt small { display: block; white-space: pre-line; }
 
-  /* The number of a day, or of the picked hour, and the sentence below it */
-  .stat { font-variant-numeric: tabular-nums; }
-  .stat .number { display: block; text-align: start; font-size: 32px; font-weight: 600; line-height: 1.1; }
-  .stat .say { display: block; min-height: 1.4em; font-size: 13px; color: var(--secondary-text-color); }
-  /* A picked hour says more: its room is kept, so that the chart stays where it is. */
-  :host(.small) .stat .say { min-height: 2.8em; }
+${STAT_STYLE}
 
   /* Beside states, never instead of them */
   .quip { color: var(--secondary-text-color); font-weight: 400; white-space: nowrap; }
@@ -183,19 +156,7 @@ export const PAGE_STYLE = `
   .look.spot { background: var(--bs-soft); box-shadow: inset 0 0 0 2px var(--bs-notice); border-radius: 8px; }
   @media (hover: none) { .look { cursor: pointer; } }
 
-  /* Now: the big number, how it divides, and a row for every part */
-  .flow { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
-  .flow .symbol { align-self: center; width: 28px; height: 28px; color: var(--bs-sun); }
-  .flow .number { font-size: 32px; font-weight: 600; line-height: 1.1; }
-  .flow .say { font-size: 13px; color: var(--secondary-text-color); }
-  .split { display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden; margin: 12px 0 8px; background: var(--bs-soft); }
-  .split i, .dot { background: var(--tone); }
-  .dot { flex: none; width: 10px; height: 10px; border-radius: 3px; }
-  .tone-sun { --tone: var(--bs-sun); }
-  .tone-battery { --tone: var(--bs-battery); }
-  .tone-grid { --tone: var(--bs-grid); }
-  .row > .value:last-child { text-align: end; }
-  .flow + .row { margin-top: 8px; }
+${NOW_STYLE}
   .left { cursor: auto; }
 
   /* Tiles: boxes that lead on, three in a row where there is room. */
@@ -203,17 +164,7 @@ export const PAGE_STYLE = `
   .with-card .today { display: contents; }
   .with-card .tiles { grid-column: 1 / -1; }
   .today { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--bs-gap); }
-  .tile { display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; }
-  .tile .top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-  .tile .top strong { flex: 1; min-width: 0; }
-  .tile .top .symbol:last-child { color: var(--secondary-text-color); }
-  .tile .number { font-size: 32px; font-weight: 600; line-height: 1.2; text-align: start; white-space: normal; }
-  .tile .number b { font-weight: 600; }
-  .tile .number small { font-size: 13px; font-weight: 400; color: var(--secondary-text-color); }
-  .tile .pic { margin-top: auto; pointer-events: none; }
-  .tile .bars .scale, .tile .bars .bar-legend { display: none; }
-  @media (hover: hover) { a.tile:hover { background: var(--bs-soft); } }
-  a.tile:focus-visible { outline: 2px solid var(--bs-act-text); outline-offset: 2px; }
+${TILE_STYLE}
 
   /* Panels */
   .bar-above { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }

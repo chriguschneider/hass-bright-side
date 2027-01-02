@@ -7,8 +7,8 @@ import { reasonOf } from './changes.js';
 import { languageOf } from './format.js';
 import { mark } from './icons.js';
 import { hasEnergy } from './page-energy-model.js';
-import { courseIn, DayChart, isChosen } from './page-day.js';
-import { box, button, keep, lines, outcome, rows } from './page-parts.js';
+import { DayChart, fillDayBox } from './page-day.js';
+import { box, button, keep, lines, outcome } from './page-parts.js';
 import { verdictOf } from './page-review.js';
 import { moneyOf } from './page-energy.js';
 import { nowBox, tileLink, tilesOf } from './page-today-energy.js';
@@ -293,15 +293,6 @@ export class TodayTab {
   }
 
   fillDay() {
-    const { page } = this;
-    const { words, number, insight } = page;
-    const { day, values: { tomorrow } } = insight;
-    const chosen = isChosen(page);
-    this.chart.update(page);
-    const pairs = !chosen || tomorrow === null ? [] : [[words('rowTomorrow'), words('about', { value: `${number(tomorrow, 1)}\u00a0kWh` })]];
-    const state = [this.chart.model.entries.length > 0, insight.settled, Boolean(day)];
-    keep(this.day, [pairs, state], () => [box(words('dayTitle'),
-      ...courseIn(page, 'today', this.chart),
-      pairs.length ? rows(pairs) : null)]);
+    fillDayBox(this.page, this.chart, this.day);
   }
 }

@@ -9,6 +9,10 @@ release notes.
 
 ## [Unreleased]
 
+### Added
+
+- You can now put single boxes of *Today* on your own dashboard: power right now, consumption, where the power comes from, battery, facades, money or the course of the day. Pick *Bright Side tile* in the card picker. With the page in the sidebar, a tap takes you to the matching tab.
+
 ## [v0.1.0-beta.6] — 2027-01-02
 
 ![The page with an invented house. On top, on a computer: what the sun gives right now, where it goes, and tiles for the house, the battery, the facades and the money. Below, three phones: a suggestion to sell from the battery this evening, the prices of today with the known hours in pale, and a year of where the power came from.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/beta-6.png)

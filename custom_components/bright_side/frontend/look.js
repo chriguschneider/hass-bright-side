@@ -3,11 +3,23 @@
 // are those of all extensions of this family (docs/home-assistant-design in
 // https://github.com/chriguschneider/repo-standard); their values are copied here.
 
+import { DARK_COLORS } from './colors.js';
 import { icon, mark } from './icons.js';
 import { html } from './picture.js';
 
 // Seconds in which nothing is said about loading.
 const PATIENCE = '1s';
+
+/** The frame of a card on a dashboard, in either look. */
+export const FRAME_STYLE = `
+  /* On a page of its own nobody may have loaded the card of Home Assistant. */
+  ha-card:not(:defined) { display: block; background: var(--ha-card-background, var(--card-background-color, #fff));
+    border: 1px solid var(--divider-color); border-radius: var(--ha-card-border-radius, 12px); }
+  ha-card.dark {${DARK_COLORS} }
+  ha-card.home-assistant { --bs-block: color-mix(in srgb, var(--bs-panel) 8%, transparent);
+    --bs-line: color-mix(in srgb, var(--bs-panel) 45%, transparent); }
+  /* The page gives it the corners and the edge of the boxes beside it. */
+  ha-card.bubble { border: var(--bs-edge, 0); border-radius: var(--bs-corner, 32px); }`;
 
 export const LOOK = `
   .symbol { flex: none; display: block; width: 20px; height: 20px; fill: currentColor; }

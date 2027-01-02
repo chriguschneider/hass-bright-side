@@ -17,6 +17,13 @@ are asked now and then, not every day. As cards they would have to be found,
 placed and sized by every owner. Home Assistant offers custom panels for this
 (`panel_custom`), so nothing is patched.
 
+Added with #180: single boxes of *Today* are also cards for a dashboard
+(`custom:bright-side-tile-card`), for whoever wants one of them beside other
+cards. They are drawn by the code of the page, take the colours of the theme and
+lead to the page when it is in the sidebar. The cards of one plant share their
+questions, at most once a minute and none while the window is hidden. The other
+tabs stay on the page.
+
 **Off by default.** The sidebar belongs to the owner, and everybody in the
 house sees it. The option *Show in the sidebar* adds the page, and unloading or
 removing the entry takes it away. Neither needs a restart. When the address
