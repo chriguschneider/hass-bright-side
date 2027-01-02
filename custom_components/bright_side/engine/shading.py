@@ -37,6 +37,8 @@ class _Bin:
     total: float = 0.0
     count: int = 0
     history: list[float] = field(default_factory=list)
+    # The owner called this shade normal; the past does not overrule that.
+    accepted: bool = False
 
     def add(self, day: str, value: float, weight: int = 1) -> None:
         if day != self.day:
@@ -81,10 +83,13 @@ class ShadingMap:
         """Put the days of ``past`` before the ones known here.
 
         They only fill the places that are free: what is known here is newer
-        and stays, the running day included.
+        and stays, the running day included. A bin the owner has accepted takes
+        nothing at all.
         """
         for key, earlier in past._bins.items():
             known = self._bins.setdefault(key, _Bin())
+            if known.accepted:
+                continue
             known.history = [*earlier.days(), *known.history][-KEEP_DAYS:]
         self._gain = None
 
@@ -118,12 +123,14 @@ class ShadingMap:
         For shade the owner knows about, so that it does not have to come back
         a second day before it counts. It is stored as the days that are
         needed, in place of the ones before; the days that follow outvote it
-        like any other. False when nothing was measured here today.
+        like any other. The past (``add_past``) does not: the bin keeps a mark.
+        False when nothing was measured here today.
         """
         known = self._bins.get(bin_key(sun))
         if known is None or known.day != day or not known.count:
             return False
         known.history = [known.total / known.count] * MIN_DAYS
+        known.accepted = True
         self._gain = None
         return True
 
@@ -153,6 +160,8 @@ class ShadingMap:
                 "total": round(b.total, 4),
                 "count": b.count,
                 "history": [round(v, 3) for v in b.history],
+                # Only where set. Earlier versions pass over it.
+                **({"accepted": True} if b.accepted else {}),
             }
             for key, b in self._bins.items()
         }
@@ -167,5 +176,6 @@ class ShadingMap:
                 float(b["total"]),
                 int(b["count"]),
                 [float(v) for v in b["history"]],
+                bool(b.get("accepted", False)),
             )
         return result

@@ -1332,6 +1332,18 @@ async def forget(client, panel: str | None = "1.1", surface: str = "roof") -> No
     assert (await client.receive_json())["success"]
 
 
+async def accept_shade(client, panel: str = "1.1", surface: str = "roof") -> None:
+    await client.send_json_auto_id(
+        {
+            "type": f"{DOMAIN}/shading/accept",
+            "entry_id": "greenwich",
+            "surface": surface,
+            "panel": panel,
+        }
+    )
+    assert (await client.receive_json())["success"]
+
+
 async def test_the_past_teaches_the_shade_once(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,
@@ -1493,6 +1505,60 @@ async def test_learn_again_does_not_bring_the_past_back(
     await fetch_all(hass, config_entry)
     shading = config_entry.runtime_data.coordinator.plant.shading
     assert shading[SHADED].known_bins == 0
+
+
+@pytest.mark.parametrize("when", ["before", "before a restart", "during"])
+async def test_an_accepted_shade_wins_over_the_past(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    query: MagicMock,
+    hass_storage,
+    hass_ws_client: WebSocketGenerator,
+    when: str,
+) -> None:
+    await sunshine(hass, date(2026, 5, 20), TODAY)
+    await set_up(hass, config_entry)
+    # At noon the past knows the first panel as free.
+    shine(hass, NOON, 700, 90, {PANELS[0]: 0.25})
+    await config_entry.runtime_data.coordinator.async_refresh()
+    client = await hass_ws_client(hass)
+
+    async def accept() -> dict[str, list[float]]:
+        await accept_shade(client)
+        return finished_days(config_entry)[SHADED]
+
+    if when != "during":
+        before = await accept()
+    if when == "before a restart":
+        assert await hass.config_entries.async_reload(config_entry.entry_id)
+        await settle(hass)
+    gate = Gate(hass, query)
+    config_entry.runtime_data.history.async_fetch(False)
+    while not gate.shade:
+        await gate.arrived()
+        if when == "during" and gate.shade:
+            before = await accept()
+        gate.let()
+    gate.let(1000)
+    await settle(hass)
+    assert config_entry.runtime_data.history.fetch.finished
+
+    assert before
+    after = finished_days(config_entry)[SHADED]
+    assert {key: after[key] for key in before} == before
+    assert len(after) > 10
+    assert hass_storage[STORE]["data"]["shading"] == maps(config_entry)
+    # Only the accepted bins carry the mark.
+    marked = {key for key, b in maps(config_entry)[SHADED].items() if "accepted" in b}
+    assert marked == set(before)
+
+    assert await hass.config_entries.async_reload(config_entry.entry_id)
+    await settle(hass)
+    stored = hass_storage[STORE]["data"]["shading"][SHADED]
+    assert {key for key, b in stored.items() if "accepted" in b} == marked
+    await forget(client)
+    stored = hass_storage[STORE]["data"]["shading"][SHADED]
+    assert not any("accepted" in b or b["history"] for b in stored.values())
 
 
 @pytest.mark.parametrize(
