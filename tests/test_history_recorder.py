@@ -39,8 +39,11 @@ from custom_components.bright_side.const import (
     SOURCE_METEOSWISS,
     SOURCE_OPEN_METEO,
 )
-from custom_components.bright_side.engine.history import Day
+from custom_components.bright_side.coordinator import IntegrationCoordinator
+from custom_components.bright_side.engine.history import Day, History
 from custom_components.bright_side.engine.score import Day as ScoredDay
+from custom_components.bright_side.engine.shade_history import PastHour, ShadeHistory
+from custom_components.bright_side.engine.shading import ShadingMap
 from custom_components.bright_side.history import (
     QUERY_DAYS,
     _last_readable,
@@ -51,6 +54,7 @@ from custom_components.bright_side.history import (
 
 from .conftest import PANELS, WALL, shine, surface_data
 from .synthetic import LATITUDE, LONGITUDE, NIGHT, NOON, sun
+from .test_engine_shade_history import TREE, past_hour
 from .test_forecast_sensors import sky
 from .test_source_open_meteo_past import DIFFUSE, GLOBAL, NOT_COVERED
 
@@ -122,20 +126,35 @@ async def record(
             starts.append(start)
         start += timedelta(hours=1)
     for sensor, watts in sensors.items():
-        statistics.async_import_statistics(
-            hass,
-            {
-                "source": "recorder",
-                "statistic_id": sensor,
-                "name": None,
-                "unit_of_measurement": unit,
-                "unit_class": "power",
-                "mean_type": StatisticMeanType.ARITHMETIC,
-                "has_sum": False,
-            },
-            [{"start": s, "mean": watts, "min": watts, "max": watts} for s in starts],
-        )
+        keep(hass, sensor, dict.fromkeys(starts, watts), unit)
     await async_wait_recording_done(hass)
+
+
+def keep(
+    hass: HomeAssistant,
+    sensor: str,
+    means: dict[datetime, float],
+    unit: str = "W",
+    unit_class: str | None = "power",
+    above: float = 0,
+) -> None:
+    """Import the hourly means of one sensor; its maximum is ``above`` them."""
+    statistics.async_import_statistics(
+        hass,
+        {
+            "source": "recorder",
+            "statistic_id": sensor,
+            "name": None,
+            "unit_of_measurement": unit,
+            "unit_class": unit_class,
+            "mean_type": StatisticMeanType.ARITHMETIC,
+            "has_sum": False,
+        },
+        [
+            {"start": start, "mean": mean, "min": mean, "max": mean + above}
+            for start, mean in means.items()
+        ],
+    )
 
 
 async def settle(hass: HomeAssistant) -> None:
@@ -507,11 +526,14 @@ class Gate:
         self._real: Callable = query.side_effect
         self._arrived = threading.Semaphore(0)
         self._go = threading.Semaphore(0)
+        # First days of the queries for the energies, and of those for the shade.
         self.starts: list[date] = []
+        self.shade: list[date] = []
         query.side_effect = self._held
 
     def _held(self, *args: Any) -> Any:
-        self.starts.append(dt_util.as_local(args[1]).date())
+        starts = self.shade if "max" in args[-1] else self.starts
+        starts.append(dt_util.as_local(args[1]).date())
         self._arrived.release()
         assert self._go.acquire(timeout=10)
         return self._real(*args)
@@ -580,7 +602,11 @@ async def test_fetch_month_by_month(
     await order(client)
     await settle(hass)
     status = (await ask(client))["fetch"]
-    assert (status["done"], status["finished"], status["error"]) == (30, True, None)
+    # Once more for the shade, from November to June.
+    assert (status["done"], status["of"], status["finished"]) == (38, 38, True)
+    assert status["error"] is None
+    assert gate.shade[0] == date(2025, 11, 10)
+    assert gate.shade == sorted(gate.shade)
     assert gate.starts[0] == date(2026, 4, 1)
     assert measured(config_entry) == span(date(2025, 11, 10), YESTERDAY)
     assert min(gate.starts) == date(2024, 1, 1)
@@ -1075,7 +1101,7 @@ async def test_a_failed_request_ends_the_run_and_the_next_goes_on(
     await settle(hass)
     status = (await ask(client))["fetch"]
     assert (status["running"], status["finished"]) == (False, False)
-    assert (status["error"], status["done"], status["of"]) == (error, 31, 33)
+    assert (status["error"], status["done"], status["of"]) == (error, 34, 36)
     assert len(archive.asked) == 2
     # June stays, and all energies are there.
     assert recalculated(config_entry) == span(date(2026, 6, 1), YESTERDAY)
@@ -1118,7 +1144,7 @@ async def test_stopped_while_it_asks(
     assert recalculated(config_entry) == span(date(2026, 6, 1), YESTERDAY)
     status = (await ask(client))["fetch"]
     assert (status["running"], status["finished"]) == (False, False)
-    assert (status["error"], status["done"]) == (None, 31)
+    assert (status["error"], status["done"]) == (None, 34)
 
 
 async def test_the_last_call_decides_about_the_forecasts(
@@ -1143,7 +1169,7 @@ async def test_the_last_call_decides_about_the_forecasts(
     await settle(hass)
     assert len(archive.asked) == 1
     status = (await ask(client))["fetch"]
-    assert (status["done"], status["of"], status["finished"]) == (31, 31, True)
+    assert (status["done"], status["of"], status["finished"]) == (34, 34, True)
 
 
 async def test_unloaded_while_it_calculates(
@@ -1242,3 +1268,550 @@ async def test_a_local_month_in_days_of_utc(
     await hass.config.async_set_time_zone(zone)
     days = _utc_days(date(2026, 6, 1), date(2026, 6, 30), latitude, longitude)
     assert tuple(map(str, days)) == asked
+
+
+# --- Shade from the same statistics -----------------------------------------
+
+STORE = f"{DOMAIN}.greenwich"
+SHADED = PANELS[0]
+EVERYTHING = {*PANELS, "back", "wall"}
+# Mid-morning in June: the tree of the invented past stands before the sun.
+BEHIND = sun(datetime(2026, 6, 15, 8, 30, tzinfo=UTC))
+
+
+async def sunshine(hass: HomeAssistant, first: date, last: date) -> None:
+    """Clear days; a tree shades the first panel until the late morning."""
+    start = datetime(first.year, first.month, first.day, tzinfo=UTC)
+    hours = [
+        past_hour(start + timedelta(hours=n))
+        for n in range(24 * ((last - first).days + 1))
+    ]
+    hours = [hour for hour in hours if any(hour.readings.surfaces.values())]
+    for n, sensor in enumerate(PANELS, 1):
+        keep(hass, sensor, {h.start: h.readings.panels[f"p{n}"] for h in hours})
+    for unit, sensor in (("back", BACK), ("wall", FRONT)):
+        keep(hass, sensor, {h.start: h.readings.surfaces[unit] for h in hours})
+    await async_wait_recording_done(hass)
+
+
+def maps(entry: MockConfigEntry) -> dict[str, dict[str, Any]]:
+    shading = entry.runtime_data.coordinator.plant.shading
+    return {unit: shade.as_dict() for unit, shade in shading.items()}
+
+
+def finished_days(entry: MockConfigEntry) -> dict[str, dict[str, list[float]]]:
+    """What the maps hold without the running day, which every refresh adds to."""
+    return {
+        unit: {key: bin_["history"] for key, bin_ in shade.items() if bin_["history"]}
+        for unit, shade in maps(entry).items()
+    }
+
+
+def taught(hass_storage: dict[str, Any]) -> set[str]:
+    """The panels of which the file says that their past was learned."""
+    return set(hass_storage.get(KEY, {"data": {}})["data"].get("shade", {}))
+
+
+async def fetch_all(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    entry.runtime_data.history.async_fetch(False)
+    await settle(hass)
+    fetch = entry.runtime_data.history.fetch
+    assert (fetch.finished, fetch.error) == (True, None)
+    assert fetch.done == fetch.of
+
+
+async def forget(client, panel: str | None = "1.1", surface: str = "roof") -> None:
+    await client.send_json_auto_id(
+        {
+            "type": f"{DOMAIN}/shading/forget",
+            "entry_id": "greenwich",
+            "surface": surface,
+            "panel": panel,
+        }
+    )
+    assert (await client.receive_json())["success"]
+
+
+async def test_the_past_teaches_the_shade_once(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    query: MagicMock,
+    hass_storage,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    await sunshine(hass, date(2026, 5, 20), TODAY)
+    await set_up(hass, config_entry)
+    coordinator = config_entry.runtime_data.coordinator
+    light, facades = coordinator.data.plant.light, coordinator.data.plant.facades
+    # Nobody has asked for it yet.
+    assert all(shade.known_bins == 0 for shade in coordinator.plant.shading.values())
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": f"{DOMAIN}/changes"})
+    assert (await client.receive_json())["success"]
+
+    with patch.object(
+        ShadeHistory, "learn", autospec=True, side_effect=ShadeHistory.learn
+    ) as learn:
+        await fetch_all(hass, config_entry)
+    assert learn.called
+    # Open windows ask again.
+    assert (await client.receive_json())["type"] == "event"
+    shading = coordinator.plant.shading
+    assert shading[SHADED].transmission(BEHIND) == pytest.approx(1 - TREE, abs=0.05)
+    for unit in EVERYTHING - {SHADED}:
+        assert max(shading[unit].blocked().values()) < 0.05, unit
+    # Both files are written at once.
+    assert hass_storage[STORE]["data"]["shading"] == maps(config_entry)
+    assert taught(hass_storage) == EVERYTHING
+    # The light does not see it.
+    await coordinator.async_refresh()
+    assert coordinator.data.plant.light == light
+    assert coordinator.data.plant.facades == facades
+
+    # A second run changes nothing and does not even read, also after a restart.
+    query.reset_mock()
+    for _ in range(2):
+        before = maps(config_entry)
+        assert before[SHADED]
+        await fetch_all(hass, config_entry)
+        assert maps(config_entry) == before
+        assert await hass.config_entries.async_reload(config_entry.entry_id)
+        await settle(hass)
+    assert all("max" not in call.args[-1] for call in query.call_args_list)
+
+
+async def test_it_calculates_beside_the_loop_and_in_the_order_of_time(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    await sunshine(hass, date(2026, 5, 20), TODAY)
+    await set_up(hass, config_entry)
+    threads, starts = set(), []
+    real = ShadeHistory.learn
+
+    def learn(self: ShadeHistory, hours: list[PastHour]) -> int:
+        threads.add(threading.get_ident())
+        starts.extend(hour.start for hour in hours)
+        return real(self, hours)
+
+    with patch.object(ShadeHistory, "learn", learn):
+        await fetch_all(hass, config_entry)
+    assert threads and threading.get_ident() not in threads
+    assert starts == sorted(set(starts))
+
+
+async def test_only_days_before_the_plant_was_created(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    """From then on it learned live, and the maps do not know which days."""
+    await sunshine(hass, date(2026, 6, 1), TODAY)
+    # Shortly after local midnight, which is still the day before in UTC.
+    created = datetime(2026, 6, 9, 23, 30, tzinfo=UTC)
+    object.__setattr__(config_entry, "created_at", created)
+    await set_up(hass, config_entry)
+    days = []
+    real = ShadeHistory.learn
+
+    def learn(self: ShadeHistory, hours: list[PastHour]) -> int:
+        days.extend(hour.day for hour in hours)
+        return real(self, hours)
+
+    with patch.object(ShadeHistory, "learn", learn):
+        await fetch_all(hass, config_entry)
+    assert sorted(set(days)) == span(date(2026, 6, 1), date(2026, 6, 9))
+
+
+async def test_what_is_learned_live_stays_also_during_a_run(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    query: MagicMock,
+    hass_storage,
+) -> None:
+    await sunshine(hass, date(2026, 5, 25), TODAY)
+    await set_up(hass, config_entry)
+    shading = config_entry.runtime_data.coordinator.plant.shading
+    place = f"{int(BEHIND.azimuth // 10)}/{int(BEHIND.elevation // 6)}"
+    shading[SHADED].learn(BEHIND, "2026-06-20", 0.9)
+    gate = Gate(hass, query)
+    config_entry.runtime_data.history.async_fetch(False)
+    while not gate.shade:
+        await gate.arrived()
+        if not gate.shade:
+            gate.let()
+    # The shade is being read; the sun goes on shining meanwhile.
+    shading[SHADED].learn(BEHIND, "2026-06-21", 0.8)
+    shading[SHADED].learn(BEHIND, "2026-06-21", 0.6)
+    gate.let(1000)
+    await settle(hass)
+    assert config_entry.runtime_data.history.fetch.finished
+    bin_ = maps(config_entry)[SHADED][place]
+    assert (bin_["day"], bin_["total"], bin_["count"]) == ("2026-06-21", 1.4, 2)
+    assert len(bin_["history"]) == 9
+    assert bin_["history"][-1] == 0.9
+    assert bin_["history"][:-1] == pytest.approx([1 - TREE] * 8, abs=0.05)
+    assert hass_storage[STORE]["data"]["shading"][SHADED][place] == bin_
+
+
+@pytest.mark.parametrize("when", ["before", "during", "after"])
+async def test_learn_again_does_not_bring_the_past_back(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    query: MagicMock,
+    hass_storage,
+    hass_ws_client: WebSocketGenerator,
+    when: str,
+) -> None:
+    await sunshine(hass, date(2026, 6, 1), TODAY)
+    await set_up(hass, config_entry)
+    client = await hass_ws_client(hass)
+    if when == "before":
+        await forget(client)
+        # At once: a power cut must not undo it.
+        assert taught(hass_storage) == {SHADED}
+    gate = Gate(hass, query)
+    config_entry.runtime_data.history.async_fetch(False)
+    while not gate.shade:
+        await gate.arrived()
+        if when == "during" and gate.shade:
+            await forget(client)
+        gate.let()
+    gate.let(1000)
+    await settle(hass)
+    assert config_entry.runtime_data.history.fetch.finished
+    if when == "after":
+        assert maps(config_entry)[SHADED]
+        await forget(client)
+    shading = config_entry.runtime_data.coordinator.plant.shading
+    assert shading[SHADED].known_bins == 0
+    assert shading[PANELS[1]].known_bins > 10
+    # At most the measurement of this moment.
+    stored = hass_storage[STORE]["data"]["shading"][SHADED]
+    assert not any(bin_["history"] for bin_ in stored.values())
+    assert taught(hass_storage) == EVERYTHING
+
+    assert await hass.config_entries.async_reload(config_entry.entry_id)
+    await settle(hass)
+    await fetch_all(hass, config_entry)
+    shading = config_entry.runtime_data.coordinator.plant.shading
+    assert shading[SHADED].known_bins == 0
+
+
+@pytest.mark.parametrize(
+    "change", [{"tilt": 30}, {"azimuth": 175}, {"peak_power": 1700}, {"efficiency": 88}]
+)
+async def test_a_changed_surface_learns_its_past_anew(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    change: dict[str, float],
+) -> None:
+    """Also a panel whose past was thrown away; the other surfaces stay."""
+    await sunshine(hass, date(2026, 6, 1), TODAY)
+    await set_up(hass, config_entry)
+    await fetch_all(hass, config_entry)
+    await forget(await hass_ws_client(hass))
+    before = finished_days(config_entry)
+    roof = config_entry.subentries["roof"]
+    hass.config_entries.async_update_subentry(
+        config_entry, roof, data={**roof.data, **change}
+    )
+    await settle(hass)
+    shading = config_entry.runtime_data.coordinator.plant.shading
+    assert all(shading[panel].known_bins == 0 for panel in PANELS)
+
+    await fetch_all(hass, config_entry)
+    shading = config_entry.runtime_data.coordinator.plant.shading
+    assert all(shading[panel].known_bins > 10 for panel in PANELS)
+    after = finished_days(config_entry)
+    assert {u: after[u] for u in ("back", "wall")} == {
+        u: before[u] for u in ("back", "wall")
+    }
+    await fetch_all(hass, config_entry)
+    assert finished_days(config_entry) == after
+
+
+async def test_stopped_while_it_learns(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    query: MagicMock,
+    hass_storage,
+) -> None:
+    """Nothing is half learned, and the next run learns all of it."""
+    await sunshine(hass, date(2026, 4, 20), TODAY)
+    await set_up(hass, config_entry)
+    before = maps(config_entry)
+    history = config_entry.runtime_data.history
+    gate = Gate(hass, query)
+    history.async_fetch(False)
+    while not gate.shade:
+        await gate.arrived()
+        if gate.shade:
+            assert history.fetch.month == "2026-04"
+            history.async_stop_fetch()
+        gate.let()
+    gate.let(1000)
+    await settle(hass)
+    assert (history.fetch.running, history.fetch.finished) == (False, False)
+    assert history.fetch.error is None
+    # Thirty months of energies and April.
+    assert (history.fetch.done, history.fetch.of) == (31, 33)
+    assert maps(config_entry) == before
+    assert taught(hass_storage) == set()
+
+    gate.shade.clear()
+    await fetch_all(hass, config_entry)
+    assert gate.shade[0] == date(2026, 4, 20)
+    assert taught(hass_storage) == EVERYTHING
+    stopped = maps(config_entry)
+    # The same as in one go.
+    for unit, shade in config_entry.runtime_data.coordinator.plant.shading.items():
+        shade._bins = ShadingMap.from_dict(before[unit])._bins
+    history._shade.clear()
+    await fetch_all(hass, config_entry)
+    assert maps(config_entry) == stopped
+
+
+async def test_a_failed_query_teaches_nothing(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    query: MagicMock,
+    hass_storage,
+) -> None:
+    await sunshine(hass, date(2026, 5, 25), TODAY)
+    await set_up(hass, config_entry)
+    before, real = maps(config_entry), query.side_effect
+
+    def broken(*args: Any) -> Any:
+        if "max" in args[-1] and dt_util.as_local(args[1]).month == 6:
+            raise OSError("secret-xyz")
+        return real(*args)
+
+    query.side_effect = broken
+    history = config_entry.runtime_data.history
+    history.async_fetch(False)
+    await settle(hass)
+    assert (history.fetch.error, history.fetch.finished) == ("unknown", False)
+    assert maps(config_entry) == before
+    assert taught(hass_storage) == set()
+    query.side_effect = real
+    await fetch_all(hass, config_entry)
+    assert taught(hass_storage) == EVERYTHING
+
+
+async def test_unloaded_while_it_learns(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    query: MagicMock,
+    hass_storage,
+) -> None:
+    """The run ends while the entry unloads: both files know it, or neither."""
+    await sunshine(hass, date(2026, 6, 1), TODAY)
+    await set_up(hass, config_entry)
+    before = maps(config_entry)
+    gate = Gate(hass, query)
+    history = config_entry.runtime_data.history
+    history.async_fetch(False)
+    while len(gate.shade) < 3:
+        await gate.arrived()
+        if len(gate.shade) < 3:
+            gate.let()
+    real = IntegrationCoordinator.async_save
+    written = asyncio.Event()
+
+    async def save(self: IntegrationCoordinator) -> None:
+        """The maps are written; before the unload goes on, the run ends."""
+        await real(self)
+        written.set()
+        gate.let(1000)
+        for _ in range(500):
+            # In a thread: the clock of the loop stands still.
+            await hass.async_add_executor_job(threading.Event().wait, 0.01)
+            if not history.fetch.running:
+                break
+
+    with patch.object(IntegrationCoordinator, "async_save", save):
+        assert await hass.config_entries.async_unload(config_entry.entry_id)
+    assert written.is_set()
+    await settle(hass)
+    assert not history.fetch.running
+    assert not history.fetch.finished
+    assert hass_storage[STORE]["data"]["shading"] == before
+    assert taught(hass_storage) == set()
+
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await settle(hass)
+    await fetch_all(hass, config_entry)
+    assert taught(hass_storage) == EVERYTHING
+
+
+async def test_unloaded_right_after_it_has_learned(
+    hass: HomeAssistant, config_entry: MockConfigEntry, hass_storage
+) -> None:
+    """Cut off while it writes the maps: the unload writes the rest."""
+    await sunshine(hass, date(2026, 6, 1), TODAY)
+    await set_up(hass, config_entry)
+    plant = config_entry.runtime_data.coordinator.plant
+    real = IntegrationCoordinator.async_save
+    unloads: list[asyncio.Task] = []
+
+    async def save(self: IntegrationCoordinator) -> None:
+        if not unloads:
+            unload = hass.config_entries.async_unload(config_entry.entry_id)
+            unloads.append(hass.async_create_task(unload, eager_start=False))
+            await asyncio.sleep(0)
+        await real(self)
+
+    with patch.object(IntegrationCoordinator, "async_save", save):
+        config_entry.runtime_data.history.async_fetch(False)
+        await settle(hass)
+    assert await unloads[0]
+    assert taught(hass_storage) == EVERYTHING
+    learned = {unit: shade.as_dict() for unit, shade in plant.shading.items()}
+    assert any(bin_["history"] for bin_ in learned[SHADED].values())
+    assert hass_storage[STORE]["data"]["shading"] == learned
+
+
+async def test_an_earlier_version_reads_both_files(
+    hass: HomeAssistant, config_entry: MockConfigEntry, hass_storage
+) -> None:
+    await sunshine(hass, date(2026, 6, 1), TODAY)
+    await set_up(hass, config_entry)
+    await fetch_all(hass, config_entry)
+    # It knows nothing of the key beside the days.
+    days, damaged = History.from_dict(hass_storage[KEY]["data"])
+    assert (len(days), damaged) == (20, 0)
+    for stored in hass_storage[STORE]["data"]["shading"].values():
+        for bin_ in stored.values():
+            assert set(bin_) == {"day", "total", "count", "history"}
+        assert ShadingMap.from_dict(stored).as_dict() == stored
+
+
+@pytest.mark.parametrize("damage", [[], "x", {SHADED: 7}, None])
+async def test_damaged_marks_do_not_stop_the_plant(
+    hass: HomeAssistant, config_entry: MockConfigEntry, hass_storage, damage: Any
+) -> None:
+    await sunshine(hass, date(2026, 6, 10), TODAY)
+    hass_storage[KEY] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": KEY,
+        "data": {"units": ["back"], "days": {"2026-06-12": ";7"}, "shade": damage},
+    }
+    await set_up(hass, config_entry)
+    assert day_of(config_entry, date(2026, 6, 12)).panels == {"back": 7}
+    await fetch_all(hass, config_entry)
+    assert taught(hass_storage) == EVERYTHING
+
+
+async def test_a_removed_panel_is_forgotten(
+    hass: HomeAssistant, config_entry: MockConfigEntry, hass_storage
+) -> None:
+    """Its map is gone as well, so its mark must not outlive it."""
+    await sunshine(hass, date(2026, 6, 10), TODAY)
+    await set_up(hass, config_entry)
+    await fetch_all(hass, config_entry)
+    roof = config_entry.subentries["roof"]
+    hass.config_entries.async_update_subentry(
+        config_entry, roof, data={**roof.data, "panels": roof.data["panels"][1:]}
+    )
+    await settle(hass)
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    assert taught(hass_storage) == EVERYTHING - {SHADED}
+
+
+# --- The other sensors ------------------------------------------------------
+
+SOC, INPUT, OUTPUT = "sensor.soc", "sensor.pv_input", "sensor.inverter_output"
+WATCH = {
+    "battery_soc_entity": SOC,
+    "pv_input_entity": INPUT,
+    "inverter_output_entity": OUTPUT,
+}
+
+
+async def past_hours(hass: HomeAssistant, entry: MockConfigEntry) -> list[PastHour]:
+    """The hours a fetch learns from."""
+    found: list[PastHour] = []
+
+    def learn(_self: ShadeHistory, hours: list[PastHour]) -> int:
+        found.extend(hours)
+        return 0
+
+    with patch.object(ShadeHistory, "learn", learn):
+        await fetch_all(hass, entry)
+    return found
+
+
+@pytest.mark.parametrize("watched", [True, False])
+async def test_battery_input_and_temperature_of_an_hour(
+    hass: HomeAssistant, config_entry: MockConfigEntry, watched: bool
+) -> None:
+    """The battery only counts with the other sensors for the check."""
+    await record(hass, YESTERDAY, YESTERDAY)
+    nine = datetime(2026, 6, 20, 9, tzinfo=UTC)
+    hour = timedelta(hours=1)
+    # Full for a moment, and only almost full.
+    keep(hass, SOC, {nine: 97}, "%", None, above=2)
+    keep(hass, SOC, {nine + hour: 97}, "%", None, above=1.9)
+    keep(hass, INPUT, {nine: 2.5}, "kW")
+    keep(hass, "sensor.outside", {nine: 68}, "°F", "temperature")
+    await async_wait_recording_done(hass)
+    options = dict(WATCH)
+    if not watched:
+        del options["inverter_output_entity"]
+    hass.config_entries.async_update_entry(
+        config_entry, options={**config_entry.options, **options}
+    )
+    await set_up(hass, config_entry)
+    hours = {h.start: h for h in await past_hours(hass, config_entry)}
+    assert len(hours) == 8
+    first, second = hours[nine], hours[nine + hour]
+    assert first.readings.panels == {panel: WATTS[panel] for panel in PANELS}
+    assert first.readings.surfaces == {"back": 300, "wall": 50}
+    assert first.pv_input == pytest.approx(2500)
+    assert first.readings.ambient == pytest.approx(20)
+    assert first.readings.curtailed is watched
+    assert not second.readings.curtailed
+    assert (second.pv_input, second.readings.ambient) == (None, None)
+
+
+async def test_without_the_other_sensors_their_checks_are_skipped(
+    hass: HomeAssistant, config_entry: MockConfigEntry, query: MagicMock
+) -> None:
+    await sunshine(hass, YESTERDAY - ONE_DAY, YESTERDAY)
+    hass.config_entries.async_update_entry(config_entry, options={})
+    await set_up(hass, config_entry)
+    await fetch_all(hass, config_entry)
+    asked = [call.args[3] for call in query.call_args_list if "max" in call.args[-1]]
+    assert asked == [{*PANELS, BACK, FRONT}]
+    shading = config_entry.runtime_data.coordinator.plant.shading
+    assert shading[PANELS[1]].known_bins > 10
+
+
+@pytest.mark.parametrize(
+    ("zone", "first", "last", "hours"),
+    [
+        ("Europe/London", date(2026, 3, 28), date(2026, 3, 30), [24, 23, 24]),
+        ("Europe/London", date(2025, 10, 25), date(2025, 10, 27), [24, 25, 24]),
+        ("Asia/Kolkata", date(2026, 6, 10), date(2026, 6, 12), [24, 24, 24]),
+    ],
+)
+async def test_every_hour_of_the_past_comes_once(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    zone: str,
+    first: date,
+    last: date,
+    hours: list[int],
+) -> None:
+    """Also when the clocks change, and where they differ by half an hour."""
+    await hass.config.async_set_time_zone(zone)
+    await record(hass, first - ONE_DAY, last + ONE_DAY, hours=None)
+    await set_up(hass, config_entry)
+    found = await past_hours(hass, config_entry)
+    starts = [hour.start for hour in found]
+    assert starts == sorted(set(starts))
+    for hour in found:
+        assert hour.start.minute == 0
+        assert hour.day == dt_util.as_local(hour.start).date().isoformat()
+    counted = [sum(h.day == day for h in found) for day in span(first, last)]
+    assert counted == hours
