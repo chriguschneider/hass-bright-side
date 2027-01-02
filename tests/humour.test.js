@@ -259,7 +259,7 @@ describe.each(['en', 'de'])('the switch in %s', (language) => {
     };
     const page = {
       words, admin: true, hass, info: { no_humour: off }, insight: { plant: { entry_id: 'plant', surfaces: [] } },
-      update: () => tab.fillHumour(),
+      update: () => tab.fillHumour(), go: () => new FakeElement('a'),
     };
     const tab = new SetupTab(page);
     tab.fillHumour();

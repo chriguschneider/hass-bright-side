@@ -1,18 +1,18 @@
 // The last tab: a list of areas, each of which says what is set and opens over
 // the page with a way back, and beside it what concerns the page itself.
 //
-// Only the house can be arranged and the past fetched here. The rest is in the settings of Home
-// Assistant; its areas show what is set and lead there.
+// On top of the list is whether what the calculation needs arrives. The roofs and the facades are
+// still set up in Home Assistant; their area shows what is set and leads there.
 
 import { isArranged } from './config.js';
 import { saveOptions } from './flow.js';
 import { icon } from './icons.js';
 import { Arrange, isDrafted } from './page-arrange.js';
 import { HistoryArea } from './page-history.js';
+import { InputState, SOURCES, StationArea, WeatherArea } from './page-inputs.js';
 import { arrow, box, keep, lines, rows, SETTINGS, toggle, wayBack } from './page-parts.js';
 import { html, svg } from './picture.js';
 
-const SOURCES = { open_meteo: 'Open-Meteo', meteoswiss: 'MeteoSwiss' };
 /** The areas in the order of all pages of this family: what it is about first. */
 export const AREAS = { arrange: 'house', surfaces: 'panels', weather: 'weather', station: 'station', history: 'history' };
 
@@ -44,7 +44,9 @@ export class SetupTab {
   constructor(page) {
     this.page = page;
     this.list = html('section', { className: 'box areas' });
-    this.history = new HistoryArea(page);
+    this.inputs = new InputState(page);
+    // Those that read and write for themselves while they are open.
+    this.parts = { weather: new WeatherArea(page), station: new StationArea(page), history: new HistoryArea(page) };
     const { words, admin } = page;
     this.about = box(words('thisPage'),
       admin ? toggle({
@@ -59,8 +61,18 @@ export class SetupTab {
         failed: (error) => words('notSaved', { value: error.message }),
       }) : null,
       html('p', { className: 'small muted', textContent: words('whoMay') }));
-    this.overview = html('div', { className: 'setup' }, this.list, this.about);
+    if (admin) {
+      const more = page.go(SETTINGS, '', 'settings', 'row');
+      more.append(lines(words('moreOptions'), words('moreOptionsText')), arrow());
+      this.about.append(more);
+    }
+    this.overview = html('div', { className: 'setup' }, html('div', { className: 'stack' }, this.inputs.root, this.list), this.about);
     this.root = html('div', {}, this.overview);
+  }
+
+  /** The entities whose values the open area shows, for the page. */
+  get watches() {
+    return this.parts[this.area]?.watches;
   }
 
   /** The last switch of this page; there once it is known how it stands. */
@@ -98,15 +110,16 @@ export class SetupTab {
     this.arrange?.update();
     if (area !== this.area) this.open(area);
     if (!area) {
-      this.history.peek();
+      this.parts.history.peek();
+      this.inputs.update();
       this.fillList(insight.plant);
-    } else if (area === 'history') this.history.update();
-    else if (area !== 'arrange') this.fillArea(area, insight.plant);
+    } else if (this.parts[area]) this.parts[area].update();
+    else if (area === 'surfaces') this.fillSurfaces(insight.plant);
   }
 
   /** Somebody goes to another tab, or the page goes away. */
   leave() {
-    this.history.leave();
+    for (const part of Object.values(this.parts)) part.leave();
   }
 
   /** Show the list or an area. The focus goes along, unless the page has just been opened. */
@@ -115,7 +128,7 @@ export class SetupTab {
     const before = this.area;
     const moved = before !== undefined;
     this.area = area;
-    if (area !== 'history') this.history.leave();
+    if (this.parts[before]) this.parts[before].leave();
     if (!area) {
       this.root.replaceChildren(this.overview);
       this.fillList(this.page.insight.plant);
@@ -123,7 +136,7 @@ export class SetupTab {
       return;
     }
     const title = html('h2', { tabIndex: -1, textContent: words(`${area}Title`) });
-    this.inside = { arrange: this.arrange?.root, history: this.history.root }[area] ?? html('div');
+    this.inside = (area === 'arrange' ? this.arrange : this.parts[area])?.root ?? html('div');
     this.root.replaceChildren(html('div', { className: 'area-head' },
       wayBack(words('tabSetup'), () => this.page.navigate(this.page.address('setup'))), title), this.inside);
     if (moved) title.focus({ preventScroll: true });
@@ -140,7 +153,7 @@ export class SetupTab {
         .filter(([count]) => count).map(([count, key]) => words(count === 1 ? key : `${key}s`, { count })).join(', '),
       weather: () => (!info ? '' : source ?? words('notChosen')),
       station: () => (!info ? '' : words(info.station ? 'chosen' : 'notChosen')),
-      history: () => this.history.since,
+      history: () => this.parts.history.since,
     }[area]();
   }
 
@@ -155,17 +168,17 @@ export class SetupTab {
     }));
   }
 
-  /** An area whose settings are in Home Assistant: what is set, and the way there. */
-  fillArea(area, plant) {
+  /** The roofs and the facades as they are, and the way to where they are set up. */
+  fillSurfaces(plant) {
     const { words, go, number } = this.page;
     const angles = ({ azimuth, tilt }) => words('angles', { azimuth: number(azimuth), tilt: number(tilt) });
-    const pairs = area !== 'surfaces' ? [[words(area === 'weather' ? 'source' : 'dataStation'), this.saysOf(area, plant)]] : [
+    const pairs = [
       ...plant.surfaces.map((s) => [s.name, [
         s.panels.length ? words(s.panels.length === 1 ? 'countPanel' : 'countPanels', { count: s.panels.length }) : null, angles(s),
       ].filter(Boolean).join(', ')]),
       ...(plant.facades ?? []).map((f) => [f.name, angles(f)]),
     ];
-    keep(this.inside, [area, pairs], () => [html('section', { className: 'box' },
-      html('p', { className: 'muted', textContent: words(`${area}Text`) }), rows(pairs), go(SETTINGS, words('openSettings'), 'settings', 'button main'))]);
+    keep(this.inside, pairs, () => [html('section', { className: 'box' },
+      html('p', { className: 'muted', textContent: words('surfacesText') }), rows(pairs), go(SETTINGS, words('openSettings'), 'settings', 'button main'))]);
   }
 }
