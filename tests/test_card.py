@@ -297,7 +297,8 @@ async def test_shade_is_accepted_and_forgotten(
     state = hass.states.get("sensor.roof_panel_1_1_shading")
     assert state.attributes["learned"] is True
     assert float(state.state) == pytest.approx(share * 100, abs=0.2)
-    stored = hass_storage[f"bright_side.{sunny_plant.entry_id}"]["data"]["shading"]
+    key = f"bright_side.{sunny_plant.entry_id}.shading"
+    stored = hass_storage[key]["data"]["shading"]
     (bin_,) = stored[PANELS[0]].values()
     assert len(bin_["history"]) == 2
 

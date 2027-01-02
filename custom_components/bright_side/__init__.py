@@ -15,6 +15,7 @@ from .coordinator import (
     IntegrationConfigEntry,
     IntegrationCoordinator,
     IntegrationData,
+    shade_storage,
     storage,
 )
 from .entity import create_devices
@@ -139,6 +140,7 @@ async def async_remove_entry(
 ) -> None:
     """Delete what was learned, arranged and recorded together with the entry."""
     await storage(hass, entry.entry_id).async_remove()
+    await shade_storage(hass, entry.entry_id).async_remove()
     await arrangement.async_remove(hass, entry.entry_id)
     await history.async_remove(hass, entry.entry_id)
 
