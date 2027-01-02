@@ -13,9 +13,9 @@ later. Parts at the end that are empty are left out.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, tzinfo
 from math import ceil
 from typing import Any
 
@@ -52,6 +52,36 @@ def evening_hours(
         length = min(CURVE_STEP, end - moment) / _HOUR
         hours[(moment - start) // _HOUR] += sum(power.values()) * length
     return hours
+
+
+def measured_days(
+    rows: Mapping[str, Iterable[Mapping[str, Any]]],
+    units: Mapping[str, str],
+    zone: tzinfo,
+) -> dict[str, dict[str, int]]:
+    """Energy of every panel in Wh by local day, from hourly means in W.
+
+    ``rows`` are the hours of every sensor, with ``start`` in epoch seconds, and
+    ``units`` names the sensor of every panel. A panel without a value on a day
+    is missing there, never 0.
+
+    An hour counts for the day in which it begins. The hours are those of UTC,
+    so where the clocks differ from it by half an hour, one begins at 23:30 and
+    its second half lies after midnight. It is not split: as a rule both halves
+    are dark, and the sum over the days stays right.
+    """
+    days: dict[str, dict[str, float]] = {}
+    for unit, sensor in units.items():
+        for row in rows.get(sensor, ()):
+            if (mean := row["mean"]) is None:
+                continue
+            day = datetime.fromtimestamp(row["start"], zone).date().isoformat()
+            panels = days.setdefault(day, {})
+            panels[unit] = panels.get(unit, 0.0) + mean
+    return {
+        day: {unit: round(wh) for unit, wh in panels.items()}
+        for day, panels in days.items()
+    }
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +139,36 @@ class History:
         forecast = tuple(round(wh) for wh in hours)
         kept = replace(self.day(day), forecast=forecast, recalculated=False)
         return self.put(day, kept, today)
+
+    def measure(self, day: str, panels: Mapping[str, int], today: str) -> bool:
+        """Add what the panels delivered to a day that does not know it yet.
+
+        Returns whether that changed anything.
+        """
+        if not panels or (known := self.day(day)).measured is not None:
+            return False
+        return self.put(day, replace(known, panels=dict(panels)), today)
+
+    def retire(self, units: Collection[str]) -> bool:
+        """Move the energy of every panel that is not in ``units`` to ``other``.
+
+        The sum of the plant stays as it was. Returns whether there was one.
+        """
+        if set(self._units) <= set(units):
+            return False
+        days = {day: self._decode(row) for day, row in self._rows.items()}
+        self._units = [u for u in self._units if u in units]
+        for day, value in days.items():
+            gone = [wh for u, wh in value.panels.items() if u not in units]
+            if gone:
+                value = replace(
+                    value,
+                    panels={u: wh for u, wh in value.panels.items() if u in units},
+                    other=(value.other or 0) + sum(gone),
+                )
+            # Also a day without one of them: the places of the others moved.
+            self._rows[day] = self._encode(value)
+        return True
 
     def put(self, day: str, value: Day, today: str) -> bool:
         """Store a day and let go of those that are too old.
