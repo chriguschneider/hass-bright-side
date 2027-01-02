@@ -38,18 +38,21 @@ class _Bin:
     count: int = 0
     history: list[float] = field(default_factory=list)
 
-    def add(self, day: str, value: float) -> None:
+    def add(self, day: str, value: float, weight: int = 1) -> None:
         if day != self.day:
             if self.count:
                 self.history = [*self.history, self.total / self.count][-KEEP_DAYS:]
             self.day, self.total, self.count = day, 0.0, 0
-        self.total += value
-        self.count += 1
+        self.total += value * weight
+        self.count += weight
+
+    def days(self) -> list[float]:
+        """The value of every day it knows, the running one at the end."""
+        running = [self.total / self.count] if self.count else []
+        return [*self.history, *running]
 
     def value(self) -> float | None:
-        days = list(self.history)
-        if self.count:
-            days.append(self.total / self.count)
+        days = self.days()
         return median(days[-KEEP_DAYS:]) if len(days) >= MIN_DAYS else None
 
 
@@ -67,11 +70,22 @@ class ShadingMap:
         # asks for it at every step, and it takes a median of every bin.
         self._gain: float | None = None
 
-    def learn(self, sun: Sun, day: str, beam_share: float) -> None:
+    def learn(self, sun: Sun, day: str, beam_share: float, weight: int = 1) -> None:
         """Add one observation; ``day`` is the local date."""
         self._bins.setdefault(bin_key(sun), _Bin()).add(
-            day, min(max(beam_share, 0.0), 1.5)
+            day, min(max(beam_share, 0.0), 1.5), weight
         )
+        self._gain = None
+
+    def add_past(self, past: ShadingMap) -> None:
+        """Put the days of ``past`` before the ones known here.
+
+        They only fill the places that are free: what is known here is newer
+        and stays, the running day included.
+        """
+        for key, earlier in past._bins.items():
+            known = self._bins.setdefault(key, _Bin())
+            known.history = [*earlier.days(), *known.history][-KEEP_DAYS:]
         self._gain = None
 
     @property

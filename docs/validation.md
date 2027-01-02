@@ -125,6 +125,37 @@ the error of the expected power per panel in sunny hours over all months is
 of 5 does worst, it is 8.9 % against 18.2 %. The 30 was chosen on the same
 data.
 
+### Shade learned from the past
+
+The shade can also be learned from the hourly statistics of Home Assistant
+(ADR-0004, `engine/shade_history.py`). Measured on one plant over not quite a
+year. Error of the expected power per panel in sunny hours:
+
+| Learned and checked on | Horizon only | Learned shade |
+|---|---|---|
+| Alternating weeks | 10.0 % | 4.4 % |
+| A few other sunny days, learned only from the time before | 14.6 % | 7.3 % |
+
+The rule: an hour is split into 12 steps, the light is solved with the average
+over them, and the share of the beam goes to every bin in which the sun stood
+for at least 3 steps, weighted by time. Left out are hours with the sun below
+6° at half past, with a battery that reached 99 %, with panels whose sum is not
+within 0.75 to 1.3 of a PV input above 300 W, and with less direct light than
+300 W/m² or half of a clear sky.
+
+Limits:
+
+- It is one plant, and the thresholds were chosen on the same data.
+- Alternating weeks are favourable, because neighbouring weeks have nearly the
+  same sun. The second row is closer to what a new plant gets.
+- With only a few months of statistics a new month gains nothing at first: the
+  sun stands where nobody has seen it yet.
+- Snow on single panels looks like shade.
+- Without sensors for the PV input and the battery the checks against stale
+  values and throttling are missing. That did little harm here and is open
+  elsewhere. An hour in which a panel has no value is not compared with the PV
+  input either, because the sum is not known.
+
 ### A darker sky opposite the sun
 
 While the sun stands behind a plane, the plane misses the bright sky around

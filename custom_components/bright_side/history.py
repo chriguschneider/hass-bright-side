@@ -6,8 +6,9 @@ learned data and the arrangement, so none of them overwrites another.
 
 The energies come from the hourly statistics of Home Assistant. The last days
 are read every night and after a start, older ones when an administrator asks.
-Only when that administrator agrees to it as well, old weather forecasts are
-fetched from Open-Meteo and the yield is calculated from them.
+Older days teach the shade of every panel as well, once (ADR-0004). Only when
+that administrator agrees to it, old weather forecasts are fetched from
+Open-Meteo and the yield is calculated from them.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 from homeassistant.components import websocket_api
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import CALLBACK_TYPE, HassJob, HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -31,17 +33,25 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .card import _units, loaded_entry
+from .card import _units, async_announce, loaded_entry
 from .const import (
+    CONF_BATTERY_SOC,
     CONF_FORECAST_SOURCE,
     CONF_POWER,
+    CONF_PV_INPUT,
+    CONF_TEMPERATURE,
+    CURTAILED_SOC,
     DOMAIN,
     SOURCE_NONE,
     SUBENTRY_SURFACE,
 )
+from .coordinator import LIGHT_MODEL
 from .engine.forecast import Step, dark, forecast, split
 from .engine.history import KEEP, History, evening_hours, measured_days
+from .engine.plant import Readings
 from .engine.score import Day as ScoredDay
+from .engine.shade_history import PastHour, ShadeHistory
+from .engine.shading import ShadingMap
 from .panels import PANEL_ENTITY, PANEL_ID, panels_of
 from .sources import (
     SourceError,
@@ -68,6 +78,10 @@ READ_DELAY = timedelta(minutes=30)
 QUERY_DAYS = 7
 # For the recorder to catch up after a pause, before the days are read.
 CATCH_UP = timedelta(hours=1)
+
+# In the file beside the days: for every panel whose past is not to be learned
+# (again), what its shading rests on. The maps themselves hold no dates.
+_SHADE = "shade"
 
 
 def _store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
@@ -139,6 +153,73 @@ def _read(
     return measured_days(rows, sensors, zone)
 
 
+@dataclass(frozen=True)
+class _PastSensors:
+    """The sensors that tell what an hour of the past was like."""
+
+    surfaces: dict[str, str]
+    panels: dict[str, str]
+    ambient: str | None
+    pv_input: str | None
+    # Only with all sensors the check for a throttled inverter needs.
+    battery: str | None
+
+    @property
+    def all(self) -> set[str]:
+        """Every one of them that is configured."""
+        others = (self.ambient, self.pv_input, self.battery)
+        return {
+            *self.surfaces.values(),
+            *self.panels.values(),
+            *(sensor for sensor in others if sensor),
+        }
+
+
+def _read_hours(
+    hass: HomeAssistant,
+    start: datetime,
+    end: datetime,
+    sensors: _PastSensors,
+    zone: tzinfo,
+) -> list[PastHour]:
+    """What the plant measured hour by hour; runs in the executor of the recorder."""
+    from homeassistant.components.recorder.statistics import statistics_during_period
+
+    rows = statistics_during_period(
+        hass,
+        start,
+        end,
+        sensors.all,
+        "hour",
+        {"power": "W", "temperature": "°C"},
+        {"mean", "max"},
+    )
+    means: dict[float, dict[str, float]] = {}
+    for sensor, hours in rows.items():
+        for row in hours:
+            if (mean := row.get("mean")) is not None:
+                means.setdefault(row["start"], {})[sensor] = mean
+    full = {
+        row["start"]
+        for row in rows.get(sensors.battery or "", ())
+        if (most := row.get("max")) is not None and most >= CURTAILED_SOC
+    }
+    return [
+        PastHour(
+            start=datetime.fromtimestamp(at, UTC),
+            day=datetime.fromtimestamp(at, zone).date().isoformat(),
+            readings=Readings(
+                surfaces={s: mean.get(e) for s, e in sensors.surfaces.items()},
+                panels={p: mean.get(e) for p, e in sensors.panels.items()},
+                ambient=mean.get(sensors.ambient or ""),
+                curtailed=at in full,
+            ),
+            pv_input=mean.get(sensors.pv_input or ""),
+        )
+        for at, mean in sorted(means.items())
+    ]
+
+
 def _utc_days(
     first: date, last: date, latitude: float, longitude: float
 ) -> tuple[date, date]:
@@ -180,7 +261,8 @@ class Fetch:
     # The month it is at, as 2026-06.
     month: str | None = None
     # Months it is through with, of how many. A month counts once for its
-    # energies and once more when a forecast is fetched for it.
+    # energies, and once more each when shade is learned from it and when a
+    # forecast is fetched for it.
     done: int = 0
     of: int = 0
     # offline, limit, not_covered or unknown.
@@ -189,10 +271,18 @@ class Fetch:
     finished: bool = False
 
 
-def _restored(stored: Mapping[str, Any], units: set[str]) -> tuple[History, int, bool]:
+def _restored(
+    stored: Mapping[str, Any], units: set[str]
+) -> tuple[History, dict[str, Any], int, bool]:
     """Read the file and retire the panels that were removed since."""
     history, damaged = History.from_dict(stored)
-    return history, damaged, history.retire(units)
+    marks = stored.get(_SHADE, {})
+    if not isinstance(marks, dict):
+        marks = {}
+    # The map of a removed panel is gone as well. A surface that gets its single
+    # sensor back later starts without one and may learn its past again.
+    shade = {unit: mark for unit, mark in marks.items() if unit in units}
+    return history, shade, damaged, history.retire(units)
 
 
 class PlantHistory:
@@ -203,6 +293,7 @@ class PlantHistory:
         self._entry = entry
         self._store = _store(hass, entry.entry_id)
         self.days = History()
+        self._shade: dict[str, Any] = {}
         # Whether anything changed since the start, and whether a write is due.
         self._changed = False
         self._save_due = False
@@ -229,9 +320,12 @@ class PlantHistory:
             if stored is None:
                 return
             units = set(_units(self._entry).values())
-            self.days, damaged, retired = await self._hass.async_add_executor_job(
-                _restored, stored, units
-            )
+            (
+                self.days,
+                self._shade,
+                damaged,
+                retired,
+            ) = await self._hass.async_add_executor_job(_restored, stored, units)
         except Exception:
             # Neither the error nor the content: users attach logs to issues.
             _LOGGER.warning("Stored history not readable, it starts empty")
@@ -274,7 +368,10 @@ class PlantHistory:
     @callback
     def _data_to_save(self) -> dict[str, Any]:
         self._save_due = False
-        return self.days.as_dict()
+        # Only when there is one: an earlier version does not know it.
+        return self.days.as_dict() | (
+            {_SHADE: dict(self._shade)} if self._shade else {}
+        )
 
     async def _async_close(self) -> None:
         """Write what is not written yet; nothing is written after this.
@@ -438,8 +535,9 @@ class PlantHistory:
                 if await self._async_read(group):
                     await self._async_save_now()
                 fetch.done += 1
-            fetch.finished = not self._forecasts or await self._async_forecasts(
-                fetch, months
+            # Before the forecasts, which are calculated with the shade.
+            fetch.finished = await self._async_learn_shade(fetch, months) and (
+                not self._forecasts or await self._async_forecasts(fetch, months)
             )
         except Exception as err:
             fetch.error = "unknown"
@@ -447,6 +545,125 @@ class PlantHistory:
         finally:
             fetch.running = False
             fetch.month = None
+
+    # --- Shade from the same statistics (ADR-0004) --------------------------
+
+    def _rests_on(self) -> dict[str, dict[str, Any]]:
+        """What the shading of every panel rests on, as it is configured now."""
+        plant = self._entry.runtime_data.coordinator.plant
+        learned_with = plant.learned_with()
+        keys = ("azimuth", "tilt", "unit_peak", "efficiency")
+        # With another light model the maps start over (coordinator.py), and a
+        # panel may learn its past again.
+        return {
+            unit: {
+                "light_model": LIGHT_MODEL,
+                **{key: learned_with[surface.id][key] for key in keys},
+            }
+            for surface in plant.surfaces
+            for unit in surface.units
+        }
+
+    def _not_learned(self) -> list[str]:
+        """The panels whose past may still be learned."""
+        rests_on = self._rests_on()
+        return [unit for unit, now in rests_on.items() if self._shade.get(unit) != now]
+
+    async def async_leave_past(self, unit: str) -> None:
+        """Never learn the past of a panel again: somebody threw it away.
+
+        Unless the surface changes. Written at once, like the map.
+        """
+        self._shade[unit] = self._rests_on()[unit]
+        self._async_schedule_save()
+        if not self._closed:
+            await self._async_save_now()
+
+    def _past_sensors(self) -> _PastSensors:
+        options = self._entry.options
+        surfaces, panels = {}, {}
+        for owner, subentry in self._entry.subentries.items():
+            if subentry.subentry_type != SUBENTRY_SURFACE:
+                continue
+            if power := subentry.data.get(CONF_POWER):
+                surfaces[owner] = power
+            panels |= {p[PANEL_ID]: p[PANEL_ENTITY] for p in panels_of(subentry.data)}
+        watched = self._entry.runtime_data.coordinator.watches_curtailment
+        return _PastSensors(
+            surfaces=surfaces,
+            panels=panels,
+            ambient=options.get(CONF_TEMPERATURE),
+            pv_input=options.get(CONF_PV_INPUT),
+            battery=options[CONF_BATTERY_SOC] if watched else None,
+        )
+
+    async def _async_learn_shade(
+        self, fetch: Fetch, months: Sequence[tuple[str, Sequence[date]]]
+    ) -> bool:
+        """Learn the shade from the time before the plant; whether it got through.
+
+        From the day on which the entry was created the panels are measured
+        live, and the maps cannot tell whether they know a day already. The
+        maps of the plant are only touched at the end, so a run that is stopped
+        leaves nothing behind and the next one starts over.
+        """
+        if not (units := self._not_learned()):
+            return True
+        created = dt_util.as_local(self._entry.created_at).date()
+        asked = []
+        for month, days in reversed(months):
+            known = [
+                day
+                for day in days
+                if day < created and self.days.day(day.isoformat()).measured is not None
+            ]
+            if known:
+                asked.append((month, known))
+            await asyncio.sleep(0)
+        fetch.of += len(asked)
+        config = self._hass.config
+        surfaces = self._entry.runtime_data.coordinator.plant.surfaces
+        past = ShadeHistory(surfaces, units, config.latitude, config.longitude)
+        sensors = self._past_sensors()
+        for month, days in asked:
+            if self._stop_fetch:
+                return False
+            fetch.month = month
+            for first, last in _spans(days):
+                async with self._reading:
+                    hours = await get_instance(self._hass).async_add_executor_job(
+                        _read_hours,
+                        self._hass,
+                        dt_util.start_of_local_day(first),
+                        dt_util.start_of_local_day(last + timedelta(days=1)),
+                        sensors,
+                        dt_util.get_default_time_zone(),
+                    )
+                await self._hass.async_add_executor_job(past.learn, hours)
+            fetch.done += 1
+        return await self._async_add_past(past.maps)
+
+    async def _async_add_past(self, past: Mapping[str, ShadingMap]) -> bool:
+        """Put what was learned from the past before what was learned live."""
+        # While it unloads, the maps may have been written for the last time.
+        if self._entry.state is not ConfigEntryState.LOADED:
+            return False
+        coordinator = self._entry.runtime_data.coordinator
+        rests_on = self._rests_on()
+        # Asked again: somebody may have pressed "Learn again" meanwhile. From
+        # here to the marks nothing waits, so no measurement comes in between.
+        learned = [unit for unit in self._not_learned() if unit in past]
+        for unit in learned:
+            coordinator.plant.shading[unit].add_past(past[unit])
+            self._shade[unit] = rests_on[unit]
+        if learned:
+            self._async_schedule_save()
+            # The maps first: should the power fail in between, the past can be
+            # learned again. The other way round it would be lost for good.
+            await asyncio.shield(self._hass.async_create_task(coordinator.async_save()))
+            await self._async_save_now()
+            async_announce(self._hass)
+        return True
 
     # --- Old weather forecasts (ADR-0014) -----------------------------------
 

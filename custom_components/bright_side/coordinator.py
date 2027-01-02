@@ -1204,8 +1204,10 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         return True
 
     async def async_forget_shade(self, unit: str) -> None:
-        """Forget the learned shading of a unit."""
+        """Forget the learned shading of a unit, its past included."""
         self.plant.forget_shade(unit)
+        # Before the map is stored: a power cut must not bring the past back.
+        await self._history.async_leave_past(unit)
         await self._async_shade_changed()
 
     async def async_set_aside(self, panel: str) -> date:
