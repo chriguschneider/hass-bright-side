@@ -2,7 +2,8 @@
 
 The page (``frontend/bright-side-page.js``) is built on the card and asks the
 same commands (``card.py``). Here are the switch that shows it, the state of
-the inputs, the days behind the hit rate and the arrangement of the house.
+the inputs, the panels that need somebody, the days behind the hit rate and the
+arrangement of the house.
 Everybody may read; changing something is for administrators.
 """
 
@@ -11,6 +12,8 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import asdict
+from datetime import date, timedelta
 from typing import Any
 
 import voluptuous as vol
@@ -21,10 +24,12 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from .arrangement import SCHEMA, UnknownSurface
-from .card import CARD_URL, async_announce, loaded_entry
+from .card import CARD_URL, _units, async_announce, loaded_entry
 from .const import CONF_NO_HUMOUR, CONF_SIDEBAR, CONF_STATION, DOMAIN
 from .coordinator import IntegrationConfigEntry
+from .engine.attention import attention
 from .engine.score import WINDOW
+from .history import _last_readable
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -43,7 +48,7 @@ _RELOADS: HassKey[int] = HassKey(f"{DOMAIN}_page_reloads")
 @callback
 def async_register(hass: HomeAssistant) -> None:
     """Answer the commands of the page, once per Home Assistant run."""
-    for command in (_ws_page, _ws_score, _ws_set_arrangement):
+    for command in (_ws_page, _ws_later, _ws_score, _ws_set_arrangement):
         websocket_api.async_register_command(hass, command)
 
 
@@ -110,6 +115,49 @@ def kept(hass: HomeAssistant) -> Iterator[None]:
         _tidy(hass)
 
 
+def _energies(entry: IntegrationConfigEntry) -> Iterator[tuple[str, dict[str, int]]]:
+    """The finished days of the history, the newest first.
+
+    None at all while the last one that can be read is missing. The days are
+    read after the start and every night, the oldest first: until that is done,
+    a panel that was silent weeks ago would look as if it still were.
+    """
+    history = entry.runtime_data.history.days
+    if history.first is None:
+        return
+    day, first = _last_readable(dt_util.utcnow()), date.fromisoformat(history.first)
+    if not history.day(day.isoformat()).panels:
+        return
+    while day >= first:
+        yield day.isoformat(), history.day(day.isoformat()).panels
+        day -= timedelta(days=1)
+
+
+def _attention(entry: IntegrationConfigEntry) -> dict[str, Any]:
+    """The panels that need somebody, named as the card names them."""
+    coordinator = entry.runtime_data.coordinator
+    # From the entry and not from the plant, which still has a panel that was
+    # removed a moment ago. A surface with one sensor has no panels.
+    groups: dict[str, list[str]] = {}
+    labels: dict[str, str] = {}
+    for (surface, label), unit in _units(entry).items():
+        if label is not None:
+            groups.setdefault(surface, []).append(unit)
+            labels[unit] = label
+    result = attention(
+        _energies(entry),
+        coordinator.data.panel_problems,
+        groups,
+        dt_util.now().date().isoformat(),
+        coordinator.set_aside,
+    )
+    return {
+        "needs": [{**asdict(n), "panel": labels[n.panel]} for n in result.needs],
+        "compared": result.compared,
+        "total": result.total,
+    }
+
+
 @callback
 @websocket_api.websocket_command(
     {vol.Required("type"): f"{DOMAIN}/page", vol.Optional("entry_id"): cv.string}
@@ -119,8 +167,10 @@ def _ws_page(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Which plants there are, and whether the inputs of one deliver.
+    """Which plants there are, whether the inputs of one deliver, who needs help.
 
+    ``needs`` lists the panels that need somebody, with the ``days`` without any
+    energy or the ``loss`` as a share; ``compared`` of ``total`` have a verdict.
     Neither the weather entity nor the station is named: they are usually
     called after the place they stand for (ADR-0002).
     """
@@ -149,8 +199,35 @@ def _ws_page(
                 if entry.options.get(CONF_STATION)
                 else None
             ),
+            **_attention(entry),
         },
     )
+
+
+@websocket_api.require_admin
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/attention/later",
+        vol.Required("entry_id"): cv.string,
+        vol.Required("surface"): cv.string,
+        vol.Required("panel"): cv.string,
+    }
+)
+@websocket_api.async_response
+async def _ws_later(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Leave a panel out of ``needs`` for a week; answers when it may return."""
+    if (entry := loaded_entry(hass, connection, msg)) is None:
+        return
+    if (panel := _units(entry).get((msg["surface"], msg["panel"]))) is None:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "No such panel")
+        return
+    until = await entry.runtime_data.coordinator.async_set_aside(panel)
+    connection.send_result(msg["id"], {"until": until.isoformat()})
+    async_announce(hass)
 
 
 @callback

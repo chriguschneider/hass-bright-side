@@ -158,3 +158,25 @@ async def test_the_reason_and_the_missing_sensors_stay(
     assert result["coordinator"]["last_update_success"] is False
     assert "weather source unreachable" in result["coordinator"]["last_exception"]
     assert result["coordinator"]["data"]["plant"]["reason"] == "ok"
+
+
+async def test_the_history_is_only_counted(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    fetch: AsyncMock,  # noqa: F811
+) -> None:
+    """The energies of the days follow their length (ADR-0014)."""
+    await set_up(hass, config_entry, freezer)
+    history = config_entry.runtime_data.history.days
+    (day, row), *_ = history.as_dict()["days"].items()
+    energies = history.day(day).forecast
+
+    result = await diagnostics(hass, config_entry)
+
+    assert result["history"] == {"days": 1}
+    text = json.dumps(result)
+    assert day not in text
+    assert row not in text
+    assert str(sum(energies)) not in text
+    assert str(max(energies)) not in text

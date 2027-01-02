@@ -37,23 +37,29 @@ class _Bin:
     total: float = 0.0
     count: int = 0
     history: list[float] = field(default_factory=list)
+    # The owner called this shade normal; the past does not overrule that.
+    accepted: bool = False
 
-    def add(self, day: str, value: float) -> None:
+    def add(self, day: str, value: float, weight: int = 1) -> None:
         if day != self.day:
             if self.count:
                 self.history = [*self.history, self.total / self.count][-KEEP_DAYS:]
             self.day, self.total, self.count = day, 0.0, 0
-        self.total += value
-        self.count += 1
+        self.total += value * weight
+        self.count += weight
+
+    def days(self) -> list[float]:
+        """The value of every day it knows, the running one at the end."""
+        running = [self.total / self.count] if self.count else []
+        return [*self.history, *running]
 
     def value(self) -> float | None:
-        days = list(self.history)
-        if self.count:
-            days.append(self.total / self.count)
+        days = self.days()
         return median(days[-KEEP_DAYS:]) if len(days) >= MIN_DAYS else None
 
 
-def _key(sun: Sun) -> str:
+def bin_key(sun: Sun) -> str:
+    """The bin of the sky a sun position falls into, as ``blocked`` names it."""
     return f"{int(sun.azimuth // BIN_AZIMUTH)}/{int(sun.elevation // BIN_ELEVATION)}"
 
 
@@ -62,12 +68,30 @@ class ShadingMap:
 
     def __init__(self) -> None:
         self._bins: dict[str, _Bin] = {}
+        # The gain of the bins as they are; None after every change. A forecast
+        # asks for it at every step, and it takes a median of every bin.
+        self._gain: float | None = None
 
-    def learn(self, sun: Sun, day: str, beam_share: float) -> None:
+    def learn(self, sun: Sun, day: str, beam_share: float, weight: int = 1) -> None:
         """Add one observation; ``day`` is the local date."""
-        self._bins.setdefault(_key(sun), _Bin()).add(
-            day, min(max(beam_share, 0.0), 1.5)
+        self._bins.setdefault(bin_key(sun), _Bin()).add(
+            day, min(max(beam_share, 0.0), 1.5), weight
         )
+        self._gain = None
+
+    def add_past(self, past: ShadingMap) -> None:
+        """Put the days of ``past`` before the ones known here.
+
+        They only fill the places that are free: what is known here is newer
+        and stays, the running day included. A bin the owner has accepted takes
+        nothing at all.
+        """
+        for key, earlier in past._bins.items():
+            known = self._bins.setdefault(key, _Bin())
+            if known.accepted:
+                continue
+            known.history = [*earlier.days(), *known.history][-KEEP_DAYS:]
+        self._gain = None
 
     @property
     def gain(self) -> float:
@@ -76,6 +100,11 @@ class ShadingMap:
         The unshaded bins are the high ones, so a high quantile over all bins
         separates "this panel is 3 % weaker" from "this panel has a tree".
         """
+        if self._gain is None:
+            self._gain = self._calculated_gain()
+        return self._gain
+
+    def _calculated_gain(self) -> float:
         values = sorted(v for b in self._bins.values() if (v := b.value()) is not None)
         if len(values) < _MIN_BINS_FOR_GAIN:
             return 1.0
@@ -84,7 +113,7 @@ class ShadingMap:
 
     def transmission(self, sun: Sun) -> float | None:
         """Share of the beam that arrives (0..1), None where nothing is known."""
-        known = self._bins.get(_key(sun))
+        known = self._bins.get(bin_key(sun))
         value = known.value() if known else None
         return None if value is None else min(value / self.gain, 1.0)
 
@@ -94,12 +123,15 @@ class ShadingMap:
         For shade the owner knows about, so that it does not have to come back
         a second day before it counts. It is stored as the days that are
         needed, in place of the ones before; the days that follow outvote it
-        like any other. False when nothing was measured here today.
+        like any other. The past (``add_past``) does not: the bin keeps a mark.
+        False when nothing was measured here today.
         """
-        known = self._bins.get(_key(sun))
+        known = self._bins.get(bin_key(sun))
         if known is None or known.day != day or not known.count:
             return False
         known.history = [known.total / known.count] * MIN_DAYS
+        known.accepted = True
+        self._gain = None
         return True
 
     def blocked(self) -> dict[str, float]:
@@ -128,6 +160,8 @@ class ShadingMap:
                 "total": round(b.total, 4),
                 "count": b.count,
                 "history": [round(v, 3) for v in b.history],
+                # Only where set. Earlier versions pass over it.
+                **({"accepted": True} if b.accepted else {}),
             }
             for key, b in self._bins.items()
         }
@@ -142,5 +176,6 @@ class ShadingMap:
                 float(b["total"]),
                 int(b["count"]),
                 [float(v) for v in b["history"]],
+                bool(b.get("accepted", False)),
             )
         return result

@@ -45,6 +45,7 @@ SECTIONS = {
     "score": ("score",),
     "station": ("station",),
     "forecast": ("forecast",),
+    "set_aside": ("set_aside",),
 }
 
 
@@ -62,6 +63,7 @@ def stored() -> dict[str, Any]:
         "streak": {PANELS[0]: 2},
         "loss": {PANELS[0]: 0.6},
     }
+    data["set_aside"] = {PANELS[1]: "2026-06-20"}
     return data
 
 
@@ -166,6 +168,7 @@ DAMAGE = {
     "score": {"score": {**stored()["score"], "last": "damaged-xyz"}},
     "station": {"station": {"buckets": {"damaged-xyz": [600, 1, 600, 1]}}},
     "forecast": {"forecast": "damaged-xyz"},
+    "set_aside": {"set_aside": {PANELS[1]: "damaged-xyz"}},
 }
 
 
@@ -202,6 +205,35 @@ async def test_a_damaged_section_starts_empty(
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert section(after, damaged) == section(saved(config_entry), damaged)
+
+
+async def test_nobody_set_aside_leaves_the_file_as_it_was(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    hass_storage,
+) -> None:
+    data = stored()
+    del data["set_aside"]
+    await load(hass, config_entry, freezer, hass_storage, data)
+    assert saved(config_entry).keys() == data.keys()
+
+
+async def test_a_removed_panel_is_not_set_aside_any_more(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    hass_storage,
+) -> None:
+    data = stored()
+    data["set_aside"]["long gone"] = "2026-06-20"
+    await load(hass, config_entry, freezer, hass_storage, data)
+    assert saved(config_entry)["set_aside"] == {PANELS[1]: "2026-06-20"}
+    panels = config_entry.subentries["roof"].data["panels"]
+    after = await change_roof(
+        hass, config_entry, panels=[p for p in panels if p["id"] != PANELS[1]]
+    )
+    assert "set_aside" not in after
 
 
 async def test_store_that_is_no_object_loads(

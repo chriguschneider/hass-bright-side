@@ -145,3 +145,15 @@ The owner may tell what the map has not learned yet. Decided by: owner (#82).
 - Learned shading still never feeds back into the light.
 
 Measured on one plant over not quite a year (`docs/validation.md`).
+
+## Amendment 2027-01-02 (#143)
+
+An accepted shade wins over the past. Decided by: owner (#143).
+
+- A bin that was accepted (#82) is marked and takes nothing from the statistics
+  of the past. Two accepted days would otherwise be outvoted by up to seven
+  older ones. All other bins of the panel are filled.
+- What is measured live afterwards still changes the bin. "Learn again" removes
+  the mark with the rest.
+- The mark is one more key in the stored bin, which earlier versions pass over.
+  They drop it when they save. Shade accepted before it existed has none.

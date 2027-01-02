@@ -39,6 +39,10 @@ class SourceRateLimited(SourceUnavailable):
     """The service asked to slow down (HTTP 429)."""
 
 
+class SourceNotCovered(SourceError):
+    """The place lies outside of the area of the weather model."""
+
+
 class SourceFormatError(SourceError):
     """The answer does not look like it used to, or values are missing."""
 

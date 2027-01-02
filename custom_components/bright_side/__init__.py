@@ -9,7 +9,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
-from . import arrangement, card, page
+from . import arrangement, card, history, page
 from .const import CONF_PANELS, DOMAIN, SUBENTRY_SURFACE
 from .coordinator import (
     IntegrationConfigEntry,
@@ -38,17 +38,23 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """
     await card.async_register(hass)
     page.async_register(hass)
+    history.async_register(hass)
     add_extra_js_url(hass, hass.data[card.CARD_URL])
     return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: IntegrationConfigEntry) -> bool:
     """Set up Bright Side from a config entry."""
-    coordinator = IntegrationCoordinator(hass, entry)
+    # Before the coordinator, which files the stored forecast at once.
+    kept = history.PlantHistory(hass, entry)
+    await kept.async_load()
+    coordinator = IntegrationCoordinator(hass, entry, kept)
     await coordinator.async_config_entry_first_refresh()
     arranged = arrangement.Arrangement(hass, entry)
     await arranged.async_load()
-    entry.runtime_data = IntegrationData(coordinator=coordinator, arrangement=arranged)
+    entry.runtime_data = IntegrationData(
+        coordinator=coordinator, arrangement=arranged, history=kept
+    )
 
     create_devices(hass, entry)
     entry.async_on_unload(
@@ -62,6 +68,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: IntegrationConfigEntry) 
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await page.async_show(hass, entry)
+    kept.async_start()
     return True
 
 
@@ -126,9 +133,10 @@ async def async_unload_entry(
 async def async_remove_entry(
     hass: HomeAssistant, entry: IntegrationConfigEntry
 ) -> None:
-    """Delete what was learned and arranged together with the entry."""
+    """Delete what was learned, arranged and recorded together with the entry."""
     await storage(hass, entry.entry_id).async_remove()
     await arrangement.async_remove(hass, entry.entry_id)
+    await history.async_remove(hass, entry.entry_id)
 
 
 async def _async_update_listener(

@@ -371,6 +371,24 @@ def test_weak_panel_is_told_apart_from_a_shaded_one() -> None:
     assert learned(29, 0.9).gain == 1
 
 
+def test_the_gain_follows_everything_that_is_learned() -> None:
+    """It is kept between two changes, and only then."""
+    shading = learned(30, 0.9)
+    assert shading.gain == pytest.approx(0.9)
+    for day in ("c", "d", "e", "f"):
+        for number in range(30):
+            row, column = divmod(number, 10)
+            shading.learn(Sun(100 + 10 * column, 20 + 10 * row), day, 0.8)
+    assert shading.gain == pytest.approx(0.8)
+
+    shading = learned(29, 0.9)
+    shading.learn(Sun(300, 10), "b", 0.9)
+    assert shading.gain == 1
+    # The position number 30 counts after one day, because somebody says so.
+    assert shading.accept(Sun(300, 10), "b")
+    assert shading.gain == pytest.approx(0.9)
+
+
 def test_a_few_shaded_positions_do_not_make_a_panel_weak() -> None:
     shading = learned(29, 0.3)
     assert shading.gain == 1

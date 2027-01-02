@@ -4,9 +4,9 @@ One coordinator per config entry reads the configured sensors, runs the
 calculation core and keeps what must survive a restart: the learned shading,
 today's sunshine, the shading thresholds, the running shading demand, the
 watch over weak panels, the hit rate of the forecast, the clear hours behind the
-suggested efficiency, the hours compared with a weather station and the forecast
-of the last day. It also accepts or forgets a learned shade when an administrator
-says so.
+suggested efficiency, the hours compared with a weather station, the forecast
+of the last day and the panels somebody has set aside. It also accepts or forgets
+a learned shade when an administrator says so.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.config_entries import ConfigEntry
@@ -88,6 +88,7 @@ from .const import (
     SUBENTRY_SURFACE,
     SUNSHINE_DNI,
 )
+from .engine.attention import LATER
 from .engine.calibration import Suggestion
 from .engine.caution import Hindsight, Outcome, cautious_share, hindsight
 from .engine.clearsky import clear_sky_day
@@ -128,6 +129,9 @@ from .sources import (
     meteoswiss,
     open_meteo,
 )
+
+if TYPE_CHECKING:
+    from .history import PlantHistory
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -475,6 +479,7 @@ class IntegrationData:
 
     coordinator: IntegrationCoordinator
     arrangement: Arrangement
+    history: PlantHistory
 
 
 type IntegrationConfigEntry = ConfigEntry[IntegrationData]
@@ -540,7 +545,12 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
 
     config_entry: IntegrationConfigEntry
 
-    def __init__(self, hass: HomeAssistant, entry: IntegrationConfigEntry) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: IntegrationConfigEntry,
+        history: PlantHistory,
+    ) -> None:
         minutes = entry.options.get(CONF_UPDATE_INTERVAL, DEFAULT_UPDATE_INTERVAL)
         super().__init__(
             hass,
@@ -558,7 +568,10 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             THRESHOLD_WINTER: DEFAULT_THRESHOLD_WINTER,
         }
         self._store = storage(hass, entry.entry_id)
+        self._history = history
         self._demand: dict[str, bool] = {}
+        # Panel -> local day on which somebody set it aside.
+        self.set_aside: dict[str, str] = {}
         self._sunshine = False
         self._sunshine_today = timedelta()
         self._sunshine_day = ""
@@ -695,6 +708,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             self.scorecard.predict(
                 tomorrow.isoformat(), prediction, today.isoformat()
             )
+        self._history.async_predict(self._forecast_steps, today)
 
     def _energy(self, start: datetime, end: datetime) -> Energy | None:
         config = self.hass.config
@@ -832,6 +846,8 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             "learned_with", saved.get("learned_with"), self.plant.carry_over
         )
 
+        _restore_section("set_aside", saved.get("set_aside"), self._restore_set_aside)
+
         def new_scorecard() -> Scorecard:
             return Scorecard(
                 [s.id for s in self.plant.surfaces], [f.id for f in self.plant.facades]
@@ -886,6 +902,12 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
 
     def _restore_demand(self, data: dict[str, Any]) -> None:
         self._demand = {str(facade): bool(on) for facade, on in data.items()}
+
+    def _restore_set_aside(self, data: dict[str, Any]) -> None:
+        """Take over the panels that still exist."""
+        days = {p: date.fromisoformat(day).isoformat() for p, day in data.items()}
+        known = {p for s in self.plant.surfaces for p in s.panels}
+        self.set_aside = {p: day for p, day in days.items() if p in known}
 
     def _restore_sunshine(self, data: dict[str, Any]) -> None:
         day = data.get("sunshine_day", "")
@@ -1182,9 +1204,19 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         return True
 
     async def async_forget_shade(self, unit: str) -> None:
-        """Forget the learned shading of a unit."""
+        """Forget the learned shading of a unit, its past included."""
         self.plant.forget_shade(unit)
+        # Before the map is stored: a power cut must not bring the past back.
+        await self._history.async_leave_past(unit)
         await self._async_shade_changed()
+
+    async def async_set_aside(self, panel: str) -> date:
+        """Leave a panel out of the list for a week; the day it may come back."""
+        today = dt_util.now().date()
+        self.set_aside[panel] = today.isoformat()
+        # At once, like an accepted shade.
+        await self.async_save()
+        return today + LATER
 
     async def _async_shade_changed(self) -> None:
         # Stored at once: somebody decided this, a power cut must not undo it.
@@ -1222,6 +1254,8 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             "forecast": (
                 self.forecast.as_dict(dt_util.utcnow()) if self.forecast else {}
             ),
+            # Only when there is one: for everybody else the file stays as it was.
+            **({"set_aside": dict(self.set_aside)} if self.set_aside else {}),
         }
 
     async def async_save(self) -> None:

@@ -34,8 +34,8 @@ _UNIT = "W/m²"
 def request_params(latitude: float, longitude: float) -> dict[str, str]:
     """Exactly the parameters of ADR-0006, location rounded to about 1 km."""
     return {
-        "latitude": _two_decimals(latitude),
-        "longitude": _two_decimals(longitude),
+        "latitude": two_decimals(latitude),
+        "longitude": two_decimals(longitude),
         "minutely_15": f"{_GLOBAL},{_DIFFUSE}",
         "forecast_days": "4",
         "timezone": "UTC",
@@ -43,10 +43,10 @@ def request_params(latitude: float, longitude: float) -> dict[str, str]:
     }
 
 
-async def async_fetch(
-    session: aiohttp.ClientSession, latitude: float, longitude: float
-) -> list[Interval]:
-    """Fetch and parse the forecast for the next four days.
+async def async_get(
+    session: aiohttp.ClientSession, url: str, params: dict[str, str]
+) -> tuple[int, bytes]:
+    """Ask one of the hosts of Open-Meteo; status and body of the answer.
 
     Network errors are raised outside the `except` block: chained, even with
     `from None`, the aiohttp exception stays on `__context__` and carries the
@@ -55,9 +55,7 @@ async def async_fetch(
     failure: str | None = None
     try:
         async with session.get(
-            URL,
-            params=request_params(latitude, longitude),
-            timeout=aiohttp.ClientTimeout(total=TIMEOUT),
+            url, params=params, timeout=aiohttp.ClientTimeout(total=TIMEOUT)
         ) as response:
             status = response.status
             body = await response.read()
@@ -69,6 +67,14 @@ async def async_fetch(
         raise SourceUnavailable(failure)
     if status == 429:
         raise SourceRateLimited("Open-Meteo answered HTTP 429 (rate limit)")
+    return status, body
+
+
+async def async_fetch(
+    session: aiohttp.ClientSession, latitude: float, longitude: float
+) -> list[Interval]:
+    """Fetch and parse the forecast for the next four days."""
+    status, body = await async_get(session, URL, request_params(latitude, longitude))
     if status != 200:
         # The `reason` of an error answer may echo the coordinates; leave it out.
         raise SourceUnavailable(f"Open-Meteo answered HTTP {status}")
@@ -115,7 +121,7 @@ def parse(payload: object) -> list[Interval]:
     intervals: list[Interval] = []
     previous: int | None = None
     for stamp, global_, diffuse in rows:
-        if not _is_number(stamp) or not isinstance(stamp, int):
+        if not is_number(stamp) or not isinstance(stamp, int):
             raise SourceFormatError("Open-Meteo timestamp is not unix seconds")
         if previous is not None and stamp - previous != STEP.total_seconds():
             raise SourceFormatError("Open-Meteo timestamps are not 15 minutes apart")
@@ -126,7 +132,7 @@ def parse(payload: object) -> list[Interval]:
                 raise SourceFormatError(
                     f"Open-Meteo {name} missing at {end:%Y-%m-%dT%H:%MZ}"
                 )
-            if not _is_number(value) or value < 0:
+            if not is_number(value) or value < 0:
                 raise SourceFormatError(
                     f"Open-Meteo {name} invalid at {end:%Y-%m-%dT%H:%MZ}"
                 )
@@ -134,12 +140,12 @@ def parse(payload: object) -> list[Interval]:
     return intervals
 
 
-def _two_decimals(degrees: float) -> str:
+def two_decimals(degrees: float) -> str:
     # Adding 0.0 turns -0.0 into 0.0, so a place next to a meridian sends "0.00".
     return f"{round(degrees, 2) + 0.0:.2f}"
 
 
-def _is_number(value: object) -> bool:
+def is_number(value: object) -> bool:
     return (
         isinstance(value, int | float)
         and not isinstance(value, bool)
