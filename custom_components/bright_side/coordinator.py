@@ -45,9 +45,11 @@ from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_state_report_event,
 )
+from homeassistant.helpers.json import json_bytes
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
+from homeassistant.util.json import json_loads
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .arrangement import Arrangement
@@ -154,8 +156,16 @@ STORAGE_VERSION = 1
 # Raise it when the light itself is calculated differently: a store with another
 # number keeps nothing of what was learned from the light.
 LIGHT_MODEL = 2
-_LEARNED_FROM_LIGHT = ("shading", "monitor", "calibration", "learned_with")
+_LEARNED_FROM_LIGHT = (
+    "shading",
+    "monitor",
+    "calibration",
+    "learned_with",
+    "calibrated_with",
+)
 _SAVE_INTERVAL = timedelta(minutes=15)
+# The learned shading is large and changes little: a store of its own.
+_SHADE_SAVE_INTERVAL = timedelta(hours=1)
 # A burst of optimizer updates arrives over a few seconds; calculate once.
 _BURST_COOLDOWN = 5
 # Longer gaps (a restart) are not counted as sunshine.
@@ -541,6 +551,16 @@ def storage(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
     return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}")
 
 
+def shade_storage(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
+    """Return the store of the learned shading of an entry."""
+    return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry_id}.shading")
+
+
+def _shading_maps(data: Any) -> dict[str, ShadingMap]:
+    """Read stored shading maps; raises on anything else."""
+    return {str(p): ShadingMap.from_dict(bins) for p, bins in data.items()}
+
+
 class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
     """Run the digital twin for one config entry."""
 
@@ -569,6 +589,13 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             THRESHOLD_WINTER: DEFAULT_THRESHOLD_WINTER,
         }
         self._store = storage(hass, entry.entry_id)
+        self._shade_store = shade_storage(hass, entry.entry_id)
+        # Whether the shade store holds the shading. Until it does, the main
+        # store keeps it.
+        self._shade_kept = False
+        self._shade_due = False
+        # The maps as they were last written.
+        self._shade_written: tuple[tuple[str, ShadingMap, int], ...] = ()
         self._history = history
         self._demand: dict[str, bool] = {}
         # Panel -> local day on which somebody set it aside.
@@ -828,24 +855,39 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             k: saved[k] for k in ("sunshine_day", "sunshine_seconds") if k in saved
         }
         _restore_section("sunshine", sunshine or None, self._restore_sunshine)
-        shading: dict[str, ShadingMap] = {}
+        stored, shading = await self._async_load_shading()
+        from_store = shading is not None
+        if shading is not None:
+            shade_learned_with = stored.get("learned_with")
+        else:
+            # Written by an earlier version, or the move did not get through.
+            shade_learned_with = saved.get("learned_with")
+            shading = {}
 
-        def restore_shading(data: dict[str, Any]) -> None:
-            shading.update(
-                {str(p): ShadingMap.from_dict(bins) for p, bins in data.items()}
-            )
+            def restore_shading(data: dict[str, Any]) -> None:
+                shading.update(_shading_maps(data))
 
-        if not _restore_section("shading", saved.get("shading"), restore_shading):
-            shading.clear()
+            _restore_section("shading", saved.get("shading"), restore_shading)
+            if stored is None and "calibrated_with" in saved:
+                _LOGGER.warning("Stored shading is missing, it starts empty")
+        if not saved and any(m.as_dict() for m in shading.values()):
+            _LOGGER.warning("Stored data is missing, only the shading is kept")
         self.plant = build_plant(self.config_entry, shading)
         _restore_section("monitor", saved.get("monitor"), self.plant.monitor.restore)
         _restore_section(
             "calibration", saved.get("calibration"), self.plant.calibration.restore
         )
         # After both: a surface that changed since starts over (ADR-0004).
-        _restore_section(
-            "learned_with", saved.get("learned_with"), self.plant.carry_over
-        )
+        calibrated_with = saved.get("calibrated_with", saved.get("learned_with"))
+        if calibrated_with == shade_learned_with:
+            _restore_section("learned_with", calibrated_with, self.plant.carry_over)
+        else:
+            _restore_section(
+                "learned_with", shade_learned_with, self.plant.carry_over_shading
+            )
+            _restore_section(
+                "calibrated_with", calibrated_with, self.plant.carry_over_calibration
+            )
 
         _restore_section("set_aside", saved.get("set_aside"), self._restore_set_aside)
 
@@ -857,6 +899,17 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         self.scorecard = new_scorecard()
         if not _restore_section("score", saved.get("score"), self.scorecard.restore):
             self.scorecard = new_scorecard()
+        # Last, as the move needs the plant as restored: at once where the
+        # store does not hold it yet, or holds it for other surfaces.
+        self._shade_kept = from_store or "shading" not in saved
+        self._shade_written = self._shade_state()
+        if (
+            stored is None
+            or (not from_store and "shading" in saved)
+            or (from_store and shade_learned_with != self.plant.learned_with())
+        ):
+            await self._async_save_shading()
+
         self.config_entry.async_on_unload(
             async_track_state_change_event(
                 self.hass, self._power_entities(), self._async_source_changed
@@ -894,6 +947,26 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
                 self.config_entry.async_on_unload(
                     track(self.hass, entities, self._async_station_reported)
                 )
+
+    async def _async_load_shading(
+        self,
+    ) -> tuple[Any, dict[str, ShadingMap] | None]:
+        """Read the shade store: what is in it, and its maps if they count.
+
+        Where it can be read it counts, whatever the main store still holds.
+        The content is None only without a file.
+        """
+        try:
+            stored: Any = await self._shade_store.async_load()
+            if stored is None:
+                return None, None
+            if stored.get("light_model") != LIGHT_MODEL:
+                return {}, None
+            return stored, _shading_maps(stored["shading"])
+        except Exception:
+            # Neither the error nor the content: users attach logs to issues.
+            _LOGGER.warning("Stored shading store not readable")
+            return {}, None
 
     def _restore_thresholds(self, data: dict[str, Any]) -> None:
         values = {k: float(data[k]) for k in self.thresholds if k in data}
@@ -1248,6 +1321,29 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             self._save_due = now + _SAVE_INTERVAL
         delay = max((self._save_due - now).total_seconds(), 0)
         self._store.async_delay_save(self._data_to_save, delay)
+        # Asked once, so that the hour is not started over.
+        if not self._shade_due and self._shade_state() != self._shade_written:
+            self._shade_due = True
+            self._shade_store.async_delay_save(
+                self._shade_to_save, _SHADE_SAVE_INTERVAL.total_seconds()
+            )
+
+    def _shade_state(self) -> tuple[tuple[str, ShadingMap, int], ...]:
+        """Which maps there are and how often each has changed."""
+        return tuple((p, m, m.revision) for p, m in self.plant.shading.items())
+
+    def _shade_data(self) -> dict[str, Any]:
+        return {
+            "light_model": LIGHT_MODEL,
+            "shading": {p: m.as_dict() for p, m in self.plant.shading.items()},
+            "learned_with": self.plant.learned_with(),
+        }
+
+    @callback
+    def _shade_to_save(self) -> dict[str, Any]:
+        self._shade_due = False
+        self._shade_written = self._shade_state()
+        return self._shade_data()
 
     @callback
     def _data_to_save(self) -> dict[str, Any]:
@@ -1258,8 +1354,13 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
             "demand": dict(self._demand),
             "sunshine_day": self._sunshine_day,
             "sunshine_seconds": round(self._sunshine_today.total_seconds()),
-            "shading": {p: m.as_dict() for p, m in self.plant.shading.items()},
-            "learned_with": self.plant.learned_with(),
+            # The calibration rests on these values; the shading has its own
+            # copy, which may be up to an hour older.
+            **(
+                {"calibrated_with": self.plant.learned_with()}
+                if self._shade_kept
+                else {k: v for k, v in self._shade_data().items() if k != "light_model"}
+            ),
             "monitor": self.plant.monitor.as_dict(),
             "calibration": self.plant.calibration.as_dict(),
             "score": self.scorecard.as_dict(),
@@ -1273,4 +1374,21 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
 
     async def async_save(self) -> None:
         """Write everything now (unload, reload)."""
+        # The shading first: the main store drops it only once it is written.
+        await self._async_save_shading()
         await self._store.async_save(self._data_to_save())
+
+    async def _async_save_shading(self) -> None:
+        data = self._shade_to_save()
+        await self._shade_store.async_save(data)
+        if self._shade_kept:
+            return
+        # A failed write is only logged by Home Assistant, so read it back.
+        try:
+            fresh = shade_storage(self.hass, self.config_entry.entry_id)
+            read = await fresh.async_load()
+        except Exception:
+            read = None
+        self._shade_kept = read == json_loads(json_bytes(data))
+        if not self._shade_kept and self.hass.state is not CoreState.stopping:
+            _LOGGER.warning("Shading not written, it stays in the main store")

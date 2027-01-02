@@ -97,15 +97,14 @@ def flow(
         if discharged is not None:
             by_battery = max(discharged - sold, 0.0)
         if imported is not None:
-            by_grid = _limited(imported - stored, house)
-        # Never more than all of it. A meter knows best what was bought; panels
-        # report every few minutes and before the losses of the inverter.
-        left = house - (by_grid or 0.0)
-        own = direct + (by_battery or 0.0)
-        if own > left:
-            share = left / own
+            by_grid = max(imported - stored, 0.0)
+        total = direct + (by_battery or 0.0) + (by_grid or 0.0)
+        if total > house:
+            # Losses, or sensors that do not agree: never more than all of it.
+            share = house / total
             direct *= share
             by_battery = None if by_battery is None else by_battery * share
+            by_grid = None if by_grid is None else by_grid * share
     return Flow(
         sun=sun,
         house=house,

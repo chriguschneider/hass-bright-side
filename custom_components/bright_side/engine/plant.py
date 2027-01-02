@@ -343,7 +343,42 @@ class Plant:
         }
 
     def carry_over(self, before: Mapping[str, Mapping[str, float]]) -> None:
-        """Fit what was learned to surfaces that changed since (``learned_with``).
+        """Fit both, learned with the same values: see the two methods below."""
+        changes = self._changes(before)
+        self._carry_shading(changes)
+        self._carry_calibration(changes)
+
+    def carry_over_shading(self, before: Mapping[str, Mapping[str, float]]) -> None:
+        """The shading alone, which is stored apart from the calibration."""
+        self._carry_shading(self._changes(before))
+
+    def carry_over_calibration(
+        self, before: Mapping[str, Mapping[str, float]]
+    ) -> None:
+        """The calibration alone."""
+        self._carry_calibration(self._changes(before))
+
+    def _carry_shading(
+        self, changes: list[tuple[Surface, bool, float, bool, bool]]
+    ) -> None:
+        for surface, moved, _peak, rated, switched in changes:
+            if moved or rated or switched:
+                for p in surface.units:
+                    self.shading[p] = ShadingMap()
+
+    def _carry_calibration(
+        self, changes: list[tuple[Surface, bool, float, bool, bool]]
+    ) -> None:
+        for surface, moved, peak, _rated, switched in changes:
+            if moved or switched:
+                self.calibration.forget(surface.id)
+            elif not isclose(peak, 1.0):
+                self.calibration.scale(surface.id, peak)
+
+    def _changes(
+        self, before: Mapping[str, Mapping[str, float]]
+    ) -> list[tuple[Surface, bool, float, bool, bool]]:
+        """How surfaces changed since something was learned (``learned_with``).
 
         A new direction or tilt moves the sun to other bins and the beam to
         other angles: shading and calibration of the surface start over.
@@ -380,14 +415,7 @@ class Plant:
             rated = not (isclose(peak, 1.0) and isclose(efficiency, surface.efficiency))
             switched = per_panel != bool(surface.panels)
             changes.append((surface, moved, peak, rated, switched))
-        for surface, moved, peak, rated, switched in changes:
-            if moved or rated or switched:
-                for p in surface.units:
-                    self.shading[p] = ShadingMap()
-            if moved or switched:
-                self.calibration.forget(surface.id)
-            elif not isclose(peak, 1.0):
-                self.calibration.scale(surface.id, peak)
+        return changes
 
     def accept_shade(self, unit: str, sun: Sun, day: str) -> bool:
         """Call what ``unit`` gets today at this sun position its normal shade."""
