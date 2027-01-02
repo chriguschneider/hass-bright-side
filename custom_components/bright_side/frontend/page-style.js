@@ -8,6 +8,7 @@
 import { CHART_STYLE } from './chart.js';
 import { COLORS, DARK_COLORS, PAGE_COLORS, PAGE_DARK_COLORS } from './colors.js';
 import { LOOK } from './look.js';
+import { BARS_STYLE } from './page-bars.js';
 
 // What the phone covers (notch, bar at the bottom). Home Assistant 2026.8 and
 // newer keeps it free around a page, as a padding of the element the page is in;
@@ -37,6 +38,7 @@ export const PAGE_STYLE = `
   :host(.below) { --bs-below: calc(65px + ${covered('bottom')}); }
   ${LOOK}
   ${CHART_STYLE}
+  ${BARS_STYLE}
   [hidden] { display: none !important; }
   h1, h2, h3, p, dl, dd { margin: 0; }
   h1, h2 { font-size: 18px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; outline: none; }
@@ -109,7 +111,7 @@ export const PAGE_STYLE = `
   .menu:active, .panel-row:active, a.row:active { background: var(--bs-soft-strong); }
   .tabs a:focus-visible, .panel-row:focus-visible, a.row:focus-visible { outline-offset: -2px; }
   /* Not under the header, nor under the tabs at the bottom. */
-  main :is(a, button, select, .plot, .note) { scroll-margin: calc(72px + ${covered('top')}) 0 calc(8px + var(--bs-below)); }
+  main :is(a, button, select, .plot, .area, .note) { scroll-margin: calc(72px + ${covered('top')}) 0 calc(8px + var(--bs-below)); }
   .needs > .note { padding: 0 4px; }
 
   /* Mark, two lines, and a value, a button or an arrow */
@@ -141,7 +143,14 @@ export const PAGE_STYLE = `
   .box > dl:last-child > div:last-child { padding-bottom: 0; }
   dd { text-align: end; font-weight: 600; font-variant-numeric: tabular-nums; }
   .muted + dl { margin-top: 8px; }
-  .chart + dl { margin-top: 12px; border-top: 1px solid var(--divider-color); }
+  .day-chart + dl { margin-top: 12px; border-top: 1px solid var(--divider-color); }
+
+  /* The number of a day, or of the picked hour, and the sentence below it */
+  .stat { font-variant-numeric: tabular-nums; }
+  .stat .number { display: block; text-align: start; font-size: 32px; font-weight: 600; line-height: 1.1; }
+  .stat .say { display: block; min-height: 1.4em; font-size: 13px; color: var(--secondary-text-color); }
+  /* A picked hour says more: its room is kept, so that the chart stays where it is. */
+  :host(.small) .stat .say { min-height: 2.8em; }
 
   /* Beside states, never instead of them */
   .quip { color: var(--secondary-text-color); font-weight: 400; white-space: nowrap; }

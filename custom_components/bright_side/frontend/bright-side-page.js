@@ -13,6 +13,7 @@ import { freshenNow, LOADED } from './fresh.js';
 import { icon, logo, mark } from './icons.js';
 import { isPlain, neighbour, withdraw } from './look.js';
 import { button, empty, failure, keep, SETTINGS, shapes } from './page-parts.js';
+import { dateIn, loadEvening } from './page-day.js';
 import { mayQuip, reviewOf } from './page-review.js';
 import { AREAS, SetupTab } from './page-setup.js';
 import { PAGE_STYLE } from './page-style.js';
@@ -170,6 +171,7 @@ export class BrightSidePage extends Base {
       this.plantId = plantId;
       // Of another plant: its switch says nothing about this one.
       this.info = undefined;
+      this.evening = undefined;
       this.build();
       this.refresh();
     }
@@ -293,7 +295,11 @@ export class BrightSidePage extends Base {
     this.again = false;
     const { plantId } = this;
     clearTimeout(this.soon);
-    const answers = await Promise.allSettled(['page', 'score'].map((what) => within(ask(this._hass, what, plantId))));
+    const day = dateIn(Date.now(), this._hass.config?.time_zone);
+    const [evening, ...answers] = await Promise.allSettled([
+      within(loadEvening(this._hass, plantId, day)),
+      ...['page', 'score'].map((what) => within(ask(this._hass, what, plantId))),
+    ]);
     this.asking = false;
     if (plantId === this.plantId) {
       const [info, score] = answers;
@@ -301,6 +307,9 @@ export class BrightSidePage extends Base {
       // What was there stays; the tabs say what is missing, and why.
       if (info.value) this.info = info.value;
       if (score.value) this.score = score.value;
+      // Without an answer there is no curve, and the page says nothing about it.
+      if (evening.status === 'fulfilled') this.evening = { day, hours: evening.value };
+      else if (this.evening?.day !== day) this.evening = { day, hours: null };
       this.failed = lost ? reasonOf(lost, this.words) : null;
       if (lost) console.warn(`${PAGE_TAG}: no answer`, lost);
       if (lost && this.isConnected) this.soon = setTimeout(this.refresh, AGAIN);
@@ -345,6 +354,8 @@ export class BrightSidePage extends Base {
     this.card.setWeak?.(insight?.settled ? this.review.looks.filter((look) => !look.silent).map((look) => look.cell.key) : []);
     this.showTabs();
     if (!insight) return void this.showTrouble(trouble);
+    // After midnight the curve is that of yesterday.
+    if (this.evening && this.evening.day !== dateIn(Date.now(), this._hass.config?.time_zone) && !this.asking) this.refresh();
     if (!this.tabs.has(this.tab)) this.tabs.set(this.tab, new TABS[this.tab](this));
     const tab = this.tabs.get(this.tab);
     this.show(tab.before ?? [], tab.root);

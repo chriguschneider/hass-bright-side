@@ -95,8 +95,7 @@ function seriesOf(entries, series) {
   }
   // The comparison comes first: it stands left of what it is compared with.
   return ['pale', 'full']
-    .map((key) => one(key, entries.map((e) => e[key]), { tone: 'sun', faded: key === 'pale', ...series[key] }))
-    .filter((s) => s.values.some(isKnown));
+    .map((key) => ({ ...one(key, entries.map((e) => e[key]), { tone: 'sun', faded: key === 'pale', ...series[key] }), keep: series[key]?.keep }));
 }
 
 /**
@@ -114,6 +113,10 @@ function seriesOf(entries, series) {
  * name there is no entry in the legend.
  * `line`: { values, name, tone }, dashed over the bars.
  * `threshold`: { value, name, text }, dotted, with its value.
+ * `top` is the value at the upper edge, for charts that share a scale. With
+ * `beside` both places are kept also without a value, so that the bars of two
+ * charts are as wide; a series with `keep` stays in the legend then. `picked`
+ * is the bar that is picked from the start.
  * `now`: a place in bars (2.5 is the middle of the third) or null. In a sum
  * the bars after it are pale, as they are still to come.
  * `label` says what the chart shows, `write` writes a number, `words` are
@@ -124,17 +127,18 @@ function seriesOf(entries, series) {
  */
 export function bars({
   entries, series = {}, line = null, threshold = null, now = null, unit = '', small = false, onPick = () => {},
-  label = '', write = inNumbers, words = textFor('en'),
+  label = '', write = inNumbers, words = textFor('en'), top: given = null, beside: both = false, picked: first = null,
 }) {
   const count = entries.length;
-  const drawn = seriesOf(entries, series);
   const pile = entries.some((e) => e.parts?.length);
+  const all = seriesOf(entries, series);
+  const drawn = pile || both ? all : all.filter((s) => s.values.some(isKnown));
   const total = (i) => drawn.reduce((sum, s) => sum + sizeOf(s.values[i]), 0);
   // Two places only where something is compared; measured up to now and expected after it share one.
-  const beside = !pile && entries.some((e) => isKnown(e.full) && isKnown(e.pale));
+  const beside = !pile && (both || entries.some((e) => isKnown(e.full) && isKnown(e.pale)));
   const highest = (i) => (pile ? total(i) : Math.max(0, ...drawn.map((s) => sizeOf(s.values[i]))));
   const lined = line?.values.some(isKnown) ?? false;
-  const top = topOfScale([...entries.map((_, i) => highest(i)), ...(line?.values ?? []), threshold?.value]);
+  const top = given ?? topOfScale([...entries.map((_, i) => highest(i)), ...(line?.values ?? []), threshold?.value]);
   const withUnit = (value) => [write(value), unit].filter(Boolean).join('\u00a0');
   const current = entries.findIndex((e) => e.current);
   // A line would run through the numbers above the bars.
@@ -201,7 +205,7 @@ export function bars({
   const key = (className, name) => (name ? html('span', {}, html('i', { className }), html('span', { textContent: name })) : null);
   const keys = [
     // From the bottom of a sum upwards; otherwise what is so before what it is compared with.
-    ...(pile ? drawn : [...drawn].reverse()).filter((s) => s.values.some((v) => sizeOf(v) > 0))
+    ...(pile ? drawn : [...drawn].reverse()).filter((s) => s.keep || s.values.some((v) => sizeOf(v) > 0))
       .map((s) => key(`tone-${s.tone}${s.faded ? ' faded' : ''}`, s.name)),
     lined ? key(`dashed tone-${line.tone ?? 'text'}`, line.name) : null,
     isKnown(threshold?.value) ? key('dotted', threshold.name) : null,
@@ -209,7 +213,8 @@ export function bars({
   ].filter(Boolean);
 
   // Everything in words, for who does not see the bars.
-  const heads = [...(pile ? drawn : [...drawn].reverse()), ...(lined ? [line] : [])];
+  const known = drawn.filter((s) => s.values.some(isKnown));
+  const heads = [...(pile ? known : known.reverse()), ...(lined ? [line] : [])];
   const cell = (entry, value) => (isKnown(value) ? withUnit(value) : entry.missing ? words('unknown') : '–');
   const rows = entries.map((entry, i) => {
     // A bar of which nothing at all is known says so, whatever the series are.
@@ -244,6 +249,7 @@ export function bars({
     onPick(next);
   };
   show(null);
+  pick(first);
 
   const point = (event) => {
     const { left, width } = area.getBoundingClientRect();

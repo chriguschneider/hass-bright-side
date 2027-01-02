@@ -236,3 +236,23 @@ describe('picking a bar', () => {
     expect(area(chart).tabIndex).toBe(0);
   });
 });
+
+describe('two charts that are compared', () => {
+  const series = { full: { name: 'Measured', keep: true }, pale: { name: 'Forecast' } };
+  const chart = (entries, more = {}) => bars({ entries, series, write, beside: true, top: 8, ...more });
+
+  it('share a scale and keep both places and the legend', () => {
+    const tomorrow = chart([{ label: 'a', full: null, pale: 4 }]);
+    expect(heights(tomorrow)).toEqual([['50%', '0%']]);
+    expect(legend(tomorrow)).toBe('Measured Forecast');
+    // A screen reader is not read a column of nothing.
+    expect(table(tomorrow)[0]).toEqual([undefined, 'Forecast'].map((text) => text ?? ''));
+  });
+
+  it('can begin with a picked bar', () => {
+    const picked = vi.fn();
+    const shown = chart([{ label: 'a', full: 1 }, { label: 'b', full: 2 }], { picked: 1, onPick: picked });
+    expect(picked).toHaveBeenLastCalledWith(1);
+    expect(area(shown).attributes['aria-valuenow']).toBe('1');
+  });
+});
