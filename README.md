@@ -380,6 +380,13 @@ only administrators can change something.
   height upwards. The larger the square, the more sun is blocked; hatched is not
   learned yet. *Forecast* shows today, tomorrow and how good the last 30 days
   were.
+- **Weather** is there when the plant has a facade. One box per facade shows the
+  direct sun on it now, its hours of today and one sentence: shade now, shade
+  later today from about when to when, or leave it open. *Shade now* is what the
+  shading sensor of the facade says; only the times come from the forecast. Below
+  are the thresholds for summer and winter, which an administrator changes with a
+  slider, and the hours of sun of today and the last 30 days. The page moves no
+  blind: your automations do, with the shading sensors.
 - **The chart of the day** is the same on *Today* and under *Forecast*, with a bar
   per hour. The full bar is what was measured, the pale one beside it the
   forecast of the evening before, the dashed line the latest forecast. Tomorrow

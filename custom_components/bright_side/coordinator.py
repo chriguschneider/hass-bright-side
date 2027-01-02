@@ -1173,7 +1173,11 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         )
 
     def _threshold(self, local: datetime) -> float:
-        """Return the shading threshold of the current season.
+        """Return the shading threshold of the current season."""
+        return self.thresholds[self.season(local)]
+
+    def season(self, local: datetime) -> str:
+        """Which of the two thresholds holds at a local time.
 
         An unreadable season entity means winter: the limit that shades less.
         """
@@ -1184,7 +1188,7 @@ class IntegrationCoordinator(DataUpdateCoordinator[TwinData]):
         else:
             northern = self.hass.config.latitude >= 0
             summer = (4 <= local.month <= 9) is northern
-        return self.thresholds[THRESHOLD_SUMMER if summer else THRESHOLD_WINTER]
+        return THRESHOLD_SUMMER if summer else THRESHOLD_WINTER
 
     async def async_set_threshold(self, season: str, value: float) -> None:
         """Change a threshold and apply it at once."""

@@ -168,6 +168,25 @@ surface within a year, so *not learned yet* differs from *never*. The strength
 of a shade is the size of the square, not its colour alone, and the strongest
 is also said in words.
 
+**The tab Weather, and what it may change** (`page-weather.js`, #149). It is
+there when the plant has a facade. The one thing it changes are the two shading
+thresholds, through their `number` entities and the action `number.set_value`,
+as a dashboard would; no command of our own. The sliders are drawn for
+administrators only, others see the values. That is the rule of the page, not a
+lock: Home Assistant lets every user who may control an entity call its action.
+Blinds are not moved (ADR-0013).
+
+- *Shade now* is the state of the facade's shading sensor and nothing else, so
+  page and automations cannot disagree, in the dead band neither. The page
+  takes only *later today* and *until about* from `bright_side/forecast`, with
+  the same release share as `engine/demand.py`.
+- `bright_side/page` also names the two numbers, the threshold sensor and the
+  sensor of the sunshine of today, and says which season holds: none of that can
+  be read from a state. The season entity is not named.
+- The hours of sun of past days are the daily change of that sensor in the
+  long-term statistics. Hours of sun *expected* are not shown: the forecast
+  answer carries no direct normal irradiance.
+
 **`bright_side/page`, `bright_side/score` and `bright_side/arrangement/set`**
 are internal to the page and may change with any version. They name neither the
 weather entity nor the station, which are often called after the place they
