@@ -113,9 +113,9 @@ read from the plant, also when it was set somewhere else; only what you left out
 is remembered, in that browser. The last step says what works now and what takes
 a few days, and leads to *Today*.
 
-Without the page, the same is done on the integration page: *Add panel surface*
-and *Add facade* are buttons on the integration page
-(Settings → Devices & services → Bright Side), not steps of the first form. With
+Without the page, *Add panel surface* and *Add facade* are buttons on the
+integration page (Settings → Devices & services → Bright Side), not steps of the
+first form. With
 the [page in the sidebar](#page-in-the-sidebar) both are also under *Setup →
 Surfaces and sensors*.
 

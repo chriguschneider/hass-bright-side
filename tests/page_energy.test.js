@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrightSidePage, placeOf } from '../custom_components/bright_side/frontend/bright-side-page.js';
 import { EnergyTab } from '../custom_components/bright_side/frontend/page-energy.js';
 import {
-  againstUsual, dayHours, disagrees, hasEnergy, hintOf, lasts, paidState, partsOf, shareOf, takesLong, wholeDay,
+  againstUsual, dayHours, disagreed, disagrees, hasEnergy, hintOf, lasts, paidState, partsOf, shareOf, takesLong, wholeDay,
 } from '../custom_components/bright_side/frontend/page-energy-model.js';
 import { EnergyArea, energyRows, groupsOf } from '../custom_components/bright_side/frontend/page-energy-setup.js';
 import { dayRange } from '../custom_components/bright_side/frontend/page-periods.js';
@@ -143,6 +143,12 @@ describe('what the answer says', () => {
     expect(disagrees({ ...FLOW, house: 3000, from_grid: null }, { ...FULL, grid: false })).toBe(false);
     expect(disagrees({ ...FLOW, exported: 3000 }, FULL)).toBe(true);
     expect(disagrees(null, FULL)).toBe(false);
+    // Before the sensor of the grid only the house was known.
+    const days = new Map([['2026-01-01', { house: 9000 }], ['2026-01-02', FLOW]]);
+    expect(disagreed([...days.keys()], days, FULL)).toBe(false);
+    days.set('2026-01-03', { ...FLOW, house: 3000 });
+    expect(disagreed([...days.keys()], days, FULL)).toBe(true);
+    expect(disagreed(['2026-01-01'], days, FULL)).toBe(false);
   });
 
   it.each([

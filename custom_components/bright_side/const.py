@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "bright_side"
 # Keep in sync with manifest.json (guarded by tests/test_metadata.py).
-VERSION = "0.1.0-beta.4"
+VERSION = "0.1.0-beta.5"
 
 MANUFACTURER = "Bright Side"
 
