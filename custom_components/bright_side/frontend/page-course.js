@@ -64,16 +64,27 @@ export function litHours(...days) {
   return lit.length ? [Math.min(...lit), Math.max(...lit) + 1] : [0, 0];
 }
 
+/** A day is far off when the forecast misses more than this share of what was measured. */
+const FAR = 0.25;
+
 /**
- * The days of the hit rate: { window, counted, throttled, incomplete, error,
- * bias, leans, days }. `leans` is 'high', 'low' or 'even', null without a day
- * that counted.
+ * The days of the hit rate: { window, counted, close, far, throttled,
+ * incomplete, error, bias, leans, days }. `far` missed by more than a quarter,
+ * `close` did not. `leans` is 'high', 'low' or 'even', null without a day that
+ * counted.
  */
 export function hitsOf({ window, days, error, bias }) {
   const left = (why) => days.filter((d) => d.left_out === why).length;
+  const counted = days.filter((d) => !d.left_out);
+  // In hundredths of a kWh, as they are sent: exactly a quarter is still close.
+  const cents = (value) => Math.round(value * 100);
+  const paired = counted.filter((d) => isKnown(d.forecast) && isKnown(d.measured));
+  const far = paired.filter((d) => Math.abs(cents(d.forecast) - cents(d.measured)) > FAR * cents(d.measured)).length;
   return {
     window,
-    counted: days.filter((d) => !d.left_out).length,
+    counted: counted.length,
+    close: paired.length - far,
+    far,
     throttled: left('curtailed'),
     incomplete: left('missing'),
     error,

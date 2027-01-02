@@ -378,8 +378,13 @@ only administrators can change something.
   statistics is named. *Shade* maps what was
   learned about every panel: the direction of the sun from left to right, its
   height upwards. The larger the square, the more sun is blocked; hatched is not
-  learned yet. *Forecast* shows today, tomorrow and how good the last 30 days
-  were.
+  learned yet. *Forecast* pages like *Yield* through days, weeks, months and
+  years, one day ahead at most: the pale bar is the forecast of the evening
+  before, the full one what was measured. Days recalculated later from old
+  weather forecasts are marked. Beside it, *How good was the forecast?* always
+  covers the last 30 days: how far off on average, how many days were within
+  25 %, how many more than 25 % off, which do not count and why, and the
+  tendency. Recalculated days never count there.
 - **Weather** is there when the plant has a facade. One box per facade shows the
   direct sun on it now, its hours of today and one sentence: shade now, shade
   later today from about when to when, or leave it open. *Shade now* is what the
@@ -390,7 +395,7 @@ only administrators can change something.
 - **The chart of the day** is the same on *Today* and under *Forecast*, with a bar
   per hour. The full bar is what was measured, the pale one beside it the
   forecast of the evening before, the dashed line the latest forecast. Tomorrow
-  has no full bars yet; its pale ones are the forecast as it is now. Both days
+  has the dashed line only, as its evening before is not over yet. Both days
   share height and scale. Pick an hour, by touch, mouse or the arrow keys, to
   read its values. The pale bars are missing while there is no forecast of the
   evening before, as on the first day.

@@ -150,6 +150,15 @@ export const PAGE_STYLE = `
   .muted + dl { margin-top: 8px; }
   .day-chart + dl { margin-top: 12px; border-top: 1px solid var(--divider-color); }
 
+  /* Forecast: the period beside how good the forecast was, below it on a phone. */
+  .forecast { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--bs-gap); }
+  .forecast > .of-period { flex: 2 1 440px; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--bs-gap); }
+  .forecast > .accuracy { flex: 1 1 280px; min-width: 0; }
+  .forecast > .accuracy:empty { display: none; }
+  .notes { gap: 4px; padding: 0 4px; }
+  .accuracy .stat { margin: 8px 0; }
+  .accuracy dt small { display: block; white-space: pre-line; }
+
   /* The number of a day, or of the picked hour, and the sentence below it */
   .stat { font-variant-numeric: tabular-nums; }
   .stat .number { display: block; text-align: start; font-size: 32px; font-weight: 600; line-height: 1.1; }
@@ -212,13 +221,6 @@ export const PAGE_STYLE = `
   .share { color: var(--secondary-text-color); }
 
   /* Forecast */
-  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 16px 24px; margin-top: 16px; }
-  .facts > div { display: block; padding: 0; border: 0; }
-  .facts dt { font-size: 13px; color: var(--secondary-text-color); }
-  .facts dd { text-align: start; font-weight: 400; }
-  .facts b { display: block; font-size: 18px; font-weight: 600; line-height: 1.3; }
-  .facts span { white-space: pre-line; font-size: 13px; color: var(--secondary-text-color); }
-  .facts + p { margin-top: 16px; }
 
   /* Shade */
   .keys { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: 13px; }
