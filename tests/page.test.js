@@ -799,16 +799,23 @@ describe('the house of Yield', () => {
     expect(element.attributes['aria-label']).toBe('South roof 1.2: No data');
   });
 
-  it('opens the panel that was asked for, in the numbers of today', () => {
+  it('chooses the panel that was asked for, in the numbers of today, and shows its box', () => {
     fakeDom(vi);
     vi.stubGlobal('CSS', { escape: String });
-    const at = { ...page(GABLE), wanted: key('south_roof', '1.1') };
+    const at = { ...page(GABLE), wanted: key('south_roof', '1.1'), clock: String, info: null };
+    at.card.mayAccept = () => false;
     const tab = new PanelsTab(at);
-    Object.assign(tab, { kind: 'week', offset: -1 });
     tab.load = vi.fn();
+    Object.assign(tab, { kind: 'week', offset: -1 });
     tab.update();
     expect([tab.kind, tab.offset, at.wanted]).toEqual(['day', 0, null]);
-    expect(at.card.openCell).toHaveBeenCalledWith(key('south_roof', '1.1'), null);
+    expect(at.card.openCell).not.toHaveBeenCalled();
+    expect(tab.box.root.hidden).toBe(false);
+    expect(tab.box.title.textContent).toBe('South roof 1.1');
+    expect(FakeElement.focused).toBe(tab.box.title);
+    // Of other days the box says nothing.
+    tab.go('week', 0);
+    expect([tab.opened, tab.box.root.hidden]).toEqual([null, true]);
   });
 
   it('opens the pop-up of a panel by a tap and by Enter', () => {

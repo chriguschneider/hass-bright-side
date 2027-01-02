@@ -29,6 +29,9 @@ const widthOf = (text) => [...text].reduce((sum, c) => sum + (/[.,: ]/.test(c) ?
 const STYLE = `${PICTURE_STYLE}
   svg.house .cell.lone :is(.track, .fill) { display: none; }
   .house-scroll { overflow-x: auto; }
+  svg.house .cell.tinted .panel { fill: color-mix(in srgb, #0d2233 var(--tint), var(--bs-panel)); }
+  svg.house .cell.pale .value { opacity: 0.6; }
+  svg.house .cell[aria-pressed='true'] .panel { stroke: var(--primary-text-color); stroke-width: 3; }
 `;
 
 export class House {
@@ -49,7 +52,9 @@ export class House {
 
   /**
    * `cells`: cell key -> { text, share, state: 'weak' or 'unknown', label };
-   * `share` is 0 to 1, or null where there is nothing to compare.
+   * `share` is 0 to 1, or null where there is nothing to compare. A cell may
+   * also be `pale` (its value is not sure), have a `tint` from 0 to 1 that
+   * darkens its panel, and be `pressed`: then panels are chosen, not opened.
    */
   show({ plant, latitude, cells }) {
     const arrangement = plant.arrangement ?? {};
@@ -59,7 +64,16 @@ export class House {
     ]);
     if (drawn !== this.drawn) this.draw(plant, arrangement, latitude, drawn);
     this.picture.setCells(cells);
-    for (const [key, { element }] of this.picture.cells) element.classList.toggle('lone', (cells.get(key)?.share ?? null) === null);
+    for (const [key, { element }] of this.picture.cells) {
+      const { share = null, pale, tint, pressed } = cells.get(key) ?? {};
+      element.classList.toggle('lone', share === null);
+      element.classList.toggle('pale', Boolean(pale));
+      element.classList.toggle('tinted', tint > 0);
+      element.style.setProperty('--tint', `${Math.round((tint ?? 0) * 100)}%`);
+      if (pressed === undefined) continue;
+      element.setAttribute('aria-pressed', String(pressed));
+      element.removeAttribute?.('aria-haspopup');
+    }
     this.longest = Math.max(1, ...[...cells.values()].map((c) => widthOf(c.text)));
     // Also when only a corner came or went: a number has to keep clear of it.
     this.fit();

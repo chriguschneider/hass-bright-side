@@ -11,6 +11,7 @@ import { hoursOf, litHours } from './page-course.js';
 import { dateIn } from './page-day.js';
 import { silentPanels } from './page-history.js';
 import { House } from './page-house.js';
+import { PanelBox } from './page-panel-box.js';
 import { arrow, failure, keep, shapes } from './page-parts.js';
 import { dayRange, loadDayOf, measuredOf, monthsOf, panelsOf, tableOf, totalOf } from './page-periods.js';
 import { html } from './picture.js';
@@ -41,6 +42,9 @@ export class PanelsTab {
   picked = null;
   drawn = 0;
   order = '';
+  // The panel "Needs you" led to, whose box is shown, and whether it still has to be scrolled to.
+  opened = null;
+  arriving = false;
 
   constructor(page) {
     this.page = page;
@@ -64,17 +68,20 @@ export class PanelsTab {
     this.title = html('h2');
     this.drawing = html('section', { className: 'box drawing', hidden: true }, this.title, this.house.root);
     this.table = html('div', { className: 'surfaces', hidden: true });
-    this.content = html('div', { className: 'stack' }, this.drawing, this.course, this.table);
+    this.box = new PanelBox(page, () => this.update());
+    this.above = html('div', { className: 'beside' }, this.drawing, this.box.root);
+    this.content = html('div', { className: 'stack' }, this.above, this.course, this.table);
     this.root = html('div', { className: 'stack' }, this.note, this.instead, this.content);
   }
 
   /** Somebody looks elsewhere: days that are being fetched are read again then. */
   leave() {
+    this.opened = null;
     if (this.data?.answer?.fetch?.running) this.data.round = -1;
   }
 
   go(kind, offset) {
-    Object.assign(this, { kind, offset, missed: null, picked: null });
+    Object.assign(this, { kind, offset, missed: null, picked: null, opened: null });
     this.update();
   }
 
@@ -105,17 +112,20 @@ export class PanelsTab {
     // States arrive every few seconds. What failed is asked again by its button,
     // or when the page reads everything anew.
     if (!fresh(this.data) && !fresh(this.asked) && !fresh(this.missed)) this.load(period, today, key);
+    if (wanted) {
+      this.page.wanted = null;
+      Object.assign(this, { opened: wanted, arriving: true });
+    }
     this.show();
-    if (wanted) this.open(wanted);
   }
 
-  /** Choose a panel: its pop-up, and its row below it. */
-  open(key) {
-    this.page.wanted = null;
-    const row = this.table.querySelector(`[data-focus="${CSS.escape(key)}"]`);
-    row?.focus({ preventScroll: true });
-    row?.scrollIntoView({ block: 'center' });
-    this.page.card.openCell(key, row);
+  /** The box of the panel that was asked for, once the numbers of today are drawn. */
+  showBox(shown) {
+    this.box.show(shown ? this.opened : null);
+    if (!this.arriving || this.box.root.hidden) return;
+    this.arriving = false;
+    this.box.title.focus({ preventScroll: true });
+    this.box.root.scrollIntoView({ block: 'nearest' });
   }
 
   /** Ask for a period; the values shown stay until the answer is there. */
@@ -216,17 +226,19 @@ export class PanelsTab {
     ]);
     const hidden = !view || unread || waiting;
     this.drawing.hidden = this.table.hidden = this.course.hidden = hidden;
-    if (hidden) return;
+    if (hidden) return void this.showBox(false);
     // Over a day the house comes first, over more days the course.
     const order = view.kind === 'day' ? 'panels' : 'course';
     if (order !== this.order) {
       this.order = order;
       // The list is long, so it is last: below it nobody would find the chart.
-      const top = [this.drawing, this.course];
+      const top = [this.above, this.course];
       this.content.replaceChildren(...(order === 'panels' ? top : top.reverse()), this.table);
     }
     if (view.kind === 'day') this.showDay(view, data);
     else this.showDays(view, data);
+    // Its numbers are those of today.
+    this.showBox(isToday(view));
   }
 
   /** Why there is nothing further back, and which panels have no past at all. */
