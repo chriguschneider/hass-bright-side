@@ -321,7 +321,8 @@ async def test_replaced_new_and_removed_panels(
     )
     await coordinator.async_save()
     saved = hass_storage[f"{DOMAIN}.{config_entry.entry_id}"]["data"]
-    assert PANELS[2] not in saved["shading"]
+    shade = hass_storage[f"{DOMAIN}.{config_entry.entry_id}.shading"]["data"]
+    assert PANELS[2] not in shade["shading"]
     assert PANELS[2] not in saved["monitor"]["streak"]
 
 

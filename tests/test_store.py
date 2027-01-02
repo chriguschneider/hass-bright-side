@@ -33,6 +33,7 @@ FIXTURE = Path(__file__).parent / "fixtures" / "store_v1.json"
 FETCH = "custom_components.bright_side.sources.open_meteo.async_fetch"
 STATION = "sensor.invented_station_global_radiation"
 KEY = f"{DOMAIN}.greenwich"
+SHADE_KEY = f"{KEY}.shading"
 # What each section holds; sunshine is stored as two keys.
 SECTIONS = {
     "thresholds": ("thresholds",),
@@ -102,8 +103,11 @@ async def load(
 
 
 def saved(entry: MockConfigEntry) -> dict[str, Any]:
-    """What the plant would write now, as JSON reads it back."""
-    return json.loads(json.dumps(entry.runtime_data.coordinator._data_to_save()))
+    """What the plant would write now to its two stores, as one."""
+    coordinator = entry.runtime_data.coordinator
+    main = coordinator._data_to_save()
+    main.pop("calibrated_with", None)
+    return json.loads(json.dumps(main | coordinator._shade_data()))
 
 
 def section(data: dict[str, Any], name: str) -> dict[str, Any]:
@@ -202,6 +206,7 @@ async def test_a_damaged_section_starts_empty(
     assert await hass.config_entries.async_unload(config_entry.entry_id)
     without = {k: v for k, v in data.items() if k not in SECTIONS[damaged]}
     hass_storage[KEY]["data"] = without
+    del hass_storage[SHADE_KEY]
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert section(after, damaged) == section(saved(config_entry), damaged)
