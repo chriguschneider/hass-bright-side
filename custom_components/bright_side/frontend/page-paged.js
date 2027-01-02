@@ -13,6 +13,13 @@ import { html } from './picture.js';
 
 const isKnown = (value) => value !== null && value !== undefined;
 
+/** An energy in kWh as it stands in a sentence. */
+export function amountOf(number, kwh) {
+  const small = Math.round(kwh * 1000) < 1000;
+  const value = small ? kwh * 1000 : kwh;
+  return `${number(value, small || Math.round(value * 10) >= 1000 ? 0 : 1)}\u00a0${small ? 'Wh' : 'kWh'}`;
+}
+
 export class PagedView {
   kind = 'day';
   offset = 0;
@@ -140,9 +147,7 @@ export class PagedView {
 
   /** An energy in kWh as it stands in a sentence. */
   amount(kwh) {
-    const small = Math.round(kwh * 1000) < 1000;
-    const value = small ? kwh * 1000 : kwh;
-    return `${this.page.number(value, small || Math.round(value * 10) >= 1000 ? 0 : 1)}\u00a0${small ? 'Wh' : 'kWh'}`;
+    return amountOf(this.page.number, kwh);
   }
 
   // --- Drawing -------------------------------------------------------------------

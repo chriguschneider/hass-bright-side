@@ -9,6 +9,10 @@ release notes.
 
 ## [Unreleased]
 
+### Added
+
+- ***Today* shows the power right now and leads on.** With a sensor for house, grid or battery, *Now* says what the sun gives and how it divides into house, battery and grid, or where the power of the house comes from when the sun gives too little. Tiles for consumption, where the power comes from, the battery, the facades and the money of today lead to their tabs. The status says when the sun covers the whole house or the battery is empty. When at least 2 kWh will be left over tomorrow, *Needs you* says so with what that brings sold or used at home; *Done* hides it until the next day in that browser. It only reads, and without such a sensor *Today* stays as it was. A difference of under 5 % or 100 Wh to a usual day is written as about the same, here and on *Energy*.
+
 ### Changed
 
 - Bright Side now writes what it has learned about shade to a file of its own, once an hour instead of every quarter of an hour, which is easier on an SD card.

@@ -99,6 +99,7 @@ async function shown(set = FULL, { more = {}, fail = false, ...given } = {}) {
     },
     fail, ...given,
   };
+  page.askEnergy = (start, end) => page.hass.callWS({ type: 'bright_side/energy', start, end });
   const tab = new EnergyTab(page);
   const settle = () => vi.advanceTimersByTimeAsync(0);
   tab.update();

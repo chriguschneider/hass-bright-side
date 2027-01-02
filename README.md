@@ -214,8 +214,8 @@ Illuminance in lux cannot be converted to W/m² well enough for this check.
 
 ### House, grid, battery and prices
 
-Optional. The tab *Energy* of the [page in the sidebar](#page-in-the-sidebar)
-shows it, and from the day you set it up Bright Side keeps what your house used,
+Optional. The tabs *Today* and *Energy* of the [page in the sidebar](#page-in-the-sidebar)
+show it, and from the day you set it up Bright Side keeps what your house used,
 where that came from and what it cost.
 
 Open *Configure* on the integration page and switch on *Go on to house, grid,
@@ -400,6 +400,11 @@ something.
   days, or weak for days without a known shade. Each row says what to check;
   administrators can choose *Ask again in a week* or *Normal shade*. Beside it
   are the course of the day and your house with one field per surface.
+  With a sensor for [house, grid or battery](#house-grid-battery-and-prices),
+  *Now* says what the sun gives and where it goes, or where the power comes from,
+  and tiles for consumption, battery, facades and money lead to their tabs. When
+  at least 2 kWh will be left over tomorrow, *Needs you* says from about when and
+  what it is worth; *Done* hides that until the next day, in this browser only.
 - **Solar** has three views. *Yield* shows what the plant delivered by day,
   week, month or year, with arrows to page back, and the energy of every panel
   on your house, compared with the best one of its surface. A tap on a panel

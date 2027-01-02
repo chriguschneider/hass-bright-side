@@ -114,6 +114,30 @@ function spanOf(now, days, zone) {
   return { from: midnight(new Date(to - days * DAY + DAY / 2), zone), to };
 }
 
+/** The threshold that holds today, null while it is not known. */
+export function thresholdOf({ hass, info }) {
+  const id = info?.entities?.[info.season?.now];
+  return numberOf(id ? hass.states[id] : undefined);
+}
+
+/** Every facade with its advice and its hours: [{ facade, value, threshold, advice, hours }], in the order of the sun. */
+export function adviseFacades(page, now = Date.now()) {
+  const { insight, hass } = page;
+  const { outlook = null, values, day } = insight;
+  const threshold = thresholdOf(page);
+  return inOrder(insight.plant.facades).map((facade) => {
+    const state = hass.states[facade.shade]?.state;
+    const demand = state === 'on' ? true : state === 'off' ? false : null;
+    const value = values.direct.get(facade.id) ?? null;
+    const direct = outlook?.direct.get(facade.id) ?? null;
+    return {
+      facade, value, threshold,
+      advice: adviceOf({ demand, disabled: !facade.shade, value, outlook, direct, threshold, now, over: values.over }),
+      hours: hoursOnFacade({ day, sun: insight.sun, id: facade.irradiance, outlook, direct, now }),
+    };
+  });
+}
+
 const asked = new Map();
 
 /**
@@ -182,8 +206,7 @@ export class WeatherTab {
   }
 
   threshold() {
-    const { info } = this.page;
-    return numberOf(this.stateOf(info?.entities?.[info.season?.now]));
+    return thresholdOf(this.page);
   }
 
   update() {
@@ -205,21 +228,7 @@ export class WeatherTab {
   }
 
   advise() {
-    const { insight } = this.page;
-    const { outlook = null, values, day } = insight;
-    const now = Date.now();
-    const threshold = this.threshold();
-    return inOrder(insight.plant.facades).map((facade) => {
-      const state = this.stateOf(facade.shade)?.state;
-      const demand = state === 'on' ? true : state === 'off' ? false : null;
-      const value = values.direct.get(facade.id) ?? null;
-      const direct = outlook?.direct.get(facade.id) ?? null;
-      return {
-        facade, value, threshold,
-        advice: adviceOf({ demand, disabled: !facade.shade, value, outlook, direct, threshold, now, over: values.over }),
-        hours: hoursOnFacade({ day, sun: insight.sun, id: facade.irradiance, outlook, direct, now }),
-      };
-    });
+    return adviseFacades(this.page);
   }
 
   fillStatus(advised) {

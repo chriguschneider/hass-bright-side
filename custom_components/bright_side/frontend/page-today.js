@@ -1,13 +1,18 @@
 // The first tab: how the panels are doing, what needs somebody, and below or
-// beside the house the course of the day.
+// beside the house the course of the day. With a sensor for energy also the
+// power right now and the tiles that lead on.
 
 import { within } from './day.js';
 import { reasonOf } from './changes.js';
 import { languageOf } from './format.js';
 import { mark } from './icons.js';
+import { hasEnergy } from './page-energy-model.js';
 import { courseIn, DayChart, isChosen } from './page-day.js';
 import { box, button, keep, lines, outcome, rows } from './page-parts.js';
 import { verdictOf } from './page-review.js';
+import { moneyOf } from './page-energy.js';
+import { nowBox, tileLink, tilesOf } from './page-today-energy.js';
+import { powerStatus } from './page-today-model.js';
 import { html, surfaceOf } from './picture.js';
 
 // How many panels are listed at once. On a phone the house comes below them
@@ -15,6 +20,8 @@ import { html, surfaceOf } from './picture.js';
 const FEW = { small: 2, wide: 4 };
 // How long it stays there what came of a button, in milliseconds.
 const TOLD = 3 * 60_000;
+// Older than this, what flowed is not what flows now.
+const STALE = 15 * 60_000;
 
 const nameOf = ({ surface, label }) => `${surface.name} ${label}`;
 
@@ -42,9 +49,12 @@ export class TodayTab {
     this.needs = html('div', { className: 'needs' }, this.looks, this.note);
     this.chart = new DayChart('today');
     this.day = html('div');
+    this.now = html('div');
+    this.tiles = html('div', { className: 'tiles', hidden: true });
     // What comes before the house, and what after it.
     this.before = [this.verdict, this.needs];
-    this.root = html('div', { className: 'side' }, this.day);
+    this.side = html('div', { className: 'side' }, this.now, this.day);
+    this.root = html('div', { className: 'today' }, this.side, this.tiles);
   }
 
   /** Somebody goes to another tab. */
@@ -59,13 +69,18 @@ export class TodayTab {
     if (this.until !== null && Date.now() >= this.until) this.leave();
     const { insight, review, lost, clock, info, failed } = this.page;
     const { values, settled, day, shading } = insight;
+    const answer = this.page.energyToday;
+    const fresh = Boolean(answer) && Date.now() - this.page.energyAt < STALE && !lost;
     this.fillVerdict(verdictOf(review, values, {
       info, failed, shading, settled, missing: settled && !day, offline: lost && clock(lost),
+      power: fresh ? powerStatus(answer) : null,
     }));
     this.fillLooks(settled ? review.looks : []);
     // A panel that left the list is not lit any more.
     for (const [by, keys] of Object.entries(this.pointed)) this.pointed[by] = keys.filter((key) => this.listed.has(key));
     this.light();
+    this.fillNow(fresh && hasEnergy(answer.set) ? answer : null);
+    this.fillTiles(answer && hasEnergy(answer.set) ? answer : null);
     this.fillDay();
     this.needs.hidden = !this.note.textContent && !this.note.childElementCount && !this.looks.childElementCount;
   }
@@ -84,6 +99,17 @@ export class TodayTab {
       return [mark(state), html('div', {},
         html('h2', { textContent: said ?? words(...title) }), plain ? html('p', { textContent: plain }) : null)];
     });
+  }
+
+  fillNow(answer) {
+    const drawn = answer && nowBox(this.page, answer);
+    keep(this.now, drawn?.data ?? null, () => (drawn ? [drawn.draw()] : []));
+  }
+
+  fillTiles(answer) {
+    const tiles = answer ? tilesOf(this.page, answer) : [];
+    this.tiles.hidden = !tiles.length;
+    keep(this.tiles, tiles, () => tiles.map((tile) => tileLink(this.page, tile)));
   }
 
   /** From a row or from the card: which panel or surface `by` is on, null for none. */
@@ -151,9 +177,10 @@ export class TodayTab {
     const shown = this.all || items.length <= few + 1 ? items : items.slice(0, few);
     // One joke is enough: beside the first panel that delivers nothing.
     const joked = quips ? shown.find((item) => item.nothing)?.key : undefined;
-    keep(this.looks, [items, shown.length, hint, admin, joked], () => {
+    const left = this.page.leftOver?.() ?? null;
+    keep(this.looks, [items, shown.length, hint, admin, joked, left], () => {
       this.listed = new Map();
-      return !items.length ? [] : [box(words('looks'),
+      return !items.length && !left ? [] : [box(words('looks'),
       ...shown.map(({ key, name, title, text, may }) => {
         const { cell } = looks.find((l) => l.cell.key === key);
         return this.link(html('div', { className: 'row look' },
@@ -175,9 +202,37 @@ export class TodayTab {
       shown.length < items.length ? html('div', { className: 'buttons' }, button({
         text: words('showAll', { count: items.length }), className: 'plain', focus: 'all', run: () => this.showAll(items[few].key),
       })) : null,
+      left ? this.leftRow(left) : null,
       hint ? html('p', { className: 'small muted later', textContent: words('acceptLater') }) : null,
     )];
     });
+  }
+
+  /** What will be left over tomorrow, and what that brings. */
+  leftRow({ wh, from, sold, used, variable }) {
+    const { words, number, clock } = this.page;
+    const money = (value) => moneyOf(this.page, this.page.energyToday.currency, value);
+    const title = words('leftOver', { time: clock(from), value: `${number(Math.round(wh / 1000))}\u00a0kWh` });
+    const text = [
+      variable && (sold !== null || used !== null) ? words('leftAtPrices') : null,
+      sold === null ? null : words('leftSold', { value: money(sold) }),
+      used === null ? null : words('leftUsed', { value: money(used) }),
+      // Not where selling pays as much as using it saves.
+      sold === null || used === null || used > sold ? words('leftUse') : null,
+    ].filter(Boolean).join(' ');
+    return html('div', { className: 'row look left' }, mark('notice'), lines(title, text),
+      html('div', { className: 'buttons' }, button({
+        text: words('done'), label: words('doneLeftOver'), focus: 'done-left', run: () => this.done(),
+      })));
+  }
+
+  /** Away until tomorrow, say so, and go on. */
+  done() {
+    this.page.setDone();
+    this.note.replaceChildren(...outcome({ ok: true, text: this.page.words('doneUntil') }));
+    this.until = Date.now() + TOLD;
+    this.page.update();
+    this.note.focus({ preventScroll: true });
   }
 
   showAll(next) {
