@@ -259,7 +259,9 @@ describe('the weather source', () => {
 
 it('sends an administrator from the forecast without a source to where one is chosen', () => {
   const page = {
-    words, admin: true, plantId: 'b', info: { forecast: null }, insight: { plant: { forecast: {} } }, plants: 'setup',
+    words, admin: true, plantId: 'b', info: { forecast: null }, plants: 'setup', round: 1,
+    hass: { states: {}, config: { time_zone: 'UTC' }, locale: { language: 'en' }, callWS: () => new Promise(() => {}) },
+    insight: { plant: { forecast: {} }, cells: [], values: { kwh: new Map() } },
     address(...parts) { return [this.plants, ...parts].join('/'); },
     go: (href, textContent) => Object.assign(new FakeElement('a'), { href, textContent }),
   };
