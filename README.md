@@ -197,6 +197,33 @@ difference that stays large day after day points at a wrong efficiency or
 horizon. Nothing is downloaded, and the station never changes the light.
 Illuminance in lux cannot be converted to W/m² well enough for this check.
 
+### House, grid, battery and prices
+
+Optional, and **not shown yet**: the page that uses it follows. What you set now is
+already measured and kept, so there is something to see from the first day.
+
+Open *Configure* on the integration page and switch on *Go on to house, grid,
+battery and prices*. Four short steps follow, and every field may stay empty:
+
+- **House:** its power. Without such a sensor it is calculated from sun, grid and
+  battery.
+- **Grid** and **battery:** one sensor that is positive one way and negative the
+  other, or one sensor for each way. Bright Side shows what your sensors say right
+  now and asks what a positive value means.
+- **Battery:** also its charge in percent, what can be used of it, and the reserve
+  it does not go below.
+- **Prices:** what a kWh costs and brings, each as a number or a sensor; also what
+  the plant cost and since when it runs.
+
+Where your Energy dashboard already names suitable sensors, they are filled in
+the first time; check them. To take everything out again, empty the fields.
+Power sensors need statistics (`state_class: measurement`) for everything but the
+present moment.
+
+Bright Side only reads. Consumption, charge, prices and money stay in Home
+Assistant, and are neither in the logs nor in the diagnostics file you attach to
+an issue.
+
 ### Entities
 
 | Where | Entity | Meaning |

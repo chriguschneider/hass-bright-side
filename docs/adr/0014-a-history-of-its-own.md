@@ -90,3 +90,9 @@ with it the location. Only the number of days is in there.
 - The same hourly statistics can teach the shade of a panel. The rule for that
   is measured and stands in an amendment to ADR-0004.
 - `recorder` becomes an `after_dependency`. Without it everything else works.
+
+## Amendment 2027-01-02 (#150)
+
+The file also holds house, grid, battery and money of every day, under a key of
+its own, and the budget with 60 panels is 600 KB. The format of the days stays as
+it was. Decided by: ADR-0015.

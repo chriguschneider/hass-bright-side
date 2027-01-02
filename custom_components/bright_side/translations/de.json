@@ -51,7 +51,8 @@
           "update_interval": "Aktualisierung alle",
           "forecast_source": "Wetterprognose",
           "show_in_sidebar": "In der Seitenleiste zeigen",
-          "no_humour": "Ich verstehe keinen Humor"
+          "no_humour": "Ich verstehe keinen Humor",
+          "change_energy": "Weiter zu Haus, Netz, Batterie und Preisen"
         },
         "data_description": {
           "temperature_entity": "Warme Panels liefern weniger. Ohne Sensor wird mit 20 °C gerechnet.",
@@ -65,7 +66,8 @@
           "update_interval": "Neue Messwerte der Panels werden sofort verwendet; dieser Takt hält dazwischen den Sonnenstand aktuell.",
           "forecast_source": "Standardmässig aus. Mit Open-Meteo wird der Standort von Home Assistant, auf etwa einen Kilometer gerundet, einmal pro Stunde an open-meteo.com gesendet. Wetterdaten von Open-Meteo.com (CC BY 4.0), nur für nicht-kommerzielle Nutzung kostenlos. MeteoSchweiz wird aus seiner Integration in Home Assistant gelesen, es wird nichts gesendet.",
           "show_in_sidebar": "Standardmässig aus. Eine Seite mit allen Panels, der Prognose, dem gelernten Schatten und der Anordnung des Hauses. Öffnen können sie alle, die angemeldet sind, ändern nur Administratoren.",
-          "no_humour": "Nur klare Worte. Ich möchte nicht auf die helle Seite schauen."
+          "no_humour": "Nur klare Worte. Ich möchte nicht auf die helle Seite schauen.",
+          "change_energy": "Freiwillig, in vier kurzen Schritten: woher der Strom kommt, was die Batterie macht und was er kostet. Ist es aus, bleibt dort alles, wie es ist."
         }
       },
       "meteoswiss": {
@@ -77,11 +79,87 @@
         "data_description": {
           "weather_entity": "Eine Wetter-Entität der MeteoSchweiz-Integration. Die Wetterprognose gilt für den Ort, der dort gewählt ist."
         }
+      },
+      "house_grid": {
+        "title": "Haus und Netz",
+        "description": "Alle Felder sind freiwillig. Es wird nichts gesteuert, und nichts verlässt Home Assistant. Nennt das Energie-Dashboard schon passende Sensoren, sind sie beim ersten Mal eingetragen; bitte prüfen. Um alles wieder herauszunehmen, alle Felder dieser Schritte leeren.",
+        "data": {
+          "house_power_entity": "Leistung des Hauses",
+          "grid_power_entity": "Leistung des Netzes, beide Richtungen",
+          "grid_import_entity": "Leistung vom Netz",
+          "grid_export_entity": "Leistung ins Netz"
+        },
+        "data_description": {
+          "house_power_entity": "Was das Haus gerade braucht. Ohne einen solchen Sensor wird es aus Sonne, Netz und Batterie berechnet.",
+          "grid_power_entity": "Ein Sensor, der in der einen Richtung positiv und in der anderen negativ ist. Welche welche ist, wird gleich gefragt.",
+          "grid_import_entity": "Nur wenn es stattdessen einen Sensor pro Richtung gibt: was gekauft wird.",
+          "grid_export_entity": "Der andere: was verkauft wird."
+        }
+      },
+      "battery": {
+        "title": "Batterie",
+        "description": "Alles leer lassen, wenn es keine Batterie gibt.",
+        "data": {
+          "battery_power_entity": "Leistung der Batterie, beide Richtungen",
+          "battery_charging_entity": "Ladeleistung",
+          "battery_discharging_entity": "Entladeleistung",
+          "battery_percent_entity": "Ladestand in Prozent",
+          "battery_capacity": "Nutzbare Kapazität",
+          "battery_capacity_entity": "Nutzbare Kapazität von einem Sensor",
+          "battery_reserve": "Reserve",
+          "battery_reserve_entity": "Reserve von einem Sensor"
+        },
+        "data_description": {
+          "battery_power_entity": "Ein Sensor, der in der einen Richtung positiv und in der anderen negativ ist. Welche welche ist, wird gleich gefragt.",
+          "battery_charging_entity": "Nur wenn es stattdessen einen Sensor pro Richtung gibt.",
+          "battery_discharging_entity": "Der andere.",
+          "battery_percent_entity": "Wie voll die Batterie ist.",
+          "battery_capacity": "Was sich wirklich nutzen lässt, in kWh. Zusammen mit dem Ladestand zeigt es, wann die Batterie voll oder leer ist.",
+          "battery_capacity_entity": "Anstelle der Zahl.",
+          "battery_reserve": "Der Ladestand, unter den die Batterie nicht geht. Leer heisst, sie darf bis 0 gehen.",
+          "battery_reserve_entity": "Anstelle der Zahl, in Prozent."
+        }
+      },
+      "check": {
+        "title": "Stimmt das so?",
+        "description": "Das sagen die Sensoren in diesem Moment. Ein Strich heisst: gerade kein Wert.\n\n{readings}",
+        "data": {
+          "grid_positive": "Ist der Sensor des Netzes über null,",
+          "battery_positive": "Ist der Sensor der Batterie über null,"
+        },
+        "data_description": {
+          "grid_positive": "Mit dem vergleichen, was gerade geschieht: In der Nacht kauft ein Haus ohne Batterie, am Mittag mit viel Sonne verkauft es meistens.",
+          "battery_positive": "Mit dem vergleichen, was gerade geschieht: Mit viel Sonne lädt eine Batterie meistens, am Abend entlädt sie."
+        }
+      },
+      "prices": {
+        "title": "Preise",
+        "description": "Alle Felder sind freiwillig. Einen Preis als Zahl angeben, oder einen Sensor, wenn er sich ändert.",
+        "data": {
+          "buy_price": "Preis einer gekauften kWh",
+          "buy_price_entity": "Kaufpreis von einem Sensor",
+          "sell_price": "Preis einer verkauften kWh",
+          "sell_price_entity": "Verkaufspreis von einem Sensor",
+          "plant_cost": "Was die Anlage gekostet hat",
+          "plant_since": "In Betrieb seit"
+        },
+        "data_description": {
+          "buy_price": "Mit allem, was pro kWh verrechnet wird: Energie, Netz und Abgaben.",
+          "buy_price_entity": "Anstelle der Zahl. Preise pro MWh und in Hundertsteln (Rp./kWh) werden umgerechnet.",
+          "sell_price": "Was es für den eingespeisten Strom gibt.",
+          "sell_price_entity": "Anstelle der Zahl.",
+          "plant_cost": "Nach Förderung und Steuern. Zeigt, wie viel davon die Anlage schon eingebracht hat.",
+          "plant_since": "Ab diesem Datum werden die Tage geschätzt, an denen Bright Side noch nicht gemessen hat."
+        }
       }
     },
     "error": {
       "curtailment_incomplete": "Ladestand, PV-Eingang und Ausgang des Wechselrichters alle drei ausfüllen oder alle drei leer lassen.",
       "summer_states_missing": "Angeben, welche Zustände der Jahreszeit Sommer bedeuten.",
+      "one_or_two": "Entweder einen Sensor für beide Richtungen wählen oder einen pro Richtung.",
+      "other_way_missing": "Der Sensor für die andere Richtung fehlt.",
+      "number_or_sensor": "Entweder eine Zahl oder einen Sensor angeben.",
+      "not_yet": "Dieses Datum liegt noch in der Zukunft.",
       "station_unit": "Dieser Sensor misst nicht in W/m². Die Kontrolle braucht die Globalstrahlung in W/m²; die Helligkeit eines Lichtsensors in Lux lässt sich nicht genau genug umrechnen."
     }
   },
@@ -436,6 +514,18 @@
     "replaces": {
       "options": {
         "new": "Neues Panel"
+      }
+    },
+    "grid_positive": {
+      "options": {
+        "buys": "kauft das Haus Strom",
+        "sells": "verkauft das Haus Strom"
+      }
+    },
+    "battery_positive": {
+      "options": {
+        "charges": "lädt die Batterie",
+        "discharges": "entlädt die Batterie"
       }
     }
   }

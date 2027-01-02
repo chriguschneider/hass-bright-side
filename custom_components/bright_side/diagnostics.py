@@ -29,7 +29,7 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_HORIZON, CONF_STATION, CONF_WEATHER_ENTITY, VERSION
+from .const import CONF_ENERGY, CONF_HORIZON, CONF_STATION, CONF_WEATHER_ENTITY, VERSION
 from .coordinator import IntegrationConfigEntry, IntegrationCoordinator, TwinData
 
 TO_REDACT = {
@@ -76,7 +76,7 @@ async def async_get_config_entry_diagnostics(
                 "title": entry.title,
                 "unique_id": entry.unique_id,
                 "data": dict(entry.data),
-                "options": dict(entry.options),
+                "options": _options(entry),
                 "subentries": [
                     {"type": s.subentry_type, "title": s.title, "data": dict(s.data)}
                     for s in entry.subentries.values()
@@ -98,10 +98,25 @@ async def async_get_config_entry_diagnostics(
             },
             "forecast": _forecast(coordinator),
             # The energies of the days would give away their length (ADR-0014).
-            "history": {"days": len(entry.runtime_data.history.days)},
+            "history": {
+                "days": len(entry.runtime_data.history.days),
+                "energy_days": len(entry.runtime_data.history.energies),
+            },
         },
         TO_REDACT,
     )
+
+
+def _options(entry: IntegrationConfigEntry) -> dict[str, Any]:
+    """The options, of house, grid, battery and prices only which are set.
+
+    A price, the cost of the plant and when it was built are private, and so is
+    how the sensors are called (ADR-0013, ADR-0015).
+    """
+    options = dict(entry.options)
+    if CONF_ENERGY in options:
+        options[CONF_ENERGY] = dict.fromkeys(options[CONF_ENERGY], True)
+    return options
 
 
 def _twin_data(data: TwinData) -> dict[str, Any]:

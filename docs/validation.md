@@ -296,6 +296,26 @@ the only constants; the six sun positions that make a day sunny are a design
 choice. A run over a real plant with a known fault should confirm them before
 the numbers are tightened.
 
+## The usual consumption
+
+How far the expected consumption of a day is from the measured one, on average per
+day. One house, most of a year, every day judged only by the days before it. The
+rule is in `engine/consumption.py` (ADR-0015).
+
+| Rule | Error per day |
+|---|---|
+| **Shape of the same weekday of 5 weeks, height of the last 7 days** (used) | **11.4 %** |
+| The last 7 days alone | 11.8 % |
+| The same weekday alone | 15.7 % |
+
+- One house. How close the single hours are is not measured.
+- The first two are close: most of it is the height. The weekday matters for the
+  hours.
+- Not measured, but choices: a day may lack two hours, money per kWh of the sun
+  needs 30 days and a year of sun 330 (`engine/balance.py`, `engine/money.py`). The
+  outlook of the battery has not been compared with a real one yet, and it leaves
+  out losses.
+
 ## The suggested efficiency
 
 It should not depend on the height of the sun. Replayed with hourly means of the
