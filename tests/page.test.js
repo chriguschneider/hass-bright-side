@@ -331,12 +331,30 @@ describe('whose arrangement is drawn', () => {
 describe('the page', () => {
   it('has an address for every tab', () => {
     expect(addressOf('', true)).toEqual({ tab: 'today', area: null, plantId: null });
-    expect(addressOf('/panels', false)).toEqual({ tab: 'panels', area: null, plantId: null });
-    expect(addressOf('/shade/abc', false)).toEqual({ tab: 'shade', area: null, plantId: 'abc' });
+    expect(addressOf('/solar', false)).toEqual({ tab: 'solar', area: null, plantId: null });
     expect(addressOf('/constructor', true).tab).toBe('today');
     expect(addressOf('/%', true).tab).toBe('today');
     expect(addressOf('/setup', true).tab).toBe('setup');
     expect(addressOf('/setup', false).tab).toBe('today');
+  });
+
+  it('has an address for every view of Solar, also of a second plant', () => {
+    expect(addressOf('/solar/abc', false)).toEqual({ tab: 'solar', area: null, plantId: 'abc' });
+    expect(addressOf('/solar/forecast', false)).toEqual({ tab: 'solar', area: 'forecast', plantId: null });
+    expect(addressOf('/solar/shade/abc', false)).toEqual({ tab: 'solar', area: 'shade', plantId: 'abc' });
+    // A part that names no view is the ID of a plant, as in the setup.
+    expect(addressOf('/solar/constructor', false)).toEqual({ tab: 'solar', area: null, plantId: 'constructor' });
+    expect(addressOf('/solar/yield/abc', false)).toEqual({ tab: 'solar', area: null, plantId: 'abc' });
+    expect(addressOf('/solar/arrange', true).area).toBeNull();
+  });
+
+  it('opens the same view under the addresses from before', () => {
+    for (const [former, area] of [['panels', null], ['forecast', 'forecast'], ['shade', 'shade']]) {
+      expect(addressOf(`/${former}`, false)).toEqual({ tab: 'solar', area, plantId: null });
+      expect(addressOf(`/${former}/abc`, false)).toEqual({ tab: 'solar', area, plantId: 'abc' });
+    }
+    // The ID of a plant stays one, whatever it says.
+    expect(addressOf('/panels/shade', false)).toEqual({ tab: 'solar', area: null, plantId: 'shade' });
   });
 
   it('has an address for every area of the setup, also of a second plant', () => {

@@ -12,13 +12,11 @@ import { clockIn, languageOf, numberIn } from './format.js';
 import { freshenNow, LOADED } from './fresh.js';
 import { icon, logo, mark } from './icons.js';
 import { isPlain, neighbour, withdraw } from './look.js';
-import { ForecastTab } from './page-forecast.js';
-import { PanelsTab } from './page-panels.js';
 import { button, empty, failure, keep, SETTINGS, shapes } from './page-parts.js';
 import { mayQuip, reviewOf } from './page-review.js';
 import { AREAS, SetupTab } from './page-setup.js';
 import { PAGE_STYLE } from './page-style.js';
-import { ShadeTab } from './page-shade.js';
+import { SolarTab, VIEWS } from './page-solar.js';
 import { pageTextFor } from './page-text.js';
 import { TodayTab } from './page-today.js';
 import { html } from './picture.js';
@@ -37,14 +35,23 @@ const AGAIN = 30_000;
 // below which their symbols do not fit beside the name in every language.
 const ONE_COLUMN = 760;
 const SYMBOLS_FIT = 940;
-const TABS = { today: TodayTab, panels: PanelsTab, forecast: ForecastTab, shade: ShadeTab, setup: SetupTab };
-const NAMES = { today: 'tabToday', panels: 'tabPanels', forecast: 'tabForecast', shade: 'tabShade', setup: 'tabSetup' };
+const TABS = { today: TodayTab, solar: SolarTab, setup: SetupTab };
+const NAMES = { today: 'tabToday', solar: 'tabSolar', setup: 'tabSetup' };
+// What can stand after the name of a tab: the areas of the setup, the views of Solar.
+const PARTS = { setup: AREAS, solar: VIEWS };
+// Addresses from before Solar was one tab; people have bookmarks.
+const FORMER = { panels: 'yield', forecast: 'forecast', shade: 'shade' };
 
-/** What an address below the page means: { tab, area, plantId }; an area is a part of the setup. */
+/**
+ * What an address below the page means: { tab, area, plantId }; an area is a
+ * part of the setup or a view of Solar, null for the view Solar begins with.
+ */
 export function placeOf(path, admin) {
-  const [tab, ...rest] = String(path ?? '').split('/').filter(Boolean).map(decoded);
+  let [tab, ...rest] = String(path ?? '').split('/').filter(Boolean).map(decoded);
+  if (Object.hasOwn(FORMER, tab ?? '')) [tab, rest] = ['solar', [FORMER[tab], ...rest]];
   const known = Object.hasOwn(TABS, tab ?? '') && (tab !== 'setup' || admin);
-  const area = known && tab === 'setup' && Object.hasOwn(AREAS, rest[0] ?? '') ? rest.shift() : null;
+  let area = known && Object.hasOwn(PARTS[tab] ?? {}, rest[0] ?? '') ? rest.shift() : null;
+  if (tab === 'solar' && area === 'yield') area = null;
   return { tab: known ? tab : 'today', area, plantId: rest[0] ?? null };
 }
 
@@ -68,7 +75,7 @@ export class BrightSidePage extends Base {
   tabs = new Map();
   // One column, as on a phone.
   small = false;
-  // What is open in the setup, and since when Home Assistant is out of reach.
+  // What is open in the setup or in Solar, and since when Home Assistant is out of reach.
   area = null;
   lost = null;
   // How many entries "Needs you" has.
@@ -185,7 +192,9 @@ export class BrightSidePage extends Base {
     this.nav = html('div', { className: 'tabs', attributes: { role: 'tablist', 'aria-label': words('tabs') } });
     this.nav.addEventListener('keydown', (event) => this.key(event));
     this.picker = html('select', { hidden: true, attributes: { 'aria-label': words('plant') } });
-    this.picker.addEventListener('change', () => this.navigate(this.address(this.tab, this.picker.value)));
+    // Another plant in the same view; the setup begins with its list.
+    this.picker.addEventListener('change', () =>
+      this.navigate(this.address(this.tab, this.picker.value, this.tab === 'solar' ? this.area : null)));
     this.card = Object.assign(document.createElement(CARD_TAG), { plantId: this.plantId, onPage: true });
     this.card.setConfig({ look: 'bubble' });
     this.card.addEventListener('bright-side-update', () => this.update());

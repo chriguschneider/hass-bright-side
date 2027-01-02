@@ -1,4 +1,4 @@
-// The fourth tab: what was learned about the shade of every panel.
+// A view of Solar: what was learned about the shade of every panel.
 
 import { button, empty, keep, outcome } from './page-parts.js';
 import { frameOf, lettersOf, mapOf, reachOf, summaryOf } from './page-sky.js';
@@ -32,7 +32,7 @@ export class ShadeTab {
     const { words } = page;
     const key = (name, blocked) => html('span', {}, svg('svg', { viewBox: `0 0 ${SQUARE} ${SQUARE}`, 'aria-hidden': 'true' }, ...place(blocked, 0, 0)), words(name));
     this.aside = quip('');
-    this.empty = empty(words('shadeEmpty'), page.go(page.address('panels'), words('showPanels'), 'panels', 'button main'), this.aside);
+    this.empty = empty(words('shadeEmpty'), page.go(page.address('solar'), words('showPanels'), 'panels', 'button main'), this.aside);
     this.about = html('section', { className: 'box' },
       html('p', { textContent: words('shadeText') }),
       html('div', { className: 'keys' }, key('keyUnknown', null), key('keyFree', 0), key('keySome', 0.25), key('keyMost', 0.9)));

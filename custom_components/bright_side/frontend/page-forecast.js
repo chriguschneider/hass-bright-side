@@ -1,4 +1,4 @@
-// The third tab: today and tomorrow, measured next to expected, and how good
+// A view of Solar: today and tomorrow, measured next to expected, and how good
 // the forecast of the last days was.
 
 import { languageOf } from './format.js';

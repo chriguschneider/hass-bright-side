@@ -9,6 +9,10 @@ release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- **The page has three tabs: *Today*, *Solar* and *Setup*.** The former tabs *Panels*, *Shade* and *Forecast* are now the views *Yield*, *Shade* and *Forecast* of *Solar*, and show the same as before. Bookmarks of the old addresses still work.
+
 ## [v0.1.0-beta.3] — 2027-01-02
 
 ![The page Today before and now, with the same invented house. Before, the panels on the house showed only their power. Now every panel has its number and every surface its name, the panel named under "Needs you" is lit, and a film quote stands beside the entry. Below it the same on a phone, dark.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/beta-3.png)
