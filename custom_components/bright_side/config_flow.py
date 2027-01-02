@@ -130,7 +130,11 @@ PLANT_FIELDS: dict[vol.Marker, Any] = {
         )
     ),
 }
-PLANT_SCHEMA = vol.Schema(PLANT_FIELDS)
+# A new plant is asked about the page, and gets it unless somebody says no. In
+# the options it counts as off where it was never set (ADR-0012).
+USER_SCHEMA = vol.Schema(
+    {**PLANT_FIELDS, vol.Required(CONF_SIDEBAR, default=True): BooleanSelector()}
+)
 OPTIONS_SCHEMA = vol.Schema(
     {
         **PLANT_FIELDS,
@@ -244,7 +248,7 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
             )
         return self.async_show_form(
             step_id="user",
-            data_schema=self.add_suggested_values_to_schema(PLANT_SCHEMA, user_input),
+            data_schema=self.add_suggested_values_to_schema(USER_SCHEMA, user_input),
             errors=errors,
         )
 

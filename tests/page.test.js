@@ -1035,6 +1035,7 @@ describe('fetching older days', () => {
       words, round: 1, plantId: null, info: { forecast: source ? { source: 'open_meteo' } : null },
       hass: { callWS, config: { time_zone: 'UTC' }, locale: { language: 'en' } },
       insight: { plant: { entry_id: 'plant' }, cells: [{ power: 'sensor.a', label: '1', surface: { name: 'Roof' } }] },
+      plant: { entry_id: 'plant' },
       update: () => {},
       refresh: vi.fn(() => {
         page.round++;

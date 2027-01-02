@@ -96,11 +96,11 @@ class OptionsArea {
 
   async read() {
     const turn = ++this.turn;
-    const { hass, insight, words } = this.page;
+    const { hass, plant, words } = this.page;
     let given = null;
     let failed = null;
     try {
-      given = await within(readOptions(hass, insight.plant.entry_id, words));
+      given = await within(readOptions(hass, plant.entry_id, words));
     } catch (error) {
       failed = error.message;
     }
@@ -113,13 +113,13 @@ class OptionsArea {
 
   /** Store `values`, and `second` in the form that follows, unless somebody else changed them since they were read. */
   async save(values, second = {}) {
-    const { hass, insight, words } = this.page;
+    const { hass, plant, words } = this.page;
     const all = { ...values, ...second };
     const was = Object.fromEntries(Object.keys(all).map((name) => [name, this.given[name]]));
     this.turn++;
     this.working = true;
     try {
-      await saveOptions(hass, insight.plant.entry_id, values, words, { was, later: () => second });
+      await saveOptions(hass, plant.entry_id, values, words, { was, later: () => second });
       this.given = { ...this.given, ...all };
     } catch (error) {
       if (error.overtaken) await this.read();

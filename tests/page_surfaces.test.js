@@ -489,6 +489,7 @@ describe('something new', () => {
     page.area = null;
     page.update();
     expect(update).toHaveBeenCalledTimes(1);
-    expect(all(page.wait, (e) => e.localName === 'a')[0].href).toBe('/bright-side/setup/surfaces/roof/new');
+    // Step by step first, and the form of a roof beside it.
+    expect(all(page.wait, (e) => e.localName === 'a').map((a) => a.href)).toEqual(['/bright-side/setup/start', '/bright-side/setup/surfaces/roof/new']);
   });
 });

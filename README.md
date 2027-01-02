@@ -91,7 +91,9 @@ Copy `custom_components/bright_side/` into your Home Assistant
 
 1. **Add the integration.** All fields are optional: an outdoor temperature, the
    three sensors that reveal a throttled plant, and an entity that knows summer
-   from winter.
+   from winter. *Show in the sidebar* is on: open
+   [Bright Side in the sidebar](#page-in-the-sidebar) and it takes you through
+   the rest [step by step](#setting-up-step-by-step).
 2. **Add panel surface**, once per orientation: direction, tilt and rated power
    **in watts** (5000 for 5 kWp), plus the power sensors of all its panels. Every
    panel is then calculated on its own. Without a reading per panel, choose one
@@ -99,7 +101,19 @@ Copy `custom_components/bright_side/` into your Home Assistant
    its shading as a whole.
 3. **Add facade**, once per wall or roof window that interests you.
 
-*Add panel surface* and *Add facade* are buttons on the integration page
+### Setting up step by step
+
+*Setup* on the page has two views of the same settings, *Overview* and *Step by
+step*. A new plant without a roof opens step by step: roofs, the sensors of the
+panels, the house, facades, weather and station, and older days. Every step is
+saved at once and can be left out and caught up with later; the bar says which
+are done, left out or open, and coming back opens the first open one. Done is
+read from the plant, also when it was set somewhere else; only what you left out
+is remembered, in that browser. The last step says what works now and what takes
+a few days, and leads to *Today*.
+
+Without the page, the same is done on the integration page: *Add panel surface*
+and *Add facade* are buttons on the integration page
 (Settings → Devices & services → Bright Side), not steps of the first form. With
 the [page in the sidebar](#page-in-the-sidebar) both are also under *Setup →
 Surfaces and sensors*.
@@ -344,9 +358,11 @@ Card and page follow the light or dark theme by themselves. A theme can set its 
 
 ![The page on a wide screen: "18 of 19 compared panels run well", below it one panel that needs a look, the course of the day with what was measured and what is expected, and the card with the house. Below it on a phone, light and dark: the energy of every panel, today and tomorrow with what was measured and what is expected, and the learned shade of two panels as maps of the sky.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/page.png)
 
-Off by default. Go to *Settings → Devices & services → Bright Side → Configure*
-and turn on *Show in the sidebar*. Everybody who is signed in can open the page,
-only administrators can change something.
+Setting up a new plant asks *Show in the sidebar*, and it is on unless you turn
+it off. A plant that was set up before the question existed stays as it is: go to
+*Settings → Devices & services → Bright Side → Configure* and turn it on there.
+Everybody who is signed in can open the page, only administrators can change
+something.
 
 - **Today** begins with how things are: how many panels run well, that the sun
   has set, or that no shade is learned yet. *Needs you* lists only what somebody
@@ -408,7 +424,8 @@ only administrators can change something.
   share height and scale. Pick an hour, by touch, mouse or the arrow keys, to
   read its values. The pale bars are missing while there is no forecast of the
   evening before, as on the first day.
-- **Setup** is there for administrators only. At the top it says whether the
+- **Setup** is there for administrators only, as an *Overview* or
+  [step by step](#setting-up-step-by-step). The overview says at the top whether the
   panels, the weather forecast and the station deliver. Below it lists what can be
   set and says how it is. *Arrange the house* puts panels, dormers and chimneys in their place
   and adds facades, for the page and for every card that has no arrangement of its
