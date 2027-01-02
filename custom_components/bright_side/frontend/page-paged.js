@@ -207,8 +207,9 @@ export class Course {
    * `series` are those of `bars`; `before` is drawn where it has a `pale`.
    * `unit` is like `energyUnit` returns it, without it the one that fits.
    * `empty` is said when there is nothing to draw and `summary.total` is there.
+   * `instead`: a bar without a measured value names `before`, if nothing is missing.
    */
-  show({ title, summary, items, series, beside, now = null, current = null, unit = null, numbers = true, label, empty }) {
+  show({ title, summary, items, series, beside, now = null, current = null, unit = null, numbers = true, instead = false, label, empty }) {
     const { words, number } = this.page;
     if (this.title.textContent !== title) this.title.textContent = title;
     this.summary = summary;
@@ -219,7 +220,7 @@ export class Course {
     const write = (value) => number(value, digits);
     this.says = items.map((i) => {
       // Of a bar without a measured value the forecast says most, if nothing is missing.
-      const value = i.value ?? (i.missing ? null : i.before);
+      const value = i.value ?? (instead && !i.missing ? i.before : null);
       return { key: i.key, value: isKnown(value) ? `${write(fit.of(value))}\u00a0${fit.unit}` : '–', text: i.says.filter(Boolean).join(' · ') };
     });
     const picture = {

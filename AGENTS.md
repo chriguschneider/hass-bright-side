@@ -198,7 +198,7 @@ custom_components/bright_side/
 │   ├── values.js        # shade, best panels, sun on a facade and the headline, pure
 │   ├── outlook.js       # the rest of today as the forecast expects it, pure
 │   ├── config.js        # checks and changes the configuration, pure
-│   ├── facades.js       # adds, changes and removes a facade through Home Assistant
+│   ├── facades.js       # adds, changes and removes a facade or a surface through Home Assistant
 │   ├── flow.js          # sends what the dialogs of Home Assistant send
 │   ├── changes.js       # hears about changes made elsewhere, says what went wrong
 │   ├── fresh.js         # loads an open window anew after an update
@@ -212,10 +212,12 @@ custom_components/bright_side/
 │   ├── format.js        # numbers and times of the person who looks
 │   ├── text.js          # English and German
 │   ├── bright-side-page.js         # the page: tabs, addresses, the card on it
-│   ├── page-today.js / page-solar.js / page-setup.js  # one tab each
-│   ├── page-panels.js / page-forecast.js / page-shade.js  # the views of Solar: Yield, Forecast, Shade
+│   ├── page-today.js / page-solar.js / page-weather.js / page-setup.js  # one tab each
+│   ├── page-panels.js / page-shade.js / page-forecast.js  # the views of page-solar.js: Yield, Shade, Forecast
+│   ├── page-paged.js    # what the views with periods share: paging, reading, the box of bars
 │   ├── page-arrange.js  # the area of the setup that arranges the house
 │   ├── page-history.js  # the area of the setup that fetches older days
+│   ├── page-surfaces.js # the area of the setup for roofs, panels and facades
 │   ├── page-inputs.js   # weather source, station, and whether the inputs deliver
 │   ├── page-bars.js / page-calendar.js  # the bars, and day to year with paging
 │   ├── page-house.js    # the house with one value per panel

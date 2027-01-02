@@ -18,6 +18,8 @@ export const VIEWS = {
 export class SolarTab {
   views = new Map();
   name = null;
+  // The bar of the periods of the open view, if it has one.
+  periods;
 
   constructor(page) {
     this.page = page;
@@ -46,8 +48,13 @@ export class SolarTab {
       this.name = name;
       if (!this.open) this.views.set(name, new VIEWS[name].Tab(this.page));
       this.inside.replaceChildren(this.open.root);
-      // A view with periods has its bar on the same line.
-      this.bar.replaceChildren(...[this.choice.root, this.open.bar].filter(Boolean));
+      // A view with periods has its bar on the same line. The switch stays where
+      // it is, as it would lose the focus when taken out.
+      if (this.periods !== this.open.bar) {
+        this.periods?.remove();
+        this.periods = this.open.bar;
+        if (this.periods) this.bar.append(this.periods);
+      }
       this.choice.show(name);
     }
     this.open.update();

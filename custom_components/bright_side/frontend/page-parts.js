@@ -1,10 +1,9 @@
 // Building blocks of the page: boxes, rows, and one of a few.
 
 import { icon, logo } from './icons.js';
-import { ask, button, isPlain, keep, neighbour, outcome } from './look.js';
+import { ask, button, isPlain, keep, modal, neighbour, outcome } from './look.js';
 import { html, quipped } from './picture.js';
 
-export { Chart, topOf } from './chart.js';
 export { button, failure, gently, keep, outcome, shapes } from './look.js';
 
 /** Where surfaces, sources and sensors are set up. */
@@ -166,3 +165,71 @@ export const wayBack = (text, run) => button({ text, symbol: 'back', className: 
 
 /** What a row ends with that opens something. */
 export const arrow = () => icon('more');
+
+/** Enter in a field of `root` does what the button does, as in every form. */
+export function onEnter(root, done) {
+  root.addEventListener('keydown', (event) => {
+    const { localName, type } = event.target;
+    if (event.key !== 'Enter' || localName !== 'input' || type === 'checkbox' || !isPlain(event)) return;
+    event.preventDefault();
+    done.click();
+  });
+}
+
+/**
+ * A row that opens a dialog for what has more than one control, or a text:
+ * `run(row)` opens it. `fill(text)` says what is set, `tell(said)` what came of it.
+ */
+export function opens({ title, focus, run }) {
+  const says = html('small');
+  const note = html('p', { className: 'answer', attributes: { role: 'status' } });
+  const row = html('button', { type: 'button', className: 'row' }, html('span', { className: 'text' }, html('strong', { textContent: title }), says), arrow());
+  row.dataset.focus = focus;
+  row.addEventListener('click', () => run(row));
+  return {
+    root: html('div', {}, row, note),
+    fill: (text) => {
+      if (says.textContent !== text) says.textContent = text;
+    },
+    tell: (said) => note.replaceChildren(...outcome(said)),
+  };
+}
+
+/**
+ * Ask for what makes sense only together: `content` in a dialog with two
+ * buttons. `run(button)` stores it and resolves to whether that happened; when
+ * it throws the dialog stays, and `failed(error)` says what to write below.
+ * Resolves to whether it was stored.
+ */
+export function form(opener, { title, content, no, yes, busy, run, failed }) {
+  return new Promise((resolve) => {
+    const id = `bs-form-${++count}`;
+    const note = html('p', { className: 'answer', attributes: { role: 'status' } });
+    let working = false;
+    const save = button({
+      text: yes, busy, className: 'main',
+      run: async () => {
+        working = true;
+        note.replaceChildren();
+        leave.setAttribute('aria-disabled', 'true');
+        try {
+          if (await run(save)) open.close(true);
+        } catch (error) {
+          note.replaceChildren(...outcome({ ok: false, text: failed(error) }));
+        } finally {
+          working = false;
+          leave.setAttribute('aria-disabled', 'false');
+        }
+      },
+    });
+    const leave = button({ text: no, run: () => working || open.close() });
+    onEnter(content, save);
+    const open = modal(opener, {
+      attributes: { 'aria-labelledby': id },
+      children: [html('h2', { id, textContent: title }), content, note, html('div', { className: 'buttons' }, leave, save)],
+      // What was typed is not lost by a tap beside it, and what is being stored is waited for.
+      firm: () => !working,
+      ended: (stored) => resolve(Boolean(stored)),
+    });
+  });
+}

@@ -28,7 +28,7 @@ import { layoutOfSurfaces, SurfacePicture, SURFACES_STYLE } from './surfaces.js'
 import { textFor } from './text.js';
 import { bestOf, blockedAt, canAccept, cellsOf, glow, headline, shadeOf, sumOf } from './values.js';
 
-export const CARD_VERSION = '0.1.0-beta.3';
+export const CARD_VERSION = '0.1.0-beta.4';
 export const CARD_TAG = 'bright-side-card';
 
 const MINUTE = 60_000;
@@ -751,6 +751,11 @@ export class BrightSideCard extends Base {
     if (this._error) return this._error;
     if (!this._plant) return 'loading';
     return this._plant.surfaces.length ? null : 'noSurface';
+  }
+
+  /** The plant as it was read last, also one without surfaces. Null before the first answer. */
+  readPlant() {
+    return this._plant ?? null;
   }
 
   /**
