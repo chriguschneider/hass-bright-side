@@ -44,11 +44,14 @@ from homeassistant.util import dt as dt_util
 from .const import (
     BATTERY_CHARGES,
     BATTERY_DISCHARGES,
+    BATTERY_SHOWS,
+    BATTERY_SUGGESTS,
     CONF_AZIMUTH,
     CONF_BATTERY_CAPACITY,
     CONF_BATTERY_CAPACITY_ENTITY,
     CONF_BATTERY_CHARGING,
     CONF_BATTERY_DISCHARGING,
+    CONF_BATTERY_MODE,
     CONF_BATTERY_PERCENT,
     CONF_BATTERY_POSITIVE,
     CONF_BATTERY_POWER,
@@ -215,6 +218,12 @@ BATTERY_SCHEMA = vol.Schema(
         vol.Optional(CONF_BATTERY_CAPACITY_ENTITY): _ANY_NUMBER,
         vol.Optional(CONF_BATTERY_RESERVE): _number(0, 100, PERCENTAGE),
         vol.Optional(CONF_BATTERY_RESERVE_ENTITY): _ANY_NUMBER,
+        vol.Required(CONF_BATTERY_MODE, default=BATTERY_SHOWS): SelectSelector(
+            SelectSelectorConfig(
+                options=[BATTERY_SHOWS, BATTERY_SUGGESTS],
+                translation_key=CONF_BATTERY_MODE,
+            )
+        ),
     }
 )
 # What a positive value of a sensor for both ways means, asked for each of them.
@@ -469,6 +478,9 @@ class IntegrationOptionsFlow(OptionsFlow):
         errors: dict[str, str] = {}
         if user_input is not None and not (errors := _energy_errors(user_input)):
             self._energy |= user_input
+            # Showing is the default and is not stored.
+            if self._energy.get(CONF_BATTERY_MODE) == BATTERY_SHOWS:
+                del self._energy[CONF_BATTERY_MODE]
             if any(key.endswith("_entity") for key in self._energy):
                 return await self.async_step_check()
             return await self.async_step_prices()

@@ -166,6 +166,7 @@ custom_components/bright_side/
 │   ├── consumption.py   # what the house usually uses, by the hour
 │   ├── reserve.py       # what the next hours do to the battery, what is left over
 │   ├── money.py         # cost, earned, saved, and when the plant is paid off
+│   ├── suggest.py       # when keeping, selling or charging the battery is worth more (ADR-0016)
 │   ├── energy_days.py   # house, grid, battery and money of every day, as kept
 │   └── plant.py         # puts it all together: Plant.evaluate()
 ├── sources/             # weather sources (ADR-0005)
@@ -184,6 +185,7 @@ custom_components/bright_side/
 ├── history.py           # stores the history, fills and fetches it (ADR-0014)
 ├── energy.py            # forecast for the Energy dashboard (ADR-0008)
 ├── energy_dashboard.py  # what that dashboard already knows, to fill in a form (ADR-0015)
+├── battery_advice.py    # prices to come, and what is missing for a suggestion (ADR-0016)
 ├── readings.py          # what a sensor says right now, in W
 ├── flows.py             # house, grid, battery and prices, now and from statistics (ADR-0015)
 ├── house_energy.py      # reads and remembers them, and answers bright_side/energy
@@ -220,6 +222,7 @@ custom_components/bright_side/
 │   ├── page-surfaces.js # the area of the setup for roofs, panels and facades
 │   ├── page-inputs.js   # weather source, station, and whether the inputs deliver
 │   ├── page-bars.js / page-calendar.js  # the bars, and day to year with paging
+│   ├── page-advice.js   # what is suggested for the battery, in words
 │   ├── page-house.js    # the house with one value per panel
 │   ├── page-panel-box.js  # everything about one panel, under Shade and Yield
 │   ├── page-review.js / page-periods.js / page-course.js / page-sky.js  # what the tabs show, pure

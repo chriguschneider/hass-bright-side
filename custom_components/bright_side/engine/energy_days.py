@@ -32,6 +32,9 @@ class DayEnergy:
     cost: int | None = None
     earned: int | None = None
     saved: int | None = None
+    # 1 where hourly means hid what a sensor for both ways did within the hour:
+    # bought, sold, charged and discharged are too small then.
+    rough: int | None = None
 
     @property
     def brought(self) -> int | None:

@@ -109,7 +109,8 @@
           "battery_capacity": "Nutzbare Kapazität",
           "battery_capacity_entity": "Nutzbare Kapazität von einem Sensor",
           "battery_reserve": "Reserve",
-          "battery_reserve_entity": "Reserve von einem Sensor"
+          "battery_reserve_entity": "Reserve von einem Sensor",
+          "battery_mode": "Was Bright Side mit der Batterie macht"
         },
         "data_description": {
           "battery_power_entity": "Ein Sensor, der in der einen Richtung positiv und in der anderen negativ ist. Welche welche ist, wird gleich gefragt.",
@@ -119,7 +120,8 @@
           "battery_capacity": "Was sich wirklich nutzen lässt, in kWh. Zusammen mit dem Ladestand zeigt es, wann die Batterie voll oder leer ist.",
           "battery_capacity_entity": "Anstelle der Zahl.",
           "battery_reserve": "Der Ladestand, unter den die Batterie nicht geht. Leer heisst, sie darf bis 0 gehen.",
-          "battery_reserve_entity": "Anstelle der Zahl, in Prozent."
+          "battery_reserve_entity": "Anstelle der Zahl, in Prozent.",
+          "battery_mode": "Vorschlagen sagt, wann Behalten, Verkaufen oder Laden mehr bringt, als die Batterie in Ruhe zu lassen. Dazu braucht es beide Preise. Geschaltet wird nichts."
         }
       },
       "check": {
@@ -528,6 +530,12 @@
       "options": {
         "charges": "lädt die Batterie",
         "discharges": "entlädt die Batterie"
+      }
+    },
+    "battery_mode": {
+      "options": {
+        "show": "Nur zeigen",
+        "suggest": "Vorschläge machen"
       }
     }
   }

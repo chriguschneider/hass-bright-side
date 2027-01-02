@@ -381,7 +381,7 @@ def test_three_years_are_kept() -> None:
 
 def test_three_years_with_sixty_panels_stay_below_600_kb() -> None:
     """The budget of ADR-0015: both parts of the file together."""
-    largest = DayEnergy(*[99_999] * 8, 9999, 9999, 9999)
+    largest = DayEnergy(*[99_999] * 8, 9999, 9999, 9999, 1)
     row = {(date(2026, 1, 2) + n * ONE_DAY).isoformat(): largest for n in range(KEEP)}
     days = EnergyDays()
     for day, value in row.items():

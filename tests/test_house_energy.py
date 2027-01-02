@@ -33,6 +33,7 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 )
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
 
+from custom_components.bright_side.battery_advice import _price, _source
 from custom_components.bright_side.const import DOMAIN
 from custom_components.bright_side.coordinator import ForecastEnergy
 from custom_components.bright_side.diagnostics import (
@@ -40,7 +41,7 @@ from custom_components.bright_side.diagnostics import (
 )
 from custom_components.bright_side.engine.energy_days import DayEnergy
 from custom_components.bright_side.engine.history import Day, History
-from custom_components.bright_side.flows import Sensors, _price_of
+from custom_components.bright_side.flows import Sensors, Setting, _price_of
 from custom_components.bright_side.house_energy import HouseEnergy
 
 from .conftest import PANELS, shine
@@ -843,3 +844,409 @@ def test_the_signature_follows_what_the_days_rest_on() -> None:
         {"house_power_entity": HOUSE},
     ):
         assert Sensors.of(SIGNED | other).signature != of.signature
+
+
+# --- The suggestion for the battery (ADR-0016) ---------------------------------
+
+
+async def suggesting(
+    hass: HomeAssistant, entry: MockConfigEntry, **options: Any
+) -> dict[str, Any]:
+    """36 days of a house that uses 500 W, and a forecast."""
+    start, end = midnight(TODAY - 36 * ONE_DAY), midnight(TODAY)
+    record(hass, HOUSE, start, end, 500, fine=False)
+    record(hass, BATTERY, start, end, by_day(2000), fine=False)
+    given = SIGNED | {"house_power_entity": HOUSE} | options
+    await set_up(
+        hass, entry, {key: v for key, v in given.items() if v is not None}
+    )
+    sunny(entry)
+    state(hass, SOC, 100, "%")
+    state(hass, HOUSE, 500)
+    state(hass, BATTERY, 0)
+    state(hass, METER, 0)
+    return await answer(entry)
+
+
+async def test_show_says_nothing_about_a_suggestion(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    result = await suggesting(hass, config_entry)
+    assert "suggestion" not in result
+    assert "battery_mode" not in result["set"]
+
+
+async def test_a_fixed_price_to_sell_at_is_worth_it(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    events = async_capture_events(hass, EVENT_CALL_SERVICE)
+    result = await suggesting(
+        hass, config_entry, battery_mode="suggest", buy_price=0.2, sell_price=0.9
+    )
+    assert result["set"]["battery_mode"] == "suggest"
+    said = result["suggestion"]
+    assert said["state"] == "suggest"
+    assert said["gain"] > 0.2
+    assert {s["action"] for s in said["stretches"]} <= {"sell", "charge", "keep"}
+    assert len(said["stretches"]) <= 2
+    # Reading only.
+    assert not events
+
+
+async def test_flat_prices_leave_the_battery_alone(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    result = await suggesting(hass, config_entry, battery_mode="suggest")
+    assert result["suggestion"] == {
+        "state": "leave",
+        "missing": None,
+        "gain": None,
+        "stretches": [],
+        "prices": "fixed",
+    }
+
+
+async def test_a_price_from_a_sensor_needs_three_days(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    result = await suggesting(
+        hass,
+        config_entry,
+        battery_mode="suggest",
+        sell_price=None,
+        sell_price_entity=TARIFF,
+    )
+    assert result["suggestion"]["missing"] == "price_history"
+
+    # States of the five days before, then the next day asks anew.
+    for back in range(5, 0, -1):
+        freezer.move_to(midnight(TODAY - back * ONE_DAY) + HOUR * 0)
+        state(hass, TARIFF, 10 + back, "ct/kWh")
+        await async_wait_recording_done(hass)
+    freezer.move_to(NOON)
+    state(hass, TARIFF, 10, "ct/kWh")
+    await async_wait_recording_done(hass)
+    config_entry.runtime_data.energy._daily = None
+    said = (await answer(config_entry))["suggestion"]
+    assert said["state"] in ("leave", "suggest")
+
+
+@pytest.mark.parametrize(
+    ("options", "missing"),
+    [
+        ({"sell_price": None}, "prices"),
+        ({"battery_capacity": None}, "battery"),
+        ({"house_power_entity": None, "grid_power_entity": None}, "house"),
+    ],
+)
+async def test_what_is_missing_for_a_suggestion(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    options: dict,
+    missing: str,
+) -> None:
+    result = await suggesting(hass, config_entry, battery_mode="suggest", **options)
+    assert result["suggestion"]["missing"] == missing
+
+
+# --- Older days, with a fetch of the past -------------------------------------
+
+
+async def fetch_past(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    entry.runtime_data.history.async_fetch(False)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    fetch = entry.runtime_data.history.fetch
+    assert (fetch.error, fetch.finished, fetch.done) == (None, True, fetch.of)
+
+
+def older(hass: HomeAssistant, first: date, last: date, **sensors: Course) -> None:
+    """Panels and hourly means only, as they are left of days long ago."""
+    start, end = midnight(first), midnight(last + ONE_DAY)
+    panels(hass, start, end)
+    for sensor, course in sensors.items():
+        record(hass, f"sensor.{sensor}", start, end, course, fine=False)
+
+
+GRID = {"grid_power_entity": METER, "grid_positive": "buys", "buy_price": 0.3}
+
+
+async def test_a_fetch_brings_the_energies_of_the_days_before(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    hass_storage: dict,
+) -> None:
+    first = TODAY - 40 * ONE_DAY
+    older(hass, first, YESTERDAY, meter=both_ways)
+    await set_up(hass, config_entry, GRID)
+    history = config_entry.runtime_data.history
+    # The night reads the last 7 days, with their prices.
+    assert len(history.energies) == 7
+    client = await hass_ws_client()
+
+    async def to_fetch() -> bool:
+        await client.send_json_auto_id({"type": "bright_side/history"})
+        return (await client.receive_json())["result"]["energy_to_fetch"]
+
+    # Of the panels, 35 days were read by themselves.
+    assert await to_fetch()
+    await fetch_past(hass, config_entry)
+    assert len(history.energies) == 40
+    old = history.energies.day(first.isoformat())
+    # One sensor for both ways and only the hourly mean: too small, and marked.
+    assert (old.imported, old.exported, old.rough) == (16 * 400, 8 * 1200, 1)
+    assert old.house == 16 * 400 + 8 * 1800
+    assert (old.cost, old.earned, old.saved) == (None, None, None)
+    recent = history.energies.day(YESTERDAY.isoformat())
+    assert recent.cost is not None
+    assert not await to_fetch()
+
+    result = await ask(hass_ws_client, start=first.isoformat(), end=TODAY.isoformat())
+    days = result["period"]["days"]
+    assert days[0]["rough"] is True
+    assert days[0]["cost"] is None
+    assert "rough" not in result["period"]["sums"]
+    assert result["period"]["first"] == first.isoformat()
+
+    await hass.config_entries.async_unload(config_entry.entry_id)
+    data = hass_storage[KEY]["data"]
+    assert data["energy"][first.isoformat()].endswith(",,,,1")
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not config_entry.runtime_data.history.energy_to_fetch
+
+
+@pytest.mark.parametrize(
+    "energy",
+    [
+        {"house_power_entity": HOUSE},
+        {"grid_import_entity": "sensor.bought", "grid_export_entity": "sensor.sold"},
+    ],
+)
+async def test_without_a_sensor_for_both_ways_no_day_is_rough(
+    hass: HomeAssistant, config_entry: MockConfigEntry, energy: dict[str, Any]
+) -> None:
+    first = TODAY - 10 * ONE_DAY
+    older(hass, first, YESTERDAY, house=600, bought=500, sold=100)
+    await set_up(hass, config_entry, energy)
+    await fetch_past(hass, config_entry)
+    day = config_entry.runtime_data.history.energies.day(first.isoformat())
+    assert day.house is not None
+    assert day.rough is None
+
+
+async def test_a_fetch_overwrites_no_day(
+    hass: HomeAssistant, config_entry: MockConfigEntry, hass_storage: dict
+) -> None:
+    first = TODAY - 10 * ONE_DAY
+    older(hass, first, YESTERDAY, house=600)
+    hass_storage[KEY] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": KEY,
+        "data": {"units": [], "days": {}, "energy": {first.isoformat(): "7"}},
+    }
+    await set_up(hass, config_entry, {"house_power_entity": HOUSE})
+    await fetch_past(hass, config_entry)
+    kept = config_entry.runtime_data.history.energies
+    assert kept.day(first.isoformat()) == DayEnergy(house=7)
+    assert kept.day((first + ONE_DAY).isoformat()).house == 24 * 600
+
+
+async def test_a_month_without_statistics_of_the_house(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    """Nothing is kept of it, and it is not offered again with these sensors."""
+    older(hass, date(2026, 4, 1), YESTERDAY)
+    record(hass, HOUSE, midnight(date(2026, 6, 1)), midnight(TODAY), 600, fine=False)
+    await set_up(hass, config_entry, {"house_power_entity": HOUSE})
+    history = config_entry.runtime_data.history
+    await fetch_past(hass, config_entry)
+    assert next(iter(history.energies)) == "2026-06-01"
+    assert not history.energy_to_fetch
+    # Other sensors may have what these did not.
+    history.energy_fetched = ["another"]
+    assert history.energy_to_fetch
+
+
+async def test_an_older_day_without_feeding_in_knows_no_money(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    """Nothing fed in earned 0 at any price, which is not what the day brought."""
+    first = TODAY - 10 * ONE_DAY
+    older(hass, first, YESTERDAY, meter=700)
+    await set_up(hass, config_entry, GRID | {"sell_price": 0.1})
+    await fetch_past(hass, config_entry)
+    old = config_entry.runtime_data.history.energies.day(first.isoformat())
+    assert old.exported == 0
+    assert (old.cost, old.earned, old.saved, old.brought) == (None,) * 4
+
+
+async def test_days_by_earlier_rules_are_read_anew(
+    hass: HomeAssistant, config_entry: MockConfigEntry, hass_storage: dict
+) -> None:
+    older(hass, TODAY - 10 * ONE_DAY, YESTERDAY, house=600)
+    sensors = {"house_power_entity": HOUSE}
+    long_ago = (TODAY - 9 * ONE_DAY).isoformat()
+    hass_storage[KEY] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": KEY,
+        "data": {
+            "units": [],
+            "days": {},
+            "energy": {YESTERDAY.isoformat(): "7", long_ago: "7"},
+            "energy_rests_on": Sensors.of(sensors).signature,
+        },
+    }
+    await set_up(hass, config_entry, sensors)
+    kept = config_entry.runtime_data.history.energies
+    assert kept.day(YESTERDAY.isoformat()).house == 24 * 600
+    assert kept.day(long_ago).house == 7
+
+
+@pytest.mark.parametrize(
+    ("day", "hours"), [(date(2026, 3, 29), 23), (date(2025, 10, 26), 25)]
+)
+async def test_an_older_day_of_23_or_25_hours(
+    hass: HomeAssistant, config_entry: MockConfigEntry, day: date, hours: int
+) -> None:
+    older(hass, day - ONE_DAY, day + ONE_DAY, house=600)
+    await set_up(hass, config_entry, {"house_power_entity": HOUSE})
+    await fetch_past(hass, config_entry)
+    kept = config_entry.runtime_data.history.energies
+    assert kept.day(day.isoformat()).house == hours * 600
+
+
+async def test_an_interrupted_fetch_goes_on(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    older(hass, date(2026, 4, 1), YESTERDAY, house=600)
+    await set_up(hass, config_entry, {"house_power_entity": HOUSE})
+    history = config_entry.runtime_data.history
+    energy = config_entry.runtime_data.energy
+    real = energy.async_read_past
+    months: list[date] = []
+
+    async def stop_after_one(days: Any) -> bool:
+        months.append(max(days))
+        history.async_stop_fetch()
+        return await real(days)
+
+    with patch.object(energy, "async_read_past", stop_after_one):
+        history.async_fetch(False)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert not history.fetch.finished
+    assert history.fetch.done < history.fetch.of
+    # The newest month first.
+    assert months == [YESTERDAY - 7 * ONE_DAY]
+    assert "2026-06-01" in history.energies
+    assert "2026-05-31" not in history.energies
+    assert history.energy_to_fetch
+    await fetch_past(hass, config_entry)
+    assert "2026-04-01" in history.energies
+    assert len(history.energies) == (TODAY - date(2026, 4, 1)).days
+
+
+async def test_a_fetch_tells_nothing_private(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    older(hass, TODAY - 10 * ONE_DAY, YESTERDAY, secret_house=717.1)
+    with caplog.at_level(logging.DEBUG, logger="custom_components.bright_side"):
+        await set_up(hass, config_entry, {"house_power_entity": "sensor.secret_house"})
+        await fetch_past(hass, config_entry)
+    told = "\n".join(
+        r.getMessage() for r in caplog.records if r.name.startswith("custom_components")
+    )
+    diagnostics = await async_get_config_entry_diagnostics(hass, config_entry)
+    assert diagnostics["history"]["energy_days"] == 10
+    for text in (told, json.dumps(diagnostics, default=str)):
+        for secret in ("secret", "717", str(round(24 * 717.1))):
+            assert secret not in text
+
+
+# --- Prices the sensor names ahead (ADR-0016) ------------------------------------
+
+
+def listed(now_price: float = 10.0) -> dict[str, Any]:
+    """Hourly prices of today and tomorrow in ct, ``now_price`` in every hour today."""
+    start = midnight(TODAY).astimezone(UTC)
+    return {
+        "unit_of_measurement": "ct/kWh",
+        "prices": [
+            {
+                "start": (start + n * HOUR).isoformat(),
+                "price": now_price if n < 24 else 40.0,
+            }
+            for n in range(48)
+        ],
+    }
+
+
+@pytest.mark.parametrize(("state_now", "hours"), [("10.0", 34), ("12.0", 0)])
+async def test_known_prices_are_answered(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    state_now: str,
+    hours: int,
+) -> None:
+    freezer.move_to(NOON)
+    await set_up(
+        hass,
+        config_entry,
+        SIGNED | {"buy_price": None, "buy_price_entity": TARIFF},
+    )
+    hass.states.async_set(TARIFF, state_now, listed())
+    known = (await answer(config_entry))["known"]
+    # From 14:00 to the end of tomorrow; another state than the list says: none.
+    assert len(known) == hours
+    if hours:
+        # Converted like the state, and the fixed price of the other filled in.
+        assert known[0] == {
+            "start": "2026-06-21T13:00:00+00:00",
+            "buy": 0.1,
+            "sell": 0.1,
+        }
+        assert known[-1]["buy"] == 0.4
+
+
+async def test_a_suggestion_needs_no_week_when_the_prices_are_known(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    freezer.move_to(NOON)
+    result = await suggesting(
+        hass,
+        config_entry,
+        battery_mode="suggest",
+        buy_price=None,
+        buy_price_entity=TARIFF,
+    )
+    assert result["suggestion"]["missing"] == "prices" or result["suggestion"][
+        "missing"
+    ] == "price_history"
+
+    hass.states.async_set(TARIFF, "10.0", listed())
+    said = (await answer(config_entry))["suggestion"]
+    assert said["state"] in ("leave", "suggest")
+    assert said["prices"] == "known"
+
+
+def test_past_prices_only_stand_in_where_none_is_known() -> None:
+    at = midnight(TODAY).astimezone(UTC)
+    sensor = Setting(entity=TARIFF)
+    assert _price(sensor, 0.5, {at: 0.2}, {3: 0.9}, at, 3, False) == (0.2, "known")
+    assert _price(sensor, 0.5, {}, {3: 0.9}, at, 3, False) == (0.9, "past")
+    assert _price(sensor, 0.5, {at: 0.2}, {}, at, 3, True) == (0.5, None)
+    assert _price(Setting(fixed=0.3), None, {}, {}, at, 3, False) == (0.3, None)
+    assert [_source(s) for s in (set(), {"past"}, {"past", "known"})] == [
+        "fixed",
+        "past",
+        "mixed",
+    ]

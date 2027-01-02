@@ -46,6 +46,7 @@ from .engine.balance import Flow, Slots, flow
 from .engine.money import Money, money
 from .engine.plant import BLACKOUT_ELEVATION
 from .engine.sun import sun_position
+from .engine.tariff import known_prices
 from .readings import number, number_of, watts
 
 if TYPE_CHECKING:
@@ -219,6 +220,37 @@ def price(hass: HomeAssistant, setting: Setting) -> float | None:
     return setting.fixed
 
 
+# The least a state may differ from the list of its own sensor, per kWh: a
+# twentieth of a hundredth of the currency.
+_ROUNDING = 0.0005
+
+
+def coming_prices(
+    hass: HomeAssistant, setting: Setting, now: datetime
+) -> dict[datetime, float]:
+    """The prices a price sensor names from this hour on, by the hour in UTC.
+
+    From its attributes, converted like its state. Empty for a fixed number and
+    where no list agrees with the state.
+    """
+    if not setting.entity:
+        return {}
+    state = hass.states.get(setting.entity)
+    if state is None or (given := number_of(state)) is None:
+        return {}
+    unit = given[1]
+    one = _price_of((1.0, unit))
+    assert one is not None
+    found = known_prices(
+        state.attributes,
+        state.state,
+        now,
+        dt_util.get_default_time_zone(),
+        _ROUNDING / one,
+    )
+    return {hour: one * value for hour, value in found.items()}
+
+
 def capacity(hass: HomeAssistant, setting: Setting) -> float | None:
     """The usable capacity in Wh; a sensor without a unit is taken for kWh."""
     unit: str | None = None
@@ -293,6 +325,8 @@ class Hour:
     buy: float | None
     sell: float | None
     money: Money
+    # A sensor for both ways counted with the mean of the whole hour.
+    rough: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -323,8 +357,8 @@ def _by_time(rows: Mapping[str, Sequence[StatisticsRow]]) -> _Values:
     }
 
 
-def _prices(
-    hass: HomeAssistant, setting: Setting, ask: Question
+def price_history(
+    hass: HomeAssistant, setting: Setting, start: datetime, end: datetime
 ) -> Callable[[datetime, datetime], float | None]:
     """The mean price between two times.
 
@@ -334,7 +368,7 @@ def _prices(
         return lambda _start, _end: setting.fixed
     from homeassistant.components.recorder.history import state_changes_during_period
 
-    found = state_changes_during_period(hass, ask.start, ask.end, setting.entity)
+    found = state_changes_during_period(hass, start, end, setting.entity)
     states: list[State] = found.get(setting.entity.lower(), [])
     steps = [(state.last_updated, _price_of(number_of(state))) for state in states]
 
@@ -382,7 +416,8 @@ def read_hours(hass: HomeAssistant, ask: Question) -> list[Hour]:
         begins = max(ask.start, last - _HOUR)
         fine |= means(set(ask.panels), begins, "5minute")
     buy, sell = (
-        _prices(hass, setting, ask) if ask.prices else (lambda _start, _end: None)
+        price_history(hass, setting, ask.start, ask.end)
+        if ask.prices else (lambda _start, _end: None)
         for setting in (sensors.buy, sensors.sell)
     )
     # Which five minutes of an hour there are, for every sensor.
@@ -414,6 +449,14 @@ def read_hours(hass: HomeAssistant, ask: Question) -> list[Hour]:
             for at in times
             if (pair := way.read(lambda e, at=at: values[e].get(at))) is not None
         }
+
+    def netted(way: TwoWay, hour: float) -> bool:
+        """Whether a sensor for both ways has only the mean of this hour."""
+        return (
+            way.one is not None
+            and hour not in parts.get(way.one, {})
+            and hour in hourly.get(way.one, {})
+        )
 
     def sun_in(start: datetime, hour: float) -> float | None:
         known = [
@@ -456,6 +499,7 @@ def read_hours(hass: HomeAssistant, ask: Question) -> list[Hour]:
                 buy=bought,
                 sell=sold,
                 money=money(values, bought, sold),
+                rough=netted(sensors.grid, hour) or netted(sensors.battery, hour),
             )
         )
         start += _HOUR

@@ -77,13 +77,14 @@ export function disagrees(flow, set) {
 /**
  * The local day from `from` to `to`, hour by hour: 23, 24 or 25 of them.
  * `today` and `expected` are those of the answer. An hour that has begun holds
- * what was measured, one to come what is expected. `missing` is an hour that is
- * over without any value.
+ * what was measured, one to come what is expected and the prices that are
+ * `known`. `missing` is an hour that is over without any value.
  */
-export function dayHours({ from, to, today, expected, now = Date.now() }, set) {
+export function dayHours({ from, to, today, expected, known, now = Date.now() }, set) {
   const byStart = (hours) => new Map((hours ?? []).map((h) => [Date.parse(h.start), h]));
   const measured = byStart(today?.hours);
   const coming = byStart(expected?.hours);
+  const priced = byStart(known);
   return Array.from({ length: Math.ceil((to - from) / HOUR) }, (_, i) => {
     const time = from + i * HOUR;
     const was = measured.get(time);
@@ -107,8 +108,8 @@ export function dayHours({ from, to, today, expected, now = Date.now() }, set) {
       usual: will?.house ?? null,
       percent: ahead ? null : (was?.percent ?? null),
       percentExpected: ahead ? (will?.percent ?? null) : null,
-      buy: was?.buy ?? null,
-      sell: was?.sell ?? null,
+      buy: (ahead ? priced.get(time)?.buy : was?.buy) ?? null,
+      sell: (ahead ? priced.get(time)?.sell : was?.sell) ?? null,
       missing: Boolean(today) && !was && time + HOUR <= now - LATE,
     };
   });
@@ -137,6 +138,20 @@ export function againstUsual(hours, now = Date.now()) {
 export const aboutUsual = ({ used, usual }) =>
   Math.abs(used - usual) < ABOUT_WH || Math.abs(used - usual) < usual * ABOUT_SHARE;
 
+/**
+ * What is known of the prices of one direction from `from` to `to`:
+ * { low, high, same, whole }, `low` and `high` as { time, value }, `whole` when
+ * no hour is missing. Null without any.
+ */
+export function pricesBetween(known, name, from, to) {
+  const found = (known ?? []).map((h) => ({ time: Date.parse(h.start), value: h[name] }))
+    .filter((h) => h.time >= from && h.time < to && isKnown(h.value));
+  if (!found.length) return null;
+  const low = found.reduce((a, b) => (b.value < a.value ? b : a));
+  const high = found.reduce((a, b) => (b.value > a.value ? b : a));
+  return { low, high, same: low.value === high.value, whole: found.length === Math.ceil((to - from) / HOUR) };
+}
+
 /** What the plant brought: earned and saved, of those that are known. */
 export const broughtOf = (day, set) => add([set.sell ? day?.earned : null, set.buy ? day?.saved : null]);
 
@@ -160,6 +175,15 @@ export function sumsOf(dates, days, set) {
     brought: add(found.map((d) => broughtOf(d, set))),
     found: found.length,
   };
+}
+
+/**
+ * Whether the sensors disagree over `dates`, by the days that know where the
+ * power came from: a sensor may be younger than the one of the house.
+ */
+export function disagreed(dates, days, set) {
+  const known = dates.filter((d) => days.has(d) && shareOf(partsOf(days.get(d), set)) !== null);
+  return known.length > 0 && disagrees(sumsOf(known, days, set), set);
 }
 
 /**

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrightSidePage, placeOf } from '../custom_components/bright_side/frontend/bright-side-page.js';
 import { EnergyTab } from '../custom_components/bright_side/frontend/page-energy.js';
 import {
-  againstUsual, dayHours, disagrees, hasEnergy, hintOf, lasts, paidState, partsOf, shareOf, takesLong, wholeDay,
+  againstUsual, dayHours, disagreed, disagrees, hasEnergy, hintOf, lasts, paidState, partsOf, shareOf, takesLong, wholeDay,
 } from '../custom_components/bright_side/frontend/page-energy-model.js';
 import { EnergyArea, energyRows, groupsOf } from '../custom_components/bright_side/frontend/page-energy-setup.js';
 import { dayRange } from '../custom_components/bright_side/frontend/page-periods.js';
@@ -143,6 +143,12 @@ describe('what the answer says', () => {
     expect(disagrees({ ...FLOW, house: 3000, from_grid: null }, { ...FULL, grid: false })).toBe(false);
     expect(disagrees({ ...FLOW, exported: 3000 }, FULL)).toBe(true);
     expect(disagrees(null, FULL)).toBe(false);
+    // Before the sensor of the grid only the house was known.
+    const days = new Map([['2026-01-01', { house: 9000 }], ['2026-01-02', FLOW]]);
+    expect(disagreed([...days.keys()], days, FULL)).toBe(false);
+    days.set('2026-01-03', { ...FLOW, house: 3000 });
+    expect(disagreed([...days.keys()], days, FULL)).toBe(true);
+    expect(disagreed(['2026-01-01'], days, FULL)).toBe(false);
   });
 
   it.each([
@@ -308,6 +314,32 @@ describe('the other periods', () => {
     expect(tab.offset).toBe(0);
   });
 
+  it('say of how many days the money is known, when it is not all', async () => {
+    const old = { day: '2026-06-08', ...FLOW, cost: null, earned: null, saved: null };
+    const days = [old, { day: '2026-06-12', ...FLOW, ...MONEY }, { day: '2026-06-13', ...FLOW, ...MONEY }];
+    const note = words('moneyOfDays', { count: '2' });
+    const some = await shown(FULL, { more: { period: { first: '2025-01-01', days, sums: {} } } });
+    await some.go('month', 0);
+    expect(some.said('money')).toContain(note);
+    const all = await shown(FULL, { more: { period: { first: '2025-01-01', days: days.slice(1), sums: {} } } });
+    await all.go('month', 0);
+    expect(all.said('money')).not.toContain(note);
+  });
+
+  it('say once that days from hourly means are too small', async () => {
+    const days = [{ day: '2026-06-08', ...FLOW, ...MONEY, rough: true }, { day: '2026-06-12', ...FLOW, ...MONEY }];
+    const { go, said } = await shown(FULL, { more: { period: { first: '2025-01-01', days, sums: {} } } });
+    for (const [kind, offset] of [['week', 0], ['month', 0], ['year', 0], ['day', -5]]) {
+      await go(kind, offset);
+      expect(said('share').split(words('roughDays'))).toHaveLength(2);
+    }
+    // Neither a day without such a value, nor the days a period is compared with.
+    await go('day', -1);
+    expect(said('share')).not.toContain(words('roughDays'));
+    await go('week', -1);
+    expect(said('share')).not.toContain(words('roughDays'));
+  });
+
   it('ask once for a period and the time before it', async () => {
     const { go, calls, said, there } = await shown();
     await go('week', -1);
@@ -408,5 +440,60 @@ describe('the area Energy of the setup', () => {
 
   it('says that an integration without the command needs a restart', () => {
     expect(filled(null)).toContain(words('needsRestart'));
+  });
+});
+
+describe('the suggestion on the tab Energy', () => {
+  const advice = { state: 'suggest', missing: null, gain: 1.2, stretches: [
+    { action: 'sell', start: iso(START + 18 * HOUR), end: iso(START + 20 * HOUR), energy: 3000 }] };
+
+  it('stands in the box of the battery, without a quip', async () => {
+    const { tab } = await shown(FULL, { quips: true, more: { suggestion: advice } });
+    const text = (e) => [e.textContent ?? '', ...(e.children ?? []).map((c) => (typeof c === 'string' ? c : text(c)))].join(' ');
+    const said = text(tab.courses.battery.root);
+    expect(said).toContain('Sell about 3');
+    expect(said).toContain('switches nothing');
+    expect(said).not.toContain(words('quipAlive'));
+  });
+});
+
+describe('prices that are known ahead', () => {
+  const SPOT = { ...FULL, buy: 'sensor', sell: 'number' };
+  /** Hours from 15:00 today; the price of tomorrow is lowest at 03:00, highest at 18:00. */
+  const known = (hours) => Array.from({ length: hours }, (_, i) => {
+    const clock = (15 + i) % 24;
+    return { start: iso(START + (15 + i) * HOUR), buy: clock === 3 ? 0.1 : clock === 18 ? 0.5 : 0.3, sell: 0.08 };
+  });
+  const foot = (tab) => tab.foots.prices.said;
+
+  it('stand in the hours to come, not in those that are over', () => {
+    const hours = dayHours({ from: START, to: START + DAY, today: today(), expected: null, known: known(9), now: NOW }, SPOT);
+    expect(hours[14].buy).toBe(0.3);
+    expect(hours[15]).toMatchObject({ ahead: true, buy: 0.3, sell: 0.08 });
+    expect(dayHours({ from: START, to: START + DAY, today: today(), now: NOW }, SPOT)[15].buy).toBeNull();
+  });
+
+  it('are drawn pale and named', async () => {
+    const { said } = await shown(SPOT, { more: { known: known(9) } });
+    expect(said('prices')).toContain('Pale: known');
+    expect(said('prices')).toContain('15:00, known');
+    expect((await shown(SPOT, { more: { known: [] } })).said('prices')).not.toContain('Pale: known');
+  });
+
+  it('say of tomorrow what is known', async () => {
+    const sentence = async (given) => foot((await shown(SPOT, { more: { known: given } })).tab);
+    expect(await sentence(known(9 + 24))).toContain('Tomorrow: cheapest to buy at 03:00, dearest at 18:00.');
+    expect(await sentence(known(9 + 20))).toContain('Tomorrow, as far as known: cheapest to buy at 03:00, dearest at 18:00.');
+    expect(await sentence(known(33).map((h) => ({ ...h, buy: 0.3 })))).toContain('Tomorrow buying a kWh costs CHF\u00a00.30 all day.');
+    expect(await sentence(known(9))).toContain('The prices of tomorrow are not known yet.');
+    expect(await sentence([])).toContain('No prices to come are known.');
+  });
+
+  it('speak of feeding in when only that comes from a sensor, and of both when they differ', async () => {
+    const values = known(33).map((h) => ({ ...h, sell: h.buy }));
+    const only = await shown({ ...FULL, buy: 'number', sell: 'sensor' }, { more: { known: values } });
+    expect(foot(only.tab)).toContain('Tomorrow: feeding in brings most at 18:00, least at 03:00.');
+    const both = await shown({ ...FULL, buy: 'sensor', sell: 'sensor' }, { more: { known: values } });
+    expect(foot(both.tab)).not.toContain('feeding in');
   });
 });

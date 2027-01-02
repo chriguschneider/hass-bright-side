@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from itertools import groupby
@@ -76,6 +76,10 @@ SAVE_DELAY = timedelta(hours=1)
 
 # Days that are read without being asked for.
 RECENT = 35
+# Of those, the days whose house, grid and battery are read by themselves, as
+# long as there are statistics of five minutes (ADR-0015). Older ones come with
+# a fetch of the past.
+RECENT_DAYS = 7
 # After the end of the last hour of a day; its mean is there within a minute.
 READ_DELAY = timedelta(minutes=30)
 # Days per query: a month of 60 panels has 43 000 rows.
@@ -90,6 +94,9 @@ _SHADE = "shade"
 # others: an earlier version does not read them, and takes nothing for damaged.
 _ENERGY = "energy"
 _ENERGY_RESTS_ON = "energy_rests_on"
+# The sensors with which a fetch got through the older days, so that the page
+# does not offer again what their statistics do not have.
+_ENERGY_FETCHED = "energy_fetched"
 
 
 def _store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
@@ -268,9 +275,9 @@ class Fetch:
     running: bool = False
     # The month it is at, as 2026-06.
     month: str | None = None
-    # Months it is through with, of how many. A month counts once for its
-    # energies, and once more each when shade is learned from it and when a
-    # forecast is fetched for it.
+    # Months it is through with, of how many. A month counts once for the
+    # panels, and once more each when house, grid and battery are read for it,
+    # when shade is learned from it and when a forecast is fetched for it.
     done: int = 0
     of: int = 0
     # offline, limit, not_covered or unknown.
@@ -308,6 +315,7 @@ class PlantHistory:
         self._shade: dict[str, Any] = {}
         self.energies = EnergyDays()
         self.energy_rests_on: Any = None
+        self.energy_fetched: Any = None
         # Whether anything changed since the start, and whether a write is due.
         self._changed = False
         self._save_due = False
@@ -344,6 +352,7 @@ class PlantHistory:
                 _energies, stored
             )
             self.energy_rests_on = stored.get(_ENERGY_RESTS_ON)
+            self.energy_fetched = stored.get(_ENERGY_FETCHED)
         except Exception:
             # Neither the error nor the content: users attach logs to issues.
             _LOGGER.warning("Stored history not readable, it starts empty")
@@ -393,14 +402,21 @@ class PlantHistory:
         if len(self.energies):
             data[_ENERGY] = self.energies.as_dict()
             data[_ENERGY_RESTS_ON] = self.energy_rests_on
+        if self.energy_fetched is not None:
+            data[_ENERGY_FETCHED] = self.energy_fetched
         return data
 
     @callback
-    def async_keep_energy(self, day: date, value: DayEnergy) -> None:
-        """Keep what house, grid and battery did on a day that is over."""
+    def async_keep_energy(self, day: date, value: DayEnergy) -> bool:
+        """Keep what house, grid and battery did on a day that is over.
+
+        Returns whether that changed anything.
+        """
         today = dt_util.now().date().isoformat()
-        if not self._closed and self.energies.put(day.isoformat(), value, today):
-            self._async_schedule_save()
+        if self._closed or not self.energies.put(day.isoformat(), value, today):
+            return False
+        self._async_schedule_save()
+        return True
 
     @callback
     def async_energy_rests_on(self, sensors: Any) -> None:
@@ -587,9 +603,13 @@ class PlantHistory:
                 if await self._async_read(group):
                     await self._async_save_now()
                 fetch.done += 1
-            # Before the forecasts, which are calculated with the shade.
-            fetch.finished = await self._async_learn_shade(fetch, months) and (
-                not self._forecasts or await self._async_forecasts(fetch, months)
+            # Shade before the forecasts, which are calculated with it.
+            fetch.finished = (
+                await self._async_energies(fetch, months)
+                and await self._async_learn_shade(fetch, months)
+                and (
+                    not self._forecasts or await self._async_forecasts(fetch, months)
+                )
             )
         except Exception as err:
             fetch.error = "unknown"
@@ -597,6 +617,58 @@ class PlantHistory:
         finally:
             fetch.running = False
             fetch.month = None
+
+    # --- House, grid and battery (ADR-0015) ---------------------------------
+
+    def _without_energy(self, days: Iterable[date]) -> Iterator[date]:
+        """Measured ones of the days without energies that the night leaves."""
+        newest = _last_readable(dt_util.utcnow()) - timedelta(days=RECENT_DAYS)
+        return (
+            day
+            for day in days
+            if day <= newest
+            and day.isoformat() not in self.energies
+            and self.days.day(day.isoformat()).measured is not None
+        )
+
+    @property
+    def energy_to_fetch(self) -> bool:
+        """Whether a fetch could still add house, grid or battery to a day."""
+        sensors = self._entry.runtime_data.energy.sensors
+        if not sensors.any or not self.available:
+            return False
+        if self.energy_fetched == sensors.signature:
+            return False
+        first = date(dt_util.now().year - 2, 1, 1).isoformat()
+        stored = self.days.as_dict()["days"]
+        days = (date.fromisoformat(day) for day in stored if day >= first)
+        return next(self._without_energy(days), None) is not None
+
+    async def _async_energies(
+        self, fetch: Fetch, months: Sequence[tuple[str, Sequence[date]]]
+    ) -> bool:
+        """Read house, grid and battery of the older days; whether it got through."""
+        energy = self._entry.runtime_data.energy
+        if not energy.sensors.any:
+            return True
+        asked = []
+        for month, days in months:
+            if missing := list(self._without_energy(days)):
+                asked.append((month, missing))
+            await asyncio.sleep(0)
+        fetch.of += len(asked)
+        for month, days in asked:
+            if self._stop_fetch:
+                return False
+            fetch.month = month
+            if await energy.async_read_past(days):
+                await self._async_save_now()
+            fetch.done += 1
+        if not self._closed and self.energy_fetched != energy.sensors.signature:
+            self.energy_fetched = energy.sensors.signature
+            self._async_schedule_save()
+            await self._async_save_now()
+        return True
 
     # --- Shade from the same statistics (ADR-0004) --------------------------
 
@@ -917,6 +989,8 @@ async def _ws_history(
         "missing": await plant_history.async_missing(),
     }
     result["fetch"] = asdict(plant_history.fetch)
+    # Whether the fetch has house, grid or battery left to add.
+    result["energy_to_fetch"] = plant_history.energy_to_fetch
     connection.send_result(msg["id"], result)
 
 
