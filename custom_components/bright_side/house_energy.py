@@ -39,7 +39,9 @@ part and every value is null while it is not known**, never 0::
     period       from start to end, both included, as in ``bright_side/history``:
                  {first: the first day there is, days: [{day, FLOW without sun,
                  cost, earned, saved}] without the days nothing is known of, and
-                 with today so far, sums: the same over the days that know it}
+                 with today so far, sums: the same over the days that know it}.
+                 A day worked out from hourly means of a sensor for both ways
+                 also has rough: true, see ``engine/energy_days.py``
     paid_off     null without plant_cost: {cost, brought, days, estimated, share,
                  about}, see ``engine/money.py``
 
@@ -86,7 +88,7 @@ from .flows import (
     read_hours,
     reserve,
 )
-from .history import _last_readable, _sensors, _spans
+from .history import RECENT_DAYS, _last_readable, _sensors, _spans
 
 if TYPE_CHECKING:
     from .coordinator import IntegrationConfigEntry
@@ -95,13 +97,12 @@ _LOGGER = logging.getLogger(__name__)
 
 _HOUR = timedelta(hours=1)
 _QUARTER = timedelta(minutes=15)
-# Days whose energies are read, as long as there are statistics of five minutes.
-# Older ones come with a fetch of the past.
-RECENT_DAYS = 7
 # Home Assistant makes the statistics of five minutes some ten seconds later.
 _FINE = 300
 _FINE_READY = 20
 _MONEY = ("cost", "earned", "saved")
+# What is kept of a day as a number of Wh or of money; not the mark.
+_VALUES = tuple(f.name for f in fields(DayEnergy) if f.name != "rough")
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,13 +175,18 @@ def _sums(hours: Sequence[Hour]) -> dict[str, float | None]:
 def _day_energy(hours: Sequence[Hour]) -> DayEnergy:
     """A day as it is kept: whole Wh and hundredths."""
     values = _sums(hours)
+    both_ways = ("imported", "exported", "charged", "discharged")
+    rough = any(h.rough for h in hours) and any(
+        values[name] is not None for name in both_ways
+    )
     return DayEnergy(
+        rough=1 if rough else None,
         **{
-            f.name: None
-            if (value := values[f.name]) is None
-            else round(value * 100 if f.name in _MONEY else value)
-            for f in fields(DayEnergy)
-        }
+            name: None
+            if (value := values[name]) is None
+            else round(value * 100 if name in _MONEY else value)
+            for name in _VALUES
+        },
     )
 
 
@@ -348,7 +354,7 @@ def _expected(of: _Snapshot) -> dict[str, Any] | None:
 
 
 def _period(of: _Snapshot, today: dict[str, Any] | None) -> dict[str, Any]:
-    names = [f.name for f in fields(DayEnergy)]
+    names = _VALUES
     days: list[dict[str, Any]] = []
     for day in of.days:
         if not of.start.isoformat() <= day <= of.end.isoformat():
@@ -357,7 +363,8 @@ def _period(of: _Snapshot, today: dict[str, Any] | None) -> dict[str, Any]:
         values = {name: getattr(kept, name) for name in names}
         for name in _MONEY:
             values[name] = None if values[name] is None else values[name] / 100
-        days.append({"day": day, **values})
+        mark = {"rough": True} if kept.rough else {}
+        days.append({"day": day, **values, **mark})
     running = _local_day(of.now, of.zone)
     if today is not None and of.start <= running <= of.end:
         so_far = {name: today["sums"][name] for name in names}
@@ -471,6 +478,23 @@ class HouseEnergy:
             for day, value in read.items():
                 history.async_keep_energy(day, value)
         history.async_energy_rests_on(self.sensors.signature)
+
+    async def async_read_past(self, days: Sequence[date]) -> bool:
+        """Keep older days for a fetch of the past; whether that brought any.
+
+        Without prices: nobody knows what they were then (ADR-0015). A day that
+        is there stays as it is.
+        """
+        history = self._entry.runtime_data.history
+        changed = False
+        for first, last in _spans(days):
+            read = await history.async_query(
+                _read_days, *self._of_days(first, last, prices=False)
+            )
+            for day, value in read.items():
+                if day.isoformat() not in history.energies:
+                    changed |= history.async_keep_energy(day, value)
+        return changed
 
     async def _async_learn(self, days: Sequence[date]) -> None:
         history = self._entry.runtime_data.history
