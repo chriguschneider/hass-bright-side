@@ -14,6 +14,10 @@ release notes.
 - **Older days bring house, grid and battery with them.** *Setup → History* now fetches them too, also if you set them up after an earlier fetch: run it once more. Where only hourly averages are left and one sensor counts both ways, bought and sold come out a little too small, and *Energy* says so. What those days cost stays unknown.
 - ***Today* shows the power right now and leads on.** With a sensor for house, grid or battery, *Now* says what the sun gives and how it divides into house, battery and grid, or where the power of the house comes from when the sun gives too little. Tiles for consumption, where the power comes from, the battery, the facades and the money of today lead to their tabs. The status says when the sun covers the whole house or the battery is empty. When at least 2 kWh will be left over tomorrow, *Needs you* says so with what that brings sold or used at home; *Done* hides it until the next day in that browser. It only reads, and without such a sensor *Today* stays as it was. A difference of under 5 % or 100 Wh to a usual day is written as about the same, here and on *Energy*.
 
+### Changed
+
+- Bright Side now writes what it has learned about shade to a file of its own, once an hour instead of every quarter of an hour, which is easier on an SD card.
+
 ## [v0.1.0-beta.5] — 2027-01-02
 
 ![The page with an invented house. On top, on a computer: where the power of the last 30 days came from, what the house used, what the battery gave and what the plant earned and saved. Below, three phones: today by the hour with the rest of the day expected in pale, the setup step by step, and a roof that is changed on the page.](https://raw.githubusercontent.com/chriguschneider/hass-bright-side/master/docs/images/beta-5.png)

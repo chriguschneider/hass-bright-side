@@ -75,9 +75,8 @@ may have **600 KB** instead of 500, checked by a test.
 - **Where the power comes from** (`balance.py`): the sun carries the house first.
   What the battery took from the grid, or sold to it, in the same five minutes
   passes the house by. Parts are never negative and together never more than the
-  house. When sensors give more, what came from the grid stays as the meter says,
-  and sun and battery are cut alike: panels report every few minutes and before
-  the losses of the inverter. What they do not explain is given to nobody.
+  house: when sensors give more, all are cut alike. What they do not explain is
+  given to nobody.
 - **The usual consumption** (`consumption.py`): shape from the same weekday of the
   last 5 weeks, height from the last 7 days (`docs/validation.md`). With fewer
   days what there is, and the answer says how many.
@@ -94,8 +93,7 @@ may have **600 KB** instead of 500, checked by a test.
   start that are not known. That estimate, and about when it is paid off, take the
   money per kWh of the sun from at least 30 days and the sun of the last year from
   at least 330. Before that they are unknown: one month of summer says nothing
-  about a year. Without the start nobody knows how many days are missing, so what
-  is still owed is not said either.
+  about a year.
 
 **One command, `bright_side/energy`,** for everybody who may read the page, like
 `bright_side/history`. Its form is at the top of `house_energy.py`. What is not
