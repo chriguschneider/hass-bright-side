@@ -7,6 +7,7 @@ import {
   atSunrise, barsOf, drawnAzimuth, energyOf, filled, fromStatistics, incidence, lastStep, loadDay, midnight, numberOf, resample,
   sharedDay, staleDays, sunAt, sunDay,
 } from '../custom_components/bright_side/frontend/day.js';
+import { energyUnit } from '../custom_components/bright_side/frontend/format.js';
 import { LANGUAGES, textFor } from '../custom_components/bright_side/frontend/text.js';
 import { isDark } from '../custom_components/bright_side/frontend/colors.js';
 import { barsAhead, energyBetween, expectedAt, outlookOf } from '../custom_components/bright_side/frontend/outlook.js';
@@ -764,5 +765,34 @@ describe('words', () => {
     expect(textFor('de-CH')('now')).toBe('Jetzt');
     expect(textFor('xx')('panel', { label: '1.2' })).toBe('panel 1.2');
     expect(textFor(undefined)('now')).toBe('Now');
+  });
+});
+
+describe('one unit for a set of energies', () => {
+  const written = (values) => {
+    const { unit, digits, of } = energyUnit(values);
+    return [unit, ...values.map((v) => of(v)?.toFixed(digits) ?? null)];
+  };
+
+  it('is Wh without decimals while the best is below 1 kWh', () => {
+    expect(written([0.999, 0.0123])).toEqual(['Wh', '999', '12']);
+    expect(written([0, 0])).toEqual(['Wh', '0', '0']);
+  });
+
+  it('is kWh with two decimals from there on, and without from 100 kWh', () => {
+    expect(written([1, 0.94])).toEqual(['kWh', '1.00', '0.94']);
+    expect(written([99.99, 3])).toEqual(['kWh', '99.99', '3.00']);
+    expect(written([100, 3.4])).toEqual(['kWh', '100', '3']);
+  });
+
+  it('goes by the number as it is written', () => {
+    expect(written([0.9996])).toEqual(['kWh', '1.00']);
+    expect(written([99.999])).toEqual(['kWh', '100']);
+  });
+
+  it('keeps an unknown value unknown', () => {
+    expect(written([null, 2])).toEqual(['kWh', null, '2.00']);
+    expect(written([null, null])).toEqual(['Wh', null, null]);
+    expect(written([])).toEqual(['Wh']);
   });
 });

@@ -16,7 +16,7 @@ import { PAGE_STYLE } from '../custom_components/bright_side/frontend/page-style
 import { PAGE_LANGUAGES, pageTextFor } from '../custom_components/bright_side/frontend/page-text.js';
 import { LANGUAGES } from '../custom_components/bright_side/frontend/text.js';
 import { blockedAt, cellsOf } from '../custom_components/bright_side/frontend/values.js';
-import { GABLE, STRINGS } from './card_plants.js';
+import { count, EAST_WEST, GABLE, STRINGS } from './card_plants.js';
 import { fakeDom, FakeElement } from './fake_dom.js';
 
 const MINUTE = 60_000;
@@ -621,5 +621,150 @@ describe('while the values of today are being read', () => {
     expect(tab.table.hidden).toBe(true);
     expect(tab.instead.children[0].attributes['aria-label']).toBe('loading');
     vi.unstubAllGlobals();
+  });
+});
+
+const widthOf = (text) => [...text].reduce((sum, c) => sum + (/[.,: ]/.test(c) ? 0.3 : 0.6), 0);
+
+describe('the house of Yield', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const page = (plant, energy = () => 1.234) => {
+    const of = cellsOf(plant);
+    return {
+      words: pageTextFor('en'), number: (v, digits) => (v === null ? '–' : v.toFixed(digits)), hass: { config: { latitude: 51.5 } },
+      insight: { plant, cells: of, settled: true, day: {}, values: { kwh: new Map(of.map((c) => [c.key, energy(c)])) } },
+      review: { looks: [] }, card: { openCell: vi.fn() },
+    };
+  };
+  const shown = (at) => {
+    fakeDom(vi);
+    const tab = new PanelsTab(at);
+    tab.update();
+    return tab;
+  };
+  const cellOf = (tab, surface, label) => tab.house.picture.cells.get(key(surface, label));
+
+  it('has every panel in one unit, also in the list', () => {
+    const tab = shown(page(GABLE, (c) => (c.label === '1.2' ? 0.94 : 1.234)));
+    expect(tab.title.textContent).toBe('Every panel, in\u00a0kWh');
+    expect(cellOf(tab, 'south_roof', '1.1').value.textContent).toBe('1.23');
+    expect(cellOf(tab, 'south_roof', '1.2').value.textContent).toBe('0.94');
+    expect(cellOf(tab, 'south_roof', '1.2').element.attributes['aria-label']).toBe('South roof 1.2: 0.94\u00a0kWh, 76\u00a0% of the best panel of its surface');
+    // One on each roof that has a panel 1.2.
+    expect(tab.table.find('0.94\u00a0kWh')).toHaveLength(2);
+  });
+
+  it('is in Wh in the morning', () => {
+    const tab = shown(page(GABLE, () => 0.412));
+    expect(tab.title.textContent).toBe('Every panel, in\u00a0Wh');
+    expect(cellOf(tab, 'garage', '1').value.textContent).toBe('412');
+  });
+
+  it('shows a panel without a value as unknown, not as 0', () => {
+    const { element, value } = cellOf(shown(page(GABLE, (c) => (c.label === '1.2' ? null : 2))), 'south_roof', '1.2');
+    expect(value.textContent).toBe('–');
+    expect(element.classList.contains('unknown')).toBe(true);
+    expect(element.classList.contains('lone')).toBe(true);
+    expect(element.attributes['aria-label']).toBe('South roof 1.2: No data');
+  });
+
+  it('opens the pop-up of a panel by a tap and by Enter', () => {
+    const at = page(GABLE);
+    const tab = shown(at);
+    const { element } = cellOf(tab, 'south_roof', '1.1');
+    const { root } = tab.house.picture;
+    root.closest = () => element;
+    root.click();
+    root.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Enter' }));
+    root.dispatchEvent(Object.assign(new Event('keydown'), { key: 'a' }));
+    expect(at.card.openCell.mock.calls).toEqual([[key('south_roof', '1.1'), element], [key('south_roof', '1.1'), element]]);
+  });
+
+  it('follows the arrangement, also one changed in another window', () => {
+    const at = page(GABLE);
+    const tab = shown(at);
+    const first = tab.house.picture;
+    tab.update();
+    expect(tab.house.picture).toBe(first);
+    at.insight = { ...at.insight, plant: { ...GABLE, arrangement: { surfaces: { south_roof: { columns: 2 } } } } };
+    tab.update();
+    expect(tab.house.picture).not.toBe(first);
+    expect(tab.house.picture.layout.blocks[0].count.columns).toBe(2);
+    expect(cellOf(tab, 'south_roof', '1.1').value.textContent).toBe('1.23');
+    // The facades have no energy, so they are not on this house.
+    expect(tab.house.picture.bars.size).toBe(0);
+  });
+
+  it('keeps the values of 60 panels readable on a phone', () => {
+    const plant = { ...EAST_WEST, surfaces: EAST_WEST.surfaces.map((s) => ({ ...s, panels: count(30).map((label) => ({ label, power: `sensor.${s.id}_${label}` })) })) };
+    const tab = shown(page(plant));
+    const { house } = tab;
+    for (const width of [326, 180]) {
+      house.place.clientWidth = width;
+      house.fit();
+      const drawn = Math.max(width, parseFloat(house.picture.root.style.minWidth) || 0);
+      const size = parseFloat(house.picture.root.style.values['--value-size']);
+      expect(size * Math.min(1.8, drawn / house.picture.width)).toBeGreaterThanOrEqual(8.95);
+      // It fits into its panel.
+      expect(size * house.longest).toBeLessThanOrEqual(39.1);
+    }
+  });
+
+  const sixty = (arrangement) => ({
+    ...EAST_WEST,
+    arrangement,
+    surfaces: EAST_WEST.surfaces.map((s) => ({ ...s, panels: count(30).map((label) => ({ label, power: `sensor.${s.id}_${label}` })) })),
+  });
+  const plants = { small: GABLE, automatic: sixty(), saved: sixty({ surfaces: { east_roof: { columns: 4 }, west_roof: { columns: 4 } } }) };
+  // Unknown, three figures of Wh, and the widest of kWh.
+  const energies = { unknown: null, short: 0.165, long: 12.34 };
+
+  for (const [plant, of] of Object.entries(plants)) {
+    for (const width of [300, 1100]) {
+      for (const [length, energy] of Object.entries(energies)) {
+        it(`never lays a number over a value: ${plant} plant, ${width} px, ${length} values`, () => {
+          const at = page(of, () => energy);
+          // A marked panel, whose corner the number has to keep clear of too.
+          at.review.looks = [{ cell: at.insight.cells[0] }];
+          const tab = shown(at);
+          const { house } = tab;
+          house.place.clientWidth = width;
+          house.fit();
+          const { root, cells: drawn } = house.picture;
+          const scale = Math.min(1.8, Math.max(width, parseFloat(root.style.minWidth) || 0) / house.picture.width);
+          const value = parseFloat(root.style.values['--value-size']);
+          const size = parseFloat(root.style.values['--id-size']);
+          expect(value * scale).toBeGreaterThanOrEqual(8.9);
+          if (root.classList.contains('unnumbered')) return;
+          expect(size * scale).toBeGreaterThanOrEqual(6);
+          for (const cell of drawn.values()) {
+            const number = cell.element.children.find((c) => c.attributes.class === 'id');
+            if (number.attributes.display === 'none') continue;
+            const own = parseFloat(number.style.values['--id-size']);
+            expect(own * scale).toBeGreaterThanOrEqual(6);
+            const line = Number(number.attributes.y);
+            const below = Number(cell.value.attributes.y);
+            expect(below - 0.8 * value - (line + 0.2 * size)).toBeGreaterThanOrEqual(1.4);
+            // The panel is 44 high and its value stands 11 above its lower edge.
+            expect(line - 0.8 * size).toBeGreaterThanOrEqual(below - 33 + 1.9);
+            // The corner begins 9.5 right of the middle, the panel ends 21 to either side.
+            const middle = Number(cell.value.attributes.x);
+            const half = (own * widthOf(number.textContent)) / 2;
+            const at = Number(number.attributes.x);
+            expect(at - half).toBeGreaterThanOrEqual(middle - 19.2);
+            expect(at + half).toBeLessThanOrEqual(middle + (cell.element.classList.contains('weak') ? 9.1 : 21));
+          }
+        });
+      }
+    }
+  }
+
+  it('drops the numbers before a value gets small, and keeps the names', () => {
+    const tab = shown(page(plants.saved, () => 0.165));
+    tab.house.place.clientWidth = 150;
+    tab.house.fit();
+    expect(tab.house.picture.root.classList.contains('unnumbered')).toBe(true);
+    expect(cellOf(tab, 'east_roof', '7').element.attributes['aria-label']).toMatch(/^East roof 7: /);
   });
 });

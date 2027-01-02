@@ -6,7 +6,8 @@ export class FakeElement extends EventTarget {
   children = [];
   dataset = {};
   attributes = {};
-  style = { setProperty() {} };
+  // Custom properties are kept, to be looked at.
+  style = { values: {}, setProperty(name, value) { this.values[name] = value; } };
   textContent = '';
   className = '';
   hidden = false;
