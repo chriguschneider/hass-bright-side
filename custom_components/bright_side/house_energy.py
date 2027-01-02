@@ -57,7 +57,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, fields, replace
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import TYPE_CHECKING, Any
 
@@ -101,6 +101,9 @@ _QUARTER = timedelta(minutes=15)
 _FINE = 300
 _FINE_READY = 20
 _MONEY = ("cost", "earned", "saved")
+# Of how a day is put together (``engine/balance.py``). Another number here reads
+# the last days anew. 2: what came from the grid is not cut.
+_RULES = 2
 # What is kept of a day as a number of Wh or of money; not the mark.
 _VALUES = tuple(f.name for f in fields(DayEnergy) if f.name != "rough")
 
@@ -468,8 +471,9 @@ class HouseEnergy:
 
     async def _async_keep(self, days: Sequence[date]) -> None:
         history = self._entry.runtime_data.history
-        # With other sensors, or the other direction, the days are read anew.
-        anew = history.energy_rests_on != self.sensors.signature
+        # With other sensors, the other direction or other rules they are read anew.
+        rests_on = [_RULES, *self.sensors.signature]
+        anew = history.energy_rests_on != rests_on
         asked = [day for day in days if anew or day.isoformat() not in history.energies]
         for first, last in _spans(asked):
             read = await history.async_query(
@@ -477,7 +481,7 @@ class HouseEnergy:
             )
             for day, value in read.items():
                 history.async_keep_energy(day, value)
-        history.async_energy_rests_on(self.sensors.signature)
+        history.async_energy_rests_on(rests_on)
 
     async def async_read_past(self, days: Sequence[date]) -> bool:
         """Keep older days for a fetch of the past; whether that brought any.
@@ -493,6 +497,9 @@ class HouseEnergy:
             )
             for day, value in read.items():
                 if day.isoformat() not in history.energies:
+                    # A day without feeding in earned 0 at any price. Beside what
+                    # is not known that would pass for all it brought.
+                    value = replace(value, cost=None, earned=None, saved=None)
                     changed |= history.async_keep_energy(day, value)
         return changed
 

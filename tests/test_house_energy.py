@@ -965,6 +965,42 @@ async def test_a_month_without_statistics_of_the_house(
     assert history.energy_to_fetch
 
 
+async def test_an_older_day_without_feeding_in_knows_no_money(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    """Nothing fed in earned 0 at any price, which is not what the day brought."""
+    first = TODAY - 10 * ONE_DAY
+    older(hass, first, YESTERDAY, meter=700)
+    await set_up(hass, config_entry, GRID | {"sell_price": 0.1})
+    await fetch_past(hass, config_entry)
+    old = config_entry.runtime_data.history.energies.day(first.isoformat())
+    assert old.exported == 0
+    assert (old.cost, old.earned, old.saved, old.brought) == (None,) * 4
+
+
+async def test_days_by_earlier_rules_are_read_anew(
+    hass: HomeAssistant, config_entry: MockConfigEntry, hass_storage: dict
+) -> None:
+    older(hass, TODAY - 10 * ONE_DAY, YESTERDAY, house=600)
+    sensors = {"house_power_entity": HOUSE}
+    long_ago = (TODAY - 9 * ONE_DAY).isoformat()
+    hass_storage[KEY] = {
+        "version": 1,
+        "minor_version": 1,
+        "key": KEY,
+        "data": {
+            "units": [],
+            "days": {},
+            "energy": {YESTERDAY.isoformat(): "7", long_ago: "7"},
+            "energy_rests_on": Sensors.of(sensors).signature,
+        },
+    }
+    await set_up(hass, config_entry, sensors)
+    kept = config_entry.runtime_data.history.energies
+    assert kept.day(YESTERDAY.isoformat()).house == 24 * 600
+    assert kept.day(long_ago).house == 7
+
+
 @pytest.mark.parametrize(
     ("day", "hours"), [(date(2026, 3, 29), 23), (date(2025, 10, 26), 25)]
 )

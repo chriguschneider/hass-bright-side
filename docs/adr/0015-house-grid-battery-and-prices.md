@@ -63,8 +63,8 @@ may have **600 KB** instead of 500, checked by a test.
   signed sensor hides what went up and down within the hour. Where only that is
   left it is used.
 - A day that lacks more than two hours is not known. Half a day is no day.
-- With other sensors, or the other direction, those 7 days are read anew. Prices
-  do not do that: a day keeps the price it was paid at.
+- With other sensors, the other direction or other rules of the calculation,
+  those 7 days are read anew. Prices do not do that: a day keeps the price it was paid at.
 - Older days come with a fetch of the past (amendment below).
 - The usual consumption needs 35 days by the hour. They stay in memory, read after
   every start and completed every night.

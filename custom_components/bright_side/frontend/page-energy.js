@@ -10,7 +10,7 @@ import { mark } from './icons.js';
 import { before } from './page-calendar.js';
 import { dateIn } from './page-day.js';
 import {
-  aboutUsual, againstUsual, broughtOf, dayHours, daysOf, disagrees, hasPrices, hintOf, isKnown, lasts, meanOf, paidState, partsOf, shareOf,
+  aboutUsual, againstUsual, broughtOf, dayHours, daysOf, disagreed, disagrees, hasPrices, hintOf, isKnown, lasts, meanOf, paidState, partsOf, shareOf,
   sumsOf, takesLong, wholeDay,
 } from './page-energy-model.js';
 import { amountOf, Course, PagedView } from './page-paged.js';
@@ -544,7 +544,7 @@ export class EnergyTab extends PagedView {
             ? words(view.kind === 'month' ? 'before30' : view.offset ? 'beforeYear' : 'before12', { value: this.percent(shareOf(earlier.parts)) }) : null),
         total: share, items, series: { parts: this.parts() },
       });
-      this.foot('share', [], [disagrees(sums, set) ? words('disagree') : null, rough]);
+      this.foot('share', [], [disagreed(view.days, days, set) ? words('disagree') : null, rough]);
 
       const used = (d) => d.house ?? null;
       const mean = meanOf(view.days, days, today, used).mean;
