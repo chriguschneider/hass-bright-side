@@ -28,16 +28,18 @@ const roof = { id: 'south', name: 'South roof', azimuth: 190, tilt: 35, peak_pow
 const whole = { ...roof, id: 'north', name: 'North roof', panels: [], power: 'sensor.north' };
 const wall = { id: 'wall', name: 'West wall', azimuth: 280, tilt: 90 };
 
-const known = ({ surfaces = [], facades = [], arrangement = {}, info = { forecast: null }, fetched = false } = {}) => ({
-  plant: { entry_id: 'plant', surfaces, facades, arrangement }, info, words,
+const NOTHING = { set: { house: null, grid: false }, missing: [], late: [], statistics: { available: true, missing: [] }, now: {} };
+
+const known = ({ surfaces = [], facades = [], arrangement = {}, info = { forecast: null }, fetched = false, energy = NOTHING } = {}) => ({
+  plant: { entry_id: 'plant', surfaces, facades, arrangement }, info, energy, words, names: String,
   history: { fetched, since: '' }, count: (count, key) => `${count} ${key}`,
 });
 
 describe('the state of the steps', () => {
   it('is read from the plant', () => {
-    expect(Object.values(stateOfSteps(known()))).toEqual(Array(6).fill('open'));
-    const full = known({ surfaces: [roof], facades: [wall], arrangement: { rotate: 90 }, info: { forecast: { source: 'open_meteo' } }, fetched: true });
-    expect(Object.values(stateOfSteps(full))).toEqual(Array(6).fill('done'));
+    expect(Object.values(stateOfSteps(known()))).toEqual(Array(7).fill('open'));
+    const full = known({ surfaces: [roof], facades: [wall], arrangement: { rotate: 90 }, info: { forecast: { source: 'open_meteo' } }, fetched: true, energy: { set: { house: 'sensor' } } });
+    expect(Object.values(stateOfSteps(full))).toEqual(Array(7).fill('done'));
   });
 
   it('leaves the panels open while a roof has one sensor for all of them', () => {
@@ -68,12 +70,12 @@ describe('the state of the steps', () => {
 
   it('is said in the bar in words too, and the open one is marked', () => {
     const page = { words, plantId: null, address: (...parts) => `/${parts.filter(Boolean).join('/')}`, go: (href) => Object.assign(new FakeElement('a'), { href }) };
-    const states = { roofs: 'done', panels: 'left', house: 'open', facades: 'open', weather: 'open', history: 'open' };
+    const states = { roofs: 'done', panels: 'left', house: 'open', facades: 'open', weather: 'open', history: 'open', energy: 'open' };
     const items = bar(page, 'house', states, new Set()).children;
-    expect(items.map((item) => item.className)).toEqual(['done', 'left-out', '', '', '', '']);
-    expect(items.map((item) => item.attributes['aria-current'])).toEqual([undefined, undefined, 'step', undefined, undefined, undefined]);
+    expect(items.map((item) => item.className)).toEqual(['done', 'left-out', '', '', '', '', '']);
+    expect(items.map((item) => item.attributes['aria-current'])).toEqual([undefined, undefined, 'step', undefined, undefined, undefined, undefined]);
     // Only what was open or is set can be gone to.
-    expect(items.map((item) => item.children[0].localName)).toEqual(['a', 'a', 'span', 'span', 'span', 'span']);
+    expect(items.map((item) => item.children[0].localName)).toEqual(['a', 'a', 'span', 'span', 'span', 'span', 'span']);
     expect(items[1].children[0].children.at(-1).textContent).toBe(', left out');
   });
 });
@@ -96,7 +98,7 @@ function setup({ surfaces = [roof], facades = [], info = { forecast: null, no_hu
   vi.stubGlobal('document', { ...document, createElement: (name) => Object.assign(new FakeElement(name), { setConfig: vi.fn() }) });
   const made = {};
   const page = (made.page = {
-    words, admin: true, plantId: null, number: String, info, round: 1,
+    words, admin: true, plantId: null, number: String, info, energy: NOTHING, round: 1,
     go: (href, textContent, focus, className) => Object.assign(new FakeElement('a'), { href, textContent, className, dataset: { focus } }),
     address: (tab, plantId, area, thing) => `/${[tab, area, thing].filter(Boolean).join('/')}`,
     follow: (to) => () => page.navigate(to),
@@ -132,7 +134,7 @@ describe('step by step', () => {
     expect(h.path).toBeUndefined();
     await settle();
     expect(h.path).toBe('/setup/start/house');
-    expect(h.tab.count.textContent).toBe('Step 3 of 6');
+    expect(h.tab.count.textContent).toBe('Step 3 of 7');
   });
 
   it('begins a plant without a roof with the roofs, and needs one for the house', async () => {

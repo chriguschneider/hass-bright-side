@@ -105,7 +105,8 @@ Copy `custom_components/bright_side/` into your Home Assistant
 
 *Setup* on the page has two views of the same settings, *Overview* and *Step by
 step*. A new plant without a roof opens step by step: roofs, the sensors of the
-panels, the house, facades, weather and station, and older days. Every step is
+panels, the house, facades, weather and station, older days, and the energy of
+the house. Every step is
 saved at once and can be left out and caught up with later; the bar says which
 are done, left out or open, and coming back opens the first open one. Done is
 read from the plant, also when it was set somewhere else; only what you left out
@@ -213,8 +214,9 @@ Illuminance in lux cannot be converted to W/m² well enough for this check.
 
 ### House, grid, battery and prices
 
-Optional, and **not shown yet**: the page that uses it follows. What you set now is
-already measured and kept, so there is something to see from the first day.
+Optional. The tab *Energy* of the [page in the sidebar](#page-in-the-sidebar)
+shows it, and from the day you set it up Bright Side keeps what your house used,
+where that came from and what it cost.
 
 Open *Configure* on the integration page and switch on *Go on to house, grid,
 battery and prices*. Four short steps follow, and every field may stay empty:
@@ -372,6 +374,8 @@ Card and page follow the light or dark theme by themselves. A theme can set its 
 | `bright-side-panel-color` | Panels, and in lighter tones all that rests | `#44739E` |
 | `bright-side-panel-text-color` | Numbers on the panels | `#FFFFFF` |
 | `bright-side-yield-color` | Bar in a panel | `#FF9800` |
+| `bright-side-battery-color` | On the page the power of the battery | `#44739E` |
+| `bright-side-grid-color` | On the page the power of the grid, and the buying price | `#90A0AB` |
 | `bright-side-light-color` | Day so far, energy, facades in the sun | `#FF9800` |
 | `bright-side-sun-color` | The sun | `#FFD700` |
 | `bright-side-sun-ring-color` | The ring around it | `#FF9800` |
@@ -405,13 +409,25 @@ something.
   or *Learn again*. A pale number is less than half learned. *Forecast* sets
   what was forecast the evening before beside what was measured and says how
   good that was over the last 30 days.
+- **Energy** is there with the first sensor for house, grid or battery (see
+  [House, grid, battery and prices](#house-grid-battery-and-prices)). It pages
+  through days, weeks, months and years like *Yield*. It says which share of the
+  power was home-made, from sun and battery, and how much came from the grid;
+  what the house used, beside what is usual on that weekday; how full the battery
+  is, when it is full and how long it lasts; the prices by the hour when one of
+  them is a sensor; and what the plant earned and saved, what it still owes and
+  about when it is paid off. Today is shown by the hour, with what is expected
+  until midnight in pale. Of past days only the sums are kept. A box without its
+  sensors is not there, and one line tells an administrator what would add one.
+  The page only reads.
 - **Weather** is there when the plant has a facade: the direct sun on each one,
   whether to shade it and until when, the two thresholds and the hours of sun.
   The page moves no blind: your automations do, with the shading sensors.
 - **Setup**, for administrators, as an *Overview* or
   [step by step](#setting-up-step-by-step): whether the inputs deliver, arranging the house
   (also for every card without an arrangement of its own), roofs with their
-  panels, facades, the weather source, the station and the history. When a new
+  panels, facades, the weather source, the station, what is set for house, grid,
+  battery and prices, and the history. When a new
   sensor takes the place of an old one, say so: the panel then keeps its learned
   shade and its past days.
 - **Setup → History** fetches older days, as far as the statistics of Home

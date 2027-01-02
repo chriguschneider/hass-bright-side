@@ -1,7 +1,7 @@
 """House, grid, battery and money, and the command that tells the page (ADR-0015).
 
-``bright_side/energy`` answers everybody who may read the page. Nothing is shown
-with it yet; this is its form for the page that follows. Power is in W, energy in
+``bright_side/energy`` answers everybody who may read the page; its tab *Energy*
+shows it. Power is in W, energy in
 Wh, money in ``currency``, a price per kWh, a charge in percent, a time in ISO
 8601. Nothing is negative but prices, ``saved`` and what rests on them. **Every
 part and every value is null while it is not known**, never 0::
