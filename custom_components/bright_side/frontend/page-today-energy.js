@@ -143,8 +143,9 @@ export function tilesOf(page, answer, time = Date.now()) {
 
   if (set.battery || set.percent) {
     // A suggestion takes the place of the outlook; without one the tile stays.
+    // Where its prices are from is said on Energy.
     const advice = adviceOf(page, answer, time);
-    const suggested = advice?.suggests ? `${advice.said} ${advice.note}` : null;
+    const suggested = advice?.suggests ? `${advice.said} ${words('adviceNote')}` : null;
     if (set.percent) {
       const reserve = present.reserve;
       const drawn = hours.some((h) => isKnown(h.percent) || isKnown(h.percentExpected));
