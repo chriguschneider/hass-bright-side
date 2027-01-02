@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrightSideCard } from '../custom_components/bright_side/frontend/bright-side-card.js';
 import { BrightSidePage } from '../custom_components/bright_side/frontend/bright-side-page.js';
-import { mayQuip } from '../custom_components/bright_side/frontend/page-review.js';
+import { mayQuip, verdictOf } from '../custom_components/bright_side/frontend/page-review.js';
 import { SetupTab } from '../custom_components/bright_side/frontend/page-setup.js';
 import { ShadeTab } from '../custom_components/bright_side/frontend/page-shade.js';
 import { pageTextFor } from '../custom_components/bright_side/frontend/page-text.js';
@@ -45,12 +45,21 @@ const today = (language, quips = true) => {
   return new TodayTab({
     words, quips, admin: false, small: false, number: String, clock: () => '12:00', go: () => null, hass: { states: {}, config: { time_zone: 'UTC' } },
     card: { mayAccept: () => false }, info: null,
-    insight: { settled: true, day: null, cells, sun: null, values: { over: true, tomorrow: null }, plant: { forecast: {} } },
   });
 };
-const best = { value: 200, cell: second };
-const weak = (cell) => ({ cell, now: true, time: START, own: 40, best });
-const silent = (cell) => ({ cell, silent: 'now' });
+const nothing = (cell) => ({ cell, kind: 'nothing', days: 3 });
+const weak = (cell) => ({ cell, kind: 'weak', loss: 0.6 });
+
+/** The rows of the table of the status: what the integration says, and what the page knows. */
+const ROWS = {
+  needs: { looks: [nothing(first)], compared: 11, quip: null, plain: ['someWell', { good: 10, count: 11 }] },
+  sunset: { over: true, quip: 'sun', plain: ['sunHasSet'] },
+  unlearned: { shading: { panels: [] }, quip: 'shade', plain: ['noShadeYet'] },
+  well: { quip: 'all', plain: ['allWell', { count: 11 }] },
+  offline: { offline: '12:00', quip: null, plain: ['offlineTitle', { time: '12:00' }] },
+  'no values': { mute: true, quip: null, plain: ['noValues'] },
+  reading: { settled: false, quip: null, plain: ['checking'] },
+};
 
 it.each(['page-style.js', 'popup.js'])('%s keeps an expression in one piece when the line breaks', (file) => {
   const source = readFileSync(new URL(`../custom_components/bright_side/frontend/${file}`, import.meta.url), 'utf8');
@@ -61,44 +70,39 @@ describe.each(['en', 'de'])('the expressions in %s', (language) => {
   const words = pageTextFor(language);
   const quip = QUIPS[language];
 
-  it('stand beside the verdict only when all is well', () => {
-    const tab = today(language);
-    tab.fillVerdict({ state: 'ok', title: ['allWell', { count: 2 }], text: ['nobodyWeak'] });
-    const [title] = tab.verdict.children[1].children;
-    expect(title.textContent).toBe(words('allWell', { count: 2 }));
-    expect(quipsIn(title)).toEqual([quip.all]);
-    for (const state of ['notice', 'problem', 'unknown']) {
-      tab.fillVerdict({ state, title: ['noValues'], text: ['noValuesText'] });
-      expect(quipsIn(tab.verdict)).toEqual([]);
+  it.each(Object.entries(ROWS))('head the status of “%s” where the table says so', (_, row) => {
+    const { looks = [], compared = 11, over = false, mute = false, quip: own, plain, ...state } = row;
+    const review = { total: 11, compared, good: compared - looks.length, mute, looks };
+    const verdict = verdictOf(review, { over }, { info: {}, ...state });
+    const plainly = words(...plain);
+    for (const quips of [true, false]) {
+      const tab = today(language, quips && mayQuip({ no_humour: false }, review, { settled: true, ...state }));
+      tab.fillVerdict(verdict);
+      const [title, text] = tab.verdict.children[1].children;
+      if (quips && own) {
+        expect(title.textContent).toBe(quip[own]);
+        // The plain sentence stands right below.
+        expect(text.textContent.startsWith(`${plainly}.`)).toBe(true);
+      } else {
+        expect(title.textContent).toBe(plainly);
+        expect(none(tab.verdict.said)).toEqual([]);
+      }
     }
   });
 
-  it('stand once, behind the first weak panel and never behind a silent one', () => {
+  it('stand once, in the first row of a panel that delivers nothing', () => {
     const tab = today(language);
-    tab.fillLooks([silent(first), weak(third), weak(cells[3]), { cell: cells[4], fault: true }]);
+    tab.fillLooks([weak(third), nothing(first), nothing(cells[3])]);
     expect(quipsIn(tab.looks)).toEqual([quip.weak]);
     const rows = tab.looks.children[0].children.filter((c) => c.className === 'row look');
-    expect(quipsIn(rows[0])).toEqual([]);
     expect(quipsIn(rows[1])).toEqual([quip.weak]);
-    expect(rows[1].said).toContain(words('looksWeak', { panel: `${third.surface.name} ${third.label}` }));
+    expect(rows[1].said).toContain(words('looksNothing', { panel: `${first.surface.name} ${first.label}`, days: 3 }));
   });
 
-  it.each([['looksWeakThen', { cell: third, now: false, time: START, own: 40, best }], ['looksFault', { cell: third, fault: true }]])(
-    'stand behind %s too', (_, look) => {
-      const tab = today(language);
-      tab.fillLooks([look]);
-      expect(quipsIn(tab.looks)).toEqual([quip.weak]);
-    });
-
-  it('say that the sun has set, with and without the joke', () => {
+  it('are not in the list where only weak panels are', () => {
     const tab = today(language);
-    tab.fillDay();
-    expect(tab.day.said).toContain(words('sunHasSet'));
-    expect(quipsIn(tab.day)).toEqual([quip.sun]);
-    const plain = today(language, false);
-    plain.fillDay();
-    expect(plain.day.said).toContain(words('sunHasSet'));
-    expect(quipsIn(plain.day)).toEqual([]);
+    tab.fillLooks([weak(third)]);
+    expect(quipsIn(tab.looks)).toEqual([]);
   });
 
   it('stand in the empty shade only once it has been read', () => {
@@ -118,12 +122,10 @@ describe.each(['en', 'de'])('the expressions in %s', (language) => {
     expect(quipsIn(tab.empty)).toEqual([]);
   });
 
-  it('are gone everywhere with the switch on', () => {
+  it('are gone from the list with the switch on', () => {
     const tab = today(language, false);
-    tab.fillVerdict({ state: 'ok', title: ['allWell', { count: 2 }], text: ['nobodyWeak'] });
-    tab.fillLooks([weak(third)]);
-    tab.fillDay();
-    expect(none([tab.verdict, tab.looks, tab.day].map((e) => e.said).join(' '))).toEqual([]);
+    tab.fillLooks([nothing(third)]);
+    expect(none(tab.looks.said)).toEqual([]);
   });
 });
 
@@ -186,11 +188,11 @@ describe('when there is no expression at all', () => {
     ['out of reach of Home Assistant', info, fine, { settled: true, offline: START }],
     ['when no sensor reports', info, { ...fine, mute: true }, { settled: true }],
   ])('%s', (_, said, review, state) => {
-    expect(mayQuip(said, review, up, state)).toBe(false);
+    expect(mayQuip(said, review, state)).toBe(false);
   });
 
   it('is there otherwise, and the page tells its card', () => {
-    expect(mayQuip(info, fine, up, { settled: true })).toBe(true);
+    expect(mayQuip(info, fine, { settled: true })).toBe(true);
     const page = new BrightSidePage();
     const card = { insight: { settled: true, day: {}, values: up, plant: {} }, trouble: null, setQuips: vi.fn(), stale: null };
     Object.assign(page, {
@@ -211,22 +213,24 @@ it('leaves page and card without one when the values of today are missing', () =
   const words = pageTextFor('en');
   const card = new BrightSideCard();
   card._take({ ...GABLE, entry_id: 'plant', arrangement: {}, forecast: {} });
-  // Live values with one weak panel, and no day: Home Assistant did not deliver it.
-  const states = Object.fromEntries(card._cells.map((c, i) => [c.power, { state: i ? '200' : '40' }]));
+  // Live values and a listed panel, and no day: Home Assistant did not deliver it.
+  const states = Object.fromEntries(card._cells.map((c) => [c.power, { state: '200' }]));
   Object.assign(card, {
     _drawn: 'plant', _render: vi.fn(), setWeak: vi.fn(), setListed: vi.fn(), highlight: vi.fn(), _words: textFor('en'), _settled: true,
     _hass: { states, user: {}, config: { latitude: 51.5, longitude: 0, time_zone: 'UTC' }, locale: { language: 'en' } },
   });
   const page = new BrightSidePage();
+  const needs = [{ surface: first.surface.id, panel: first.label, kind: 'nothing', days: 3, loss: null }];
   Object.assign(page, {
-    card, tab: 'today', info: { no_humour: false }, words, clock: () => '12:00', number: String, notice: new FakeElement('div'),
+    info: { no_humour: false, needs, compared: 2, total: 2 },
+    card, tab: 'today', words, clock: () => '12:00', number: String, notice: new FakeElement('div'),
     main: new FakeElement('main'), place: new FakeElement('div'), content: new FakeElement('div'), before: new FakeElement('div'),
     classList: { toggle: vi.fn() }, _hass: card._hass, showTabs: vi.fn(),
   });
   page.update();
   const tab = page.tabs.get('today');
   expect(tab.verdict.said).toContain(words('noAnswer'));
-  expect(tab.looks.said).toContain(words('looksWeak', { panel: `${first.surface.name} ${first.label}` }));
+  expect(tab.looks.said).toContain(words('looksNothing', { panel: `${first.surface.name} ${first.label}`, days: 3 }));
   expect([page.quips, card._quips]).toEqual([false, false]);
   expect(quipsIn(tab.looks)).toEqual([]);
 });

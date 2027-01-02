@@ -353,7 +353,7 @@ describe('the page around them', () => {
     const card = { highlight: vi.fn(), mayAccept: () => false };
     const tab = new TodayTab({ words: pageTextFor('en'), number: String, clock: String, admin: false, small: false, quips: false, card });
     const [a, b, north] = [cells[0], cells[1], cells[5]];
-    tab.fillLooks([a, b, north].map((cell) => ({ cell, silent: 'now' })));
+    tab.fillLooks([a, b, north].map((cell) => ({ cell, kind: 'nothing', days: 3 })));
     const lit = () => [...tab.listed.values()].map((row) => row.classList.contains('spot'));
     tab.point({ by: 'hover', key: null, surface: 'south_roof' });
     expect(lit()).toEqual([true, true, false]);
@@ -386,7 +386,7 @@ describe('the page around them', () => {
     follow(click({ ctrlKey: true }));
     expect(page.navigate).toHaveBeenCalledTimes(1);
 
-    const looks = [{ cell: cells[0], silent: 'now' }, { cell: cells[1], now: true }];
+    const looks = [{ cell: cells[0], kind: 'nothing' }, { cell: cells[1], kind: 'weak' }];
     made.insight = { settled: true, values: {}, dark: false };
     Object.assign(page, { judge: () => ({ total: 2, compared: 2, good: 1, mute: false, looks }) });
     page.tabs.set('today', { root: new FakeElement('div'), update: vi.fn() });

@@ -45,8 +45,7 @@ describe('the card of the version before', () => {
     const card = { insight: insight(), trouble: null, stale: null, freshenNow: vi.fn(), setQuips: vi.fn(), setWeak: vi.fn(), highlight: vi.fn() };
     const page = pageWith(card);
     const key = JSON.stringify(['roof', '1']);
-    const silent = JSON.stringify(['roof', '2']);
-    page.judge = () => ({ total: 2, compared: 2, good: 1, mute: false, looks: [{ cell: { key } }, { cell: { key: silent }, silent: 'now' }] });
+    page.judge = () => ({ total: 2, compared: 2, good: 1, mute: false, looks: [{ cell: { key }, kind: 'weak', loss: 0.6 }] });
     expect(() => page.update()).not.toThrow();
     expect(card.setWeak).toHaveBeenLastCalledWith([key]);
     expect(page.notice.said).toContain(pageTextFor('en')('staleUpdated'));

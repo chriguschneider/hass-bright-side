@@ -209,3 +209,16 @@ Home Assistant has loaded a dashboard editor.
   `tests/test_page.py` sends the same requests to the installed version.
 - A panel in a shade that is not learned yet needs a look on sunny days, until
   the shade is learned or an administrator calls it normal.
+
+## Amendment 2027-01-02 (#122)
+
+The verdict comes from several days and no longer from today alone. This
+replaces *The verdict looks at the whole day*, and in *No verdict without light*
+everything about the verdict: half an hour of a single day listed panels that a
+chimney or a passing shadow had made weak, with nothing anybody could do.
+*Needs you* is now what `bright_side/page` lists (`engine/attention.py`): a
+panel without energy for three days that count, or weak for days without shade
+as the reason, each with what can be done about it. Before three days count, and
+with an integration that does not send the list, there is no verdict. A single
+panel has none and no box for it. What the page still judges by itself is the
+present: whether any sensor reports at all. Decided by: owner.
