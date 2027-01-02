@@ -28,7 +28,7 @@ import { layoutOfSurfaces, SurfacePicture, SURFACES_STYLE } from './surfaces.js'
 import { textFor } from './text.js';
 import { bestOf, blockedAt, canAccept, cellsOf, glow, headline, shadeOf, sumOf } from './values.js';
 
-export const CARD_VERSION = '0.1.0-beta.3';
+export const CARD_VERSION = '0.1.0-beta.4';
 export const CARD_TAG = 'bright-side-card';
 
 const MINUTE = 60_000;
