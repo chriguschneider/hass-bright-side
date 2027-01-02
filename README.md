@@ -236,6 +236,14 @@ the first time; check them. To take everything out again, empty the fields.
 Power sensors need statistics (`state_class: measurement`) for everything but the
 present moment.
 
+**A suggestion for the battery** is off until you choose *Suggest what to do* in
+the battery step. With both prices, *Energy* and *Today* then say when keeping,
+selling from the battery or charging it from the grid brings more than leaving it
+alone until the end of tomorrow, how much, and from when to when. It is said from
+0.20 of your currency and 5 % more, with 10 % losses counted; a price from a
+sensor is taken as usual at that hour in the last 7 days. It is a suggestion:
+nothing is switched.
+
 Bright Side only reads. Consumption, charge, prices and money stay in Home
 Assistant, and are neither in the logs nor in the diagnostics file you attach to
 an issue.

@@ -109,7 +109,8 @@
           "battery_capacity": "Usable capacity",
           "battery_capacity_entity": "Usable capacity from a sensor",
           "battery_reserve": "Reserve",
-          "battery_reserve_entity": "Reserve from a sensor"
+          "battery_reserve_entity": "Reserve from a sensor",
+          "battery_mode": "What Bright Side does about the battery"
         },
         "data_description": {
           "battery_power_entity": "One sensor that is positive one way and negative the other. Which way is which is asked in a moment.",
@@ -119,7 +120,8 @@
           "battery_capacity": "What can really be used, in kWh. With the charge it tells when the battery will be full or empty.",
           "battery_capacity_entity": "Instead of the number.",
           "battery_reserve": "The charge the battery does not go below. Empty means it may go down to 0.",
-          "battery_reserve_entity": "Instead of the number, in percent."
+          "battery_reserve_entity": "Instead of the number, in percent.",
+          "battery_mode": "Suggest says when keeping, selling or charging is worth more than leaving the battery alone. It takes both prices. Nothing is switched."
         }
       },
       "check": {
@@ -528,6 +530,12 @@
       "options": {
         "charges": "the battery charges",
         "discharges": "the battery discharges"
+      }
+    },
+    "battery_mode": {
+      "options": {
+        "show": "Only show it",
+        "suggest": "Suggest what to do"
       }
     }
   }

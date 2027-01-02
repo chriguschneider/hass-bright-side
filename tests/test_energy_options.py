@@ -179,7 +179,9 @@ async def test_what_does_not_fit_is_said(
     assert result["errors"] == errors
     assert result["step_id"] == asked
     # What was typed is not lost.
-    assert suggested(result) == values
+    shown = suggested(result)
+    shown.pop("battery_mode", None)
+    assert shown == values
 
 
 async def test_the_weather_entity_is_asked_last(
@@ -352,3 +354,23 @@ async def test_the_charge_known_already_is_suggested(
     result = await start(hass, sunny_plant, **inverter)
     result = await send(hass, result, {})
     assert suggested(result) == {"battery_percent_entity": "sensor.soc"}
+
+
+async def test_the_mode_of_the_battery(
+    hass: HomeAssistant, sunny_plant: MockConfigEntry
+) -> None:
+    """Suggest is stored, show is the default and is not."""
+    for mode, stored in (("suggest", "suggest"), ("show", None)):
+        result = await start(hass, sunny_plant)
+        result = await send(hass, result, {})
+        assert result["step_id"] == "battery"
+        result = await send(
+            hass, result, {"battery_percent_entity": "sensor.soc", "battery_mode": mode}
+        )
+        assert result["step_id"] == "check"
+        result = await send(hass, result, {})
+        result = await send(hass, result, {})
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+        assert sunny_plant.options[CONF_ENERGY].get("battery_mode") == stored
+        assert sunny_plant.runtime_data.energy.suggests is (mode == "suggest")

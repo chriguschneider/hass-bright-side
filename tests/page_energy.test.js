@@ -410,3 +410,17 @@ describe('the area Energy of the setup', () => {
     expect(filled(null)).toContain(words('needsRestart'));
   });
 });
+
+describe('the suggestion on the tab Energy', () => {
+  const advice = { state: 'suggest', missing: null, gain: 1.2, stretches: [
+    { action: 'sell', start: iso(START + 18 * HOUR), end: iso(START + 20 * HOUR), energy: 3000 }] };
+
+  it('stands in the box of the battery, without a quip', async () => {
+    const { tab } = await shown(FULL, { quips: true, more: { suggestion: advice } });
+    const text = (e) => [e.textContent ?? '', ...(e.children ?? []).map((c) => (typeof c === 'string' ? c : text(c)))].join(' ');
+    const said = text(tab.courses.battery.root);
+    expect(said).toContain('Sell about 3');
+    expect(said).toContain('switches nothing');
+    expect(said).not.toContain(words('quipAlive'));
+  });
+});

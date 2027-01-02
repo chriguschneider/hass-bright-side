@@ -323,8 +323,8 @@ def _by_time(rows: Mapping[str, Sequence[StatisticsRow]]) -> _Values:
     }
 
 
-def _prices(
-    hass: HomeAssistant, setting: Setting, ask: Question
+def price_history(
+    hass: HomeAssistant, setting: Setting, start: datetime, end: datetime
 ) -> Callable[[datetime, datetime], float | None]:
     """The mean price between two times.
 
@@ -334,7 +334,7 @@ def _prices(
         return lambda _start, _end: setting.fixed
     from homeassistant.components.recorder.history import state_changes_during_period
 
-    found = state_changes_during_period(hass, ask.start, ask.end, setting.entity)
+    found = state_changes_during_period(hass, start, end, setting.entity)
     states: list[State] = found.get(setting.entity.lower(), [])
     steps = [(state.last_updated, _price_of(number_of(state))) for state in states]
 
@@ -382,7 +382,8 @@ def read_hours(hass: HomeAssistant, ask: Question) -> list[Hour]:
         begins = max(ask.start, last - _HOUR)
         fine |= means(set(ask.panels), begins, "5minute")
     buy, sell = (
-        _prices(hass, setting, ask) if ask.prices else (lambda _start, _end: None)
+        price_history(hass, setting, ask.start, ask.end)
+        if ask.prices else (lambda _start, _end: None)
         for setting in (sensors.buy, sensors.sell)
     )
     # Which five minutes of an hour there are, for every sensor.

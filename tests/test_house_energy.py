@@ -843,3 +843,107 @@ def test_the_signature_follows_what_the_days_rest_on() -> None:
         {"house_power_entity": HOUSE},
     ):
         assert Sensors.of(SIGNED | other).signature != of.signature
+
+
+# --- The suggestion for the battery (ADR-0016) ---------------------------------
+
+
+async def suggesting(
+    hass: HomeAssistant, entry: MockConfigEntry, **options: Any
+) -> dict[str, Any]:
+    """36 days of a house that uses 500 W, and a forecast."""
+    start, end = midnight(TODAY - 36 * ONE_DAY), midnight(TODAY)
+    record(hass, HOUSE, start, end, 500, fine=False)
+    record(hass, BATTERY, start, end, by_day(2000), fine=False)
+    given = SIGNED | {"house_power_entity": HOUSE} | options
+    await set_up(
+        hass, entry, {key: v for key, v in given.items() if v is not None}
+    )
+    sunny(entry)
+    state(hass, SOC, 100, "%")
+    state(hass, HOUSE, 500)
+    state(hass, BATTERY, 0)
+    state(hass, METER, 0)
+    return await answer(entry)
+
+
+async def test_show_says_nothing_about_a_suggestion(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    result = await suggesting(hass, config_entry)
+    assert "suggestion" not in result
+    assert "battery_mode" not in result["set"]
+
+
+async def test_a_fixed_price_to_sell_at_is_worth_it(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    events = async_capture_events(hass, EVENT_CALL_SERVICE)
+    result = await suggesting(
+        hass, config_entry, battery_mode="suggest", buy_price=0.2, sell_price=0.9
+    )
+    assert result["set"]["battery_mode"] == "suggest"
+    said = result["suggestion"]
+    assert said["state"] == "suggest"
+    assert said["gain"] > 0.2
+    assert {s["action"] for s in said["stretches"]} <= {"sell", "charge", "keep"}
+    assert len(said["stretches"]) <= 2
+    # Reading only.
+    assert not events
+
+
+async def test_flat_prices_leave_the_battery_alone(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    result = await suggesting(hass, config_entry, battery_mode="suggest")
+    assert result["suggestion"] == {
+        "state": "leave",
+        "missing": None,
+        "gain": None,
+        "stretches": [],
+    }
+
+
+async def test_a_price_from_a_sensor_needs_three_days(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    result = await suggesting(
+        hass,
+        config_entry,
+        battery_mode="suggest",
+        sell_price=None,
+        sell_price_entity=TARIFF,
+    )
+    assert result["suggestion"]["missing"] == "price_history"
+
+    # States of the five days before, then the next day asks anew.
+    for back in range(5, 0, -1):
+        freezer.move_to(midnight(TODAY - back * ONE_DAY) + HOUR * 0)
+        state(hass, TARIFF, 10 + back, "ct/kWh")
+        await async_wait_recording_done(hass)
+    freezer.move_to(NOON)
+    state(hass, TARIFF, 10, "ct/kWh")
+    await async_wait_recording_done(hass)
+    config_entry.runtime_data.energy._daily = None
+    said = (await answer(config_entry))["suggestion"]
+    assert said["state"] in ("leave", "suggest")
+
+
+@pytest.mark.parametrize(
+    ("options", "missing"),
+    [
+        ({"sell_price": None}, "prices"),
+        ({"battery_capacity": None}, "battery"),
+        ({"house_power_entity": None, "grid_power_entity": None}, "house"),
+    ],
+)
+async def test_what_is_missing_for_a_suggestion(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    options: dict,
+    missing: str,
+) -> None:
+    result = await suggesting(hass, config_entry, battery_mode="suggest", **options)
+    assert result["suggestion"]["missing"] == missing

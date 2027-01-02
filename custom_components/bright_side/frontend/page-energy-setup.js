@@ -26,7 +26,7 @@ export function energyRows({ words, hass, number }, energy) {
   const since = (date) => new Intl.DateTimeFormat(hass.locale?.language ?? hass.language, { dateStyle: 'long', timeZone: 'UTC' })
     .format(Date.parse(`${date}T12:00:00Z`));
   const kinds = { sensor: 'asSensor', calculated: 'asCalculated', number: 'asNumber' };
-  return ORDER.map((part) => {
+  const rows = ORDER.map((part) => {
     const value = set[part];
     const trouble = value ? troubleOf(part, energy) : null;
     const said = !value ? words('notSet')
@@ -36,6 +36,11 @@ export function energyRows({ words, hass, number }, energy) {
           : words(kinds[value] ?? 'isSet');
     return [words(`energyName_${part}`), trouble ? `${said}, ${words(trouble)}` : said];
   });
+  if (set.battery || set.percent) {
+    const mode = words(set.battery_mode === 'suggest' ? 'modeSuggest' : 'modeShow');
+    rows.splice(ORDER.indexOf('buy'), 0, [words('energyName_mode'), mode]);
+  }
+  return rows;
 }
 
 /** The area: what is set for house, grid, battery and prices, and the way to change it. */

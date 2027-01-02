@@ -7,6 +7,7 @@
 
 import { clockIn, energyUnit, languageOf } from './format.js';
 import { mark } from './icons.js';
+import { adviceNodes, adviceOf } from './page-advice.js';
 import { before } from './page-calendar.js';
 import { dateIn } from './page-day.js';
 import {
@@ -88,6 +89,10 @@ export class EnergyTab extends PagedView {
       const course = new Course(page, `energy-${name}`);
       this.foots[name] = html('div');
       course.root.className = `box course energy-${name}`;
+      if (name === 'battery') {
+        this.advice = html('div');
+        course.root.append(this.advice);
+      }
       course.root.append(this.foots[name]);
       this.courses[name] = course;
     }
@@ -149,6 +154,7 @@ export class EnergyTab extends PagedView {
     this.showNow(live ? energy : null);
     this.boxes.hidden = !view;
     this.showHint(energy);
+    this.showAdvice(live ? energy : null);
     if (!view) return;
     const there = view.kind !== 'day' ? this.showPeriod(view, energy, today) : live ? this.showToday(energy, today) : this.showPast(view, energy, today);
     for (const name of BOXES) this.courses[name].root.hidden = !there.includes(name);
@@ -158,6 +164,12 @@ export class EnergyTab extends PagedView {
     const { words, lost, clock } = this.page;
     keep(this.offline, lost, () => (lost ? [html('section', { className: 'status unknown', attributes: { role: 'status' } }, mark('unknown'),
       html('div', {}, html('h2', { textContent: words('offlineTitle', { time: clock(lost) }) }), html('p', { textContent: words('offlineText') })))] : []));
+  }
+
+  /** What is suggested for the battery, only beside today. */
+  showAdvice(energy) {
+    const advice = energy ? adviceOf(this.page, energy) : null;
+    keep(this.advice, advice, () => adviceNodes(advice));
   }
 
   /** What is set up and says nothing right now, or has not for a while. */
@@ -337,7 +349,7 @@ export class EnergyTab extends PagedView {
     this.course('battery', {
       title, value: written(present.percent), text: said.length ? sentences(...said) : words('chargeNow'),
       // Beside the sentence, never in place of it.
-      quip: quips && lasts(expected, present) ? words('quipAlive') : null,
+      quip: quips && !energy.suggestion && lasts(expected, present) ? words('quipAlive') : null,
       total: drawn ? present.percent ?? 0 : null, unit: PERCENT, top: 100, now: marker,
       items: drawn ? hours.map((h) => ({
         key: h.time, label: label(h), name: clock(h.time), value: h.percent, before: h.percentExpected,

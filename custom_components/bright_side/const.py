@@ -47,6 +47,10 @@ CONF_BUY_PRICE = "buy_price"
 CONF_BUY_PRICE_ENTITY = "buy_price_entity"
 CONF_SELL_PRICE = "sell_price"
 CONF_SELL_PRICE_ENTITY = "sell_price_entity"
+# What Bright Side does about the battery (ADR-0016): it shows it, the default
+# and not stored, or suggests when to keep, sell or charge. It controls nothing.
+CONF_BATTERY_MODE = "battery_mode"
+BATTERY_SHOWS, BATTERY_SUGGESTS = "show", "suggest"
 CONF_PLANT_COST = "plant_cost"
 CONF_PLANT_SINCE = "plant_since"
 # What a positive value of a sensor for both ways means.
