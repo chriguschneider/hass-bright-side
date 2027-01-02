@@ -471,7 +471,9 @@ export class BrightSidePage extends Base {
       else if (this.evening?.day !== day) this.evening = { day, hours: null };
       this.failed = lost ? reasonOf(lost, this.words) : null;
       if (lost) console.warn(`${PAGE_TAG}: no answer`, lost);
-      if (lost && this.isConnected) this.soon = setTimeout(this.refresh, AGAIN);
+      // A lost answer of `energy` alone is asked for again too: the setup waits for it.
+      const energyLost = energy.reason && energy.reason.code !== 'unknown_command';
+      if ((lost || energyLost) && this.isConnected) this.soon = setTimeout(this.refresh, AGAIN);
       if (info.value) this.showPlants(info.value.plants);
     }
     if (this.again || plantId !== this.plantId) return void this.refresh();
