@@ -229,6 +229,19 @@ def test_a_forecast_keeps_what_else_is_known_about_the_day() -> None:
     assert history.day("2026-06-22") == Day((3,), {"a": 5}, 2, False)
 
 
+def test_a_recalculated_forecast_replaces_none() -> None:
+    history = History()
+    today = "2026-06-21"
+    history.put("2026-06-19", Day((0, 5), {"a": 7}), today)
+    history.put("2026-06-20", Day(None, {"a": 7}, 3), today)
+    assert not history.recalculate("2026-06-19", [1, 2], today)
+    assert history.day("2026-06-19") == Day((0, 5), {"a": 7})
+    assert history.recalculate("2026-06-20", [0, 2.4], today)
+    assert history.day("2026-06-20") == Day((0, 2), {"a": 7}, 3, True)
+    # Once is enough, whatever was learned since.
+    assert not history.recalculate("2026-06-20", [1, 2], today)
+
+
 def test_a_day_is_measured_once() -> None:
     history = History()
     day, today = "2026-06-20", "2026-06-21"

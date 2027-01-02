@@ -63,12 +63,16 @@ class ShadingMap:
 
     def __init__(self) -> None:
         self._bins: dict[str, _Bin] = {}
+        # The gain of the bins as they are; None after every change. A forecast
+        # asks for it at every step, and it takes a median of every bin.
+        self._gain: float | None = None
 
     def learn(self, sun: Sun, day: str, beam_share: float) -> None:
         """Add one observation; ``day`` is the local date."""
         self._bins.setdefault(bin_key(sun), _Bin()).add(
             day, min(max(beam_share, 0.0), 1.5)
         )
+        self._gain = None
 
     @property
     def gain(self) -> float:
@@ -77,6 +81,11 @@ class ShadingMap:
         The unshaded bins are the high ones, so a high quantile over all bins
         separates "this panel is 3 % weaker" from "this panel has a tree".
         """
+        if self._gain is None:
+            self._gain = self._calculated_gain()
+        return self._gain
+
+    def _calculated_gain(self) -> float:
         values = sorted(v for b in self._bins.values() if (v := b.value()) is not None)
         if len(values) < _MIN_BINS_FOR_GAIN:
             return 1.0
@@ -101,6 +110,7 @@ class ShadingMap:
         if known is None or known.day != day or not known.count:
             return False
         known.history = [known.total / known.count] * MIN_DAYS
+        self._gain = None
         return True
 
     def blocked(self) -> dict[str, float]:

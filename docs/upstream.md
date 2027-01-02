@@ -97,3 +97,14 @@ Measured 2027-01-01 against `previous-runs-api.open-meteo.com/v1/forecast`.
   `{"error": true, "reason": "No data is available for this location"}`.
 - **Cost:** a month with two variables costs 1.0 call (`X-RateLimit-Cost`), 98
   days 1.4, a year 5.2.
+
+Measured 2027-01-02 with `curl`, for the place of the invented plant in
+`tests/synthetic.py`:
+
+- **Outside of the area of the model:** the answer above comes with HTTP 400.
+- **`end_date`:** up to 15 days ahead. After that HTTP 400 with
+  `Parameter 'end_date' is out of allowed range from … to …`, so the running
+  month cannot be asked for to its end.
+- **How far back:** where `best_match` begins depends on the place. Here the
+  first value is that of 2024-03-06 16:00 UTC.
+- **Cost:** 32 days with two variables cost 1.0 call as well.

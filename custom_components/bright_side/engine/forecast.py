@@ -148,7 +148,7 @@ def energy(
         low, high = max(step.start, start), min(step.end, end)
         if high <= low:
             continue
-        if low > covered and not _dark(covered, low, latitude, longitude):
+        if low > covered and not dark(covered, low, latitude, longitude):
             return None
         hours = (high - low).total_seconds() / 3600
         for key, power in step.panels.items():
@@ -156,7 +156,7 @@ def energy(
         for key, power in step.surfaces.items():
             surfaces[key] = surfaces.get(key, 0.0) + power * hours
         covered = max(covered, high)
-    if not surfaces or (covered < end and not _dark(covered, end, latitude, longitude)):
+    if not surfaces or (covered < end and not dark(covered, end, latitude, longitude)):
         return None
     return Energy(panels, surfaces)
 
@@ -211,7 +211,7 @@ def power_curve(
                 for key, value in part(step).items():
                     power[key] = power.get(key, 0.0) + value * share / seconds
             curve[moment] = power
-        elif not quarter and _dark(moment, upto, latitude, longitude):
+        elif not quarter and dark(moment, upto, latitude, longitude):
             curve[moment] = {}
         moment = upto
     return curve
@@ -322,14 +322,15 @@ def _complete(
         low, high = max(step.start, start), min(step.end, end)
         if high <= low:
             continue
-        if low > covered and not _dark(covered, low, latitude, longitude):
+        if low > covered and not dark(covered, low, latitude, longitude):
             return False
         seen = True
         covered = max(covered, high)
-    return seen and (covered >= end or _dark(covered, end, latitude, longitude))
+    return seen and (covered >= end or dark(covered, end, latitude, longitude))
 
 
-def _dark(start: datetime, end: datetime, latitude: float, longitude: float) -> bool:
+def dark(start: datetime, end: datetime, latitude: float, longitude: float) -> bool:
+    """Whether the sun stays below the horizon from ``start`` to ``end``."""
     moment = start
     while True:
         if sun_position(moment, latitude, longitude).elevation > 0:

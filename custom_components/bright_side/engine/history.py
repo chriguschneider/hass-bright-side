@@ -140,6 +140,18 @@ class History:
         kept = replace(self.day(day), forecast=forecast, recalculated=False)
         return self.put(day, kept, today)
 
+    def recalculate(self, day: str, hours: Sequence[float], today: str) -> bool:
+        """Add a forecast that was calculated later to a day that has none.
+
+        Returns whether that changed anything.
+        """
+        if (known := self.day(day)).forecast is not None:
+            return False
+        forecast = tuple(round(wh) for wh in hours)
+        return self.put(
+            day, replace(known, forecast=forecast, recalculated=True), today
+        )
+
     def measure(self, day: str, panels: Mapping[str, int], today: str) -> bool:
         """Add what the panels delivered to a day that does not know it yet.
 

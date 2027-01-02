@@ -28,6 +28,10 @@ suite never touches the network.
   `elevation` are those of the invented plant in `synthetic.py`; the radiation
   values are an invented morning ramp. Replace it with a trimmed real answer
   (same place values) when someone has run the request of ADR-0006.
+- `fixtures/open_meteo_past.json`: cut from a real answer to the request of
+  ADR-0014 with `best_match`, asked on 2027-01-02 for June 2026 at the
+  place of the invented plant (the Royal Observatory). Kept are the header and
+  the 48 rows of 20 and 21 June.
 - `fixtures/store_v1.json`: a `.storage` file of v0.1.0-beta.1 (store version
   1), invented on purpose (issue #60): it is what `_data_to_save()` wrote
   after the plant of `conftest.py` ran two clear days (two invented sunny

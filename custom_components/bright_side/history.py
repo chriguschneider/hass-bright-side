@@ -6,6 +6,8 @@ learned data and the arrangement, so none of them overwrites another.
 
 The energies come from the hourly statistics of Home Assistant. The last days
 are read every night and after a start, older ones when an administrator asks.
+Only when that administrator agrees to it as well, old weather forecasts are
+fetched from Open-Meteo and the yield is calculated from them.
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ import asyncio
 import logging
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass
-from datetime import UTC, date, datetime, timedelta, tzinfo
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from itertools import groupby
 from typing import TYPE_CHECKING, Any
 
@@ -22,6 +24,7 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import CALLBACK_TYPE, HassJob, HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.helpers.start import async_at_started
@@ -29,11 +32,24 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .card import _units, loaded_entry
-from .const import CONF_POWER, DOMAIN, SUBENTRY_SURFACE
-from .engine.forecast import Step
+from .const import (
+    CONF_FORECAST_SOURCE,
+    CONF_POWER,
+    DOMAIN,
+    SOURCE_NONE,
+    SUBENTRY_SURFACE,
+)
+from .engine.forecast import Step, dark, forecast, split
 from .engine.history import KEEP, History, evening_hours, measured_days
 from .engine.score import Day as ScoredDay
 from .panels import PANEL_ENTITY, PANEL_ID, panels_of
+from .sources import (
+    SourceError,
+    SourceNotCovered,
+    SourceRateLimited,
+    SourceUnavailable,
+    open_meteo_past,
+)
 
 if TYPE_CHECKING:
     from .coordinator import IntegrationConfigEntry
@@ -123,6 +139,39 @@ def _read(
     return measured_days(rows, sensors, zone)
 
 
+def _utc_days(
+    first: date, last: date, latitude: float, longitude: float
+) -> tuple[date, date]:
+    """First and last day of UTC to ask for, for these local days.
+
+    The same dates, unless that would miss daylight: far from Greenwich a local
+    day begins or ends in daylight of the UTC day before or after.
+    """
+    hour = timedelta(hours=1)
+    start = dt_util.start_of_local_day(first).astimezone(UTC)
+    end = dt_util.start_of_local_day(last + timedelta(days=1)).astimezone(UTC)
+    # The first value is the hour that ends at midnight, the last one of 23:00.
+    low = datetime.combine(first, time(), UTC) - hour
+    high = datetime.combine(last, time(23), UTC)
+    if start < low and not dark(start, low, latitude, longitude):
+        first -= timedelta(days=1)
+    if end > high and not dark(high, end, latitude, longitude):
+        last += timedelta(days=1)
+    return first, last
+
+
+def _reason(err: Exception) -> str:
+    """What the page is told about a failed request."""
+    match err:
+        case SourceRateLimited():
+            return "limit"
+        case SourceUnavailable():
+            return "offline"
+        case SourceNotCovered():
+            return "not_covered"
+    return "unknown"
+
+
 @dataclass
 class Fetch:
     """How far the fetch of older days is."""
@@ -130,9 +179,11 @@ class Fetch:
     running: bool = False
     # The month it is at, as 2026-06.
     month: str | None = None
-    # Months it is through with, of how many.
+    # Months it is through with, of how many. A month counts once for its
+    # energies and once more when a forecast is fetched for it.
     done: int = 0
     of: int = 0
+    # offline, limit, not_covered or unknown.
     error: str | None = None
     # Whether it got through all of them; not when it was stopped.
     finished: bool = False
@@ -158,6 +209,8 @@ class PlantHistory:
         self._closed = False
         self.fetch = Fetch()
         self._stop_fetch = False
+        # Whether an administrator agreed to old forecasts, for this run only.
+        self._forecasts = False
         # Home Assistant has started; nothing is read before.
         self._started = asyncio.Event()
         # One query at a time, also when the night falls into a fetch.
@@ -344,9 +397,15 @@ class PlantHistory:
         log("Statistics of the panels not read: %s", type(err).__name__)
 
     @callback
-    def async_fetch(self) -> None:
-        """Fetch the older days; one that runs already goes on, also after a stop."""
+    def async_fetch(self, forecasts: bool) -> None:
+        """Fetch the older days; one that runs already goes on, also after a stop.
+
+        With ``forecasts`` the old weather forecasts too. The last call decides
+        about them, also for a run that goes on: nothing is asked for that this
+        administrator did not agree to.
+        """
         self._stop_fetch = False
+        self._forecasts = forecasts
         if self.fetch.running:
             return
         self.fetch = Fetch(running=True)
@@ -379,13 +438,103 @@ class PlantHistory:
                 if await self._async_read(group):
                     await self._async_save_now()
                 fetch.done += 1
-            fetch.finished = True
+            fetch.finished = not self._forecasts or await self._async_forecasts(
+                fetch, months
+            )
         except Exception as err:
             fetch.error = "unknown"
             self._log_failure(err)
         finally:
             fetch.running = False
             fetch.month = None
+
+    # --- Old weather forecasts (ADR-0014) -----------------------------------
+
+    @property
+    def source(self) -> str:
+        """The weather source of the plant; it decides about the model."""
+        return self._entry.options.get(CONF_FORECAST_SOURCE, SOURCE_NONE)
+
+    def _without_forecast(self, days: Sequence[date]) -> list[date]:
+        """The measured ones of the days that could still get a forecast.
+
+        Not those of which the hit rate kept the sum from before the history:
+        that forecast was really made.
+        """
+        first = open_meteo_past.FIRST_DAY.get(self.source, date.min)
+        scored = self._entry.runtime_data.coordinator.scorecard.days
+        found = []
+        for day in days:
+            known = self.days.day(day.isoformat())
+            if (
+                day >= first
+                and known.measured is not None
+                and known.forecast is None
+                and _promised(scored.get(day.isoformat())) is None
+            ):
+                found.append(day)
+        return found
+
+    async def _async_forecasts(
+        self, fetch: Fetch, months: Sequence[tuple[str, Sequence[date]]]
+    ) -> bool:
+        """Fetch month by month what is missing; whether it got through."""
+        asked = []
+        for month, days in months:
+            if self._without_forecast(days):
+                asked.append((month, days))
+            await asyncio.sleep(0)
+        fetch.of += len(asked)
+        try:
+            for month, days in asked:
+                if self._stop_fetch:
+                    return False
+                if not self._forecasts:
+                    fetch.of = fetch.done
+                    break
+                fetch.month = month
+                await self._async_recalculate(days)
+                fetch.done += 1
+        except Exception as err:
+            fetch.error = _reason(err)
+            # Ours carry neither the address nor the location, others may.
+            told = str(err) if isinstance(err, SourceError) else type(err).__name__
+            _LOGGER.warning("Past forecasts not fetched: %s", told)
+            return False
+        return True
+
+    async def _async_recalculate(self, days: Sequence[date]) -> None:
+        """What the forecasts of a month would have promised, newest day first."""
+        config = self._hass.config
+        place = config.latitude, config.longitude
+        # Always the whole month: which days are missing is nobody's business.
+        intervals = await open_meteo_past.async_fetch(
+            async_get_clientsession(self._hass),
+            *place,
+            self.source,
+            *_utc_days(days[-1], days[0], *place),
+        )
+        # On the loop, where the measurement writes the shading maps.
+        plant = self._entry.runtime_data.coordinator.plant
+        changed = False
+        for day in self._without_forecast(days):
+            if self._closed:
+                return
+            start = dt_util.start_of_local_day(day)
+            end = dt_util.start_of_local_day(day + timedelta(days=1))
+            light = [i for i in intervals if i.end > start and i.start < end]
+            steps = forecast(plant, split(light, *place), *place)
+            hours = evening_hours(steps, start, end, *place)
+            today = dt_util.now().date().isoformat()
+            if hours is not None and self.days.recalculate(
+                day.isoformat(), hours, today
+            ):
+                changed = True
+                self._async_schedule_save()
+            # A day of a large plant takes a while; let the others in between.
+            await asyncio.sleep(0)
+        if changed and not self._closed:
+            await self._async_save_now()
 
     async def _async_save_now(self) -> None:
         """Write without waiting for the hour.
@@ -507,7 +656,8 @@ async def _ws_history(
     {
         vol.Required("type"): f"{DOMAIN}/history/fetch",
         vol.Required("entry_id"): cv.string,
-        # Old weather forecasts as well; nothing fetches them yet.
+        # Old weather forecasts as well. The rounded location goes to Open-Meteo
+        # for that, so the page asks before every run (ADR-0014).
         vol.Optional("forecasts", default=False): bool,
         vol.Optional("stop", default=False): bool,
     }
@@ -524,11 +674,14 @@ def _ws_fetch(
     history = entry.runtime_data.history
     if msg["stop"]:
         history.async_stop_fetch()
-    elif history.available:
-        history.async_fetch()
-    else:
+    elif not history.available:
         connection.send_error(
             msg["id"], "no_recorder", "Home Assistant keeps no statistics"
         )
         return
+    elif msg["forecasts"] and history.source == SOURCE_NONE:
+        connection.send_error(msg["id"], "no_source", "No weather source is chosen")
+        return
+    else:
+        history.async_fetch(msg["forecasts"])
     connection.send_result(msg["id"], asdict(history.fetch))
