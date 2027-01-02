@@ -65,7 +65,7 @@ may have **600 KB** instead of 500, checked by a test.
 - A day that lacks more than two hours is not known. Half a day is no day.
 - With other sensors, or the other direction, those 7 days are read anew. Prices
   do not do that: a day keeps the price it was paid at.
-- Older days come with a fetch of the past (#156).
+- Older days come with a fetch of the past (amendment below).
 - The usual consumption needs 35 days by the hour. They stay in memory, read after
   every start and completed every night.
 - Taking everything out leaves the kept days in the file. They go with the entry.
@@ -124,3 +124,30 @@ name of one of these sensors.
   suggestion for the battery (stage 4).
 - The suggestion of stage 4 can start from `reserve.py`: it is the plan it has to
   beat.
+
+## Amendment 2027-01-02: older days (#156)
+
+*Fetch the past* of ADR-0014 also reads house, grid and battery of the older days
+the panels were measured on and that have no energies yet, month by month, the
+newest first, as a pass of its own in the progress. The last 7 days stay with the
+nightly read, which knows their prices. A day that is kept is never overwritten,
+and the reading is that of the nightly one, a few days at a time in the executor
+of the recorder.
+
+- **Sensors for both ways.** Mostly only the hourly mean is left. With one signed
+  sensor for the grid or the battery it nets what went up and down within the
+  hour, so bought, sold, charged and discharged come out too small; the
+  consumption of the house stays right. Such days are kept and marked *rough*,
+  and the page says so in one sentence. Leaving them out would lose the
+  consumption, which is right. With two sensors, or with five-minute statistics,
+  a day is not marked.
+- The mark is a twelfth place at the end of the day's row (`engine/energy_days.py`).
+  An earlier version reads every place as a number and leaves out those it does
+  not know, so a `1` there does it no harm.
+- **Money** of these days stays unknown, also with a fixed price. Nobody knows
+  what was paid then, a number given today may have been another one, and the
+  states of a price sensor are gone after some ten days. It is never estimated.
+- The file remembers the sensors a fetch got through with, under `energy_fetched`.
+  Until then, and again with other sensors, `bright_side/history` says
+  `energy_to_fetch` while a measured day has no energies, and the page offers the
+  fetch. Days for which the sensors have no statistics are not offered for ever.

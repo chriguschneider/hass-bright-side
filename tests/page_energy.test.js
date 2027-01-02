@@ -308,6 +308,32 @@ describe('the other periods', () => {
     expect(tab.offset).toBe(0);
   });
 
+  it('say of how many days the money is known, when it is not all', async () => {
+    const old = { day: '2026-06-08', ...FLOW, cost: null, earned: null, saved: null };
+    const days = [old, { day: '2026-06-12', ...FLOW, ...MONEY }, { day: '2026-06-13', ...FLOW, ...MONEY }];
+    const note = words('moneyOfDays', { count: '2' });
+    const some = await shown(FULL, { more: { period: { first: '2025-01-01', days, sums: {} } } });
+    await some.go('month', 0);
+    expect(some.said('money')).toContain(note);
+    const all = await shown(FULL, { more: { period: { first: '2025-01-01', days: days.slice(1), sums: {} } } });
+    await all.go('month', 0);
+    expect(all.said('money')).not.toContain(note);
+  });
+
+  it('say once that days from hourly means are too small', async () => {
+    const days = [{ day: '2026-06-08', ...FLOW, ...MONEY, rough: true }, { day: '2026-06-12', ...FLOW, ...MONEY }];
+    const { go, said } = await shown(FULL, { more: { period: { first: '2025-01-01', days, sums: {} } } });
+    for (const [kind, offset] of [['week', 0], ['month', 0], ['year', 0], ['day', -5]]) {
+      await go(kind, offset);
+      expect(said('share').split(words('roughDays'))).toHaveLength(2);
+    }
+    // Neither a day without such a value, nor the days a period is compared with.
+    await go('day', -1);
+    expect(said('share')).not.toContain(words('roughDays'));
+    await go('week', -1);
+    expect(said('share')).not.toContain(words('roughDays'));
+  });
+
   it('ask once for a period and the time before it', async () => {
     const { go, calls, said, there } = await shown();
     await go('week', -1);

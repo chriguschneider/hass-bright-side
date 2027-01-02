@@ -43,6 +43,8 @@ export class HistoryArea {
   first = undefined;
   missing = 0;
   silent = [];
+  // Whether the fetch has house, grid or battery left to add to older days.
+  energyLeft = false;
   // How far the fetch is, and whether there are statistics to read.
   state = null;
   statistics = null;
@@ -66,6 +68,7 @@ export class HistoryArea {
     this.page = page;
     this.there = html('p', { className: 'there' });
     this.progress = html('div', { attributes: { role: 'status' } });
+    this.left = html('p', { className: 'small' });
     this.without = html('p', { className: 'small muted' });
     this.learns = html('p', { className: 'small muted' });
     this.actions = html('div', { className: 'buttons' });
@@ -73,7 +76,7 @@ export class HistoryArea {
     this.unread = html('div');
     this.root = html('section', { className: 'box history' },
       html('p', { className: 'muted', textContent: page.words('historyText') }),
-      this.unread, this.there, this.progress, this.without, this.learns, this.actions, this.hint);
+      this.unread, this.there, this.progress, this.left, this.without, this.learns, this.actions, this.hint);
   }
 
   /** The area is open: keep asking. */
@@ -110,10 +113,11 @@ export class HistoryArea {
     if (this.peeked === this.page.round) return;
     this.peeked = this.page.round;
     try {
-      const { first = null, fetch } = await this.query();
+      const { first = null, fetch, energy_to_fetch: toFetch } = await this.query();
       const ran = Boolean(fetch?.running || fetch?.finished);
-      if (this.peekedOnce && first === this.first && ran === this.ran) return;
-      [this.first, this.ran, this.peekedOnce] = [first, ran, true];
+      const energyLeft = Boolean(toFetch);
+      if (this.peekedOnce && first === this.first && ran === this.ran && energyLeft === this.energyLeft) return;
+      [this.first, this.ran, this.energyLeft, this.peekedOnce] = [first, ran, energyLeft, true];
     } catch (error) {
       console.warn('bright-side-page: no history', error);
       // Not knowing is an answer too: whoever waits for it goes on.
@@ -153,6 +157,7 @@ export class HistoryArea {
         this.silent = silent;
       }
       this.statistics = answer.statistics ?? null;
+      this.energyLeft = Boolean(answer.energy_to_fetch);
       this.failed = null;
       this.take(answer.fetch);
     } catch (error) {
@@ -257,6 +262,10 @@ export class HistoryArea {
       stopped ? status('notice', words('historyStopped'), words('historyKept')) : null,
       recorder ? null : status('notice', words('historyNoRecorder'), words('noStatistics')),
     ]);
+
+    const left = known && recorder && !running && this.energyLeft ? words('historyEnergyLeft') : '';
+    if (this.left.textContent !== left) this.left.textContent = left;
+    this.left.hidden = !left;
 
     const silent = recorder && this.silent.length
       ? words('noStatisticsOf', { panels: new Intl.ListFormat(languageOf(this.page.hass)).format(this.silent) }) : '';

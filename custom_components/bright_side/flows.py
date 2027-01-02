@@ -293,6 +293,8 @@ class Hour:
     buy: float | None
     sell: float | None
     money: Money
+    # A sensor for both ways counted with the mean of the whole hour.
+    rough: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -416,6 +418,14 @@ def read_hours(hass: HomeAssistant, ask: Question) -> list[Hour]:
             if (pair := way.read(lambda e, at=at: values[e].get(at))) is not None
         }
 
+    def netted(way: TwoWay, hour: float) -> bool:
+        """Whether a sensor for both ways has only the mean of this hour."""
+        return (
+            way.one is not None
+            and hour not in parts.get(way.one, {})
+            and hour in hourly.get(way.one, {})
+        )
+
     def sun_in(start: datetime, hour: float) -> float | None:
         known = [
             mean for entity in ask.panels if (mean := mean_of(entity, hour)) is not None
@@ -457,6 +467,7 @@ def read_hours(hass: HomeAssistant, ask: Question) -> list[Hour]:
                 buy=bought,
                 sell=sold,
                 money=money(values, bought, sold),
+                rough=netted(sensors.grid, hour) or netted(sensors.battery, hour),
             )
         )
         start += _HOUR

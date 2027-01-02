@@ -1014,7 +1014,7 @@ describe('fetching older days', () => {
   });
 
   /** A Home Assistant with a history; `house.state` is how far the fetch is. */
-  function house({ state = IDLE, source = true, recorder = true, first = '2026-06-01', holes = 2, missing = [], refuse = null } = {}) {
+  function house({ state = IDLE, source = true, recorder = true, first = '2026-06-01', holes = 2, missing = [], refuse = null, toFetch = false } = {}) {
     const house = { state: { ...state }, sent: [] };
     const callWS = async (message) => {
       house.sent.push(message);
@@ -1029,7 +1029,7 @@ describe('fetching older days', () => {
         const day = new Date(time).toISOString().slice(0, 10);
         days.push({ day, measured: day >= '2026-06-01' && Number(day.slice(8)) > holes ? 1000 : null });
       }
-      return { first, days, fetch: { ...house.state }, statistics: { available: recorder, missing } };
+      return { first, days, fetch: { ...house.state }, statistics: { available: recorder, missing }, energy_to_fetch: toFetch };
     };
     const page = house.page = {
       words, round: 1, plantId: null, info: { forecast: source ? { source: 'open_meteo' } : null },
@@ -1072,6 +1072,19 @@ describe('fetching older days', () => {
     const whole = house({ holes: 0 });
     await whole.open();
     expect(whole.area.there.textContent).toBe('historyFromNone June 1, 2026 0');
+  });
+
+  it('says when house, grid or battery are left to fetch, also after a run', async () => {
+    const h = house({ toFetch: true, state: { ...IDLE, done: 6, of: 6, finished: true } });
+    await h.open();
+    expect(h.area.left.hidden).toBe(false);
+    expect(h.area.left.textContent).toBe('historyEnergyLeft');
+    expect(h.buttons()).toEqual(['historyFetchAll', 'historyFetchOwn']);
+    h.area.leave();
+    const none = house();
+    await none.open();
+    expect(none.area.left.hidden).toBe(true);
+    none.area.leave();
   });
 
   it('asks for nothing outside before the question is answered with yes', async () => {

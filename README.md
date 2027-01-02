@@ -446,7 +446,8 @@ something.
 - **Setup → History** fetches older days, as far as the statistics of Home
   Assistant go, at most back to 1 January of the year before last. *Only from
   Home Assistant* sends nothing. *Fetch with old forecasts* asks first (see
-  [Weather forecast](#weather-forecast)) and needs a chosen weather source.
+  [Weather forecast](#weather-forecast)) and needs a chosen weather source. House, grid
+  and battery of those days are fetched too if they are set up, without money.
   Either way the shade is learned from the days from before Bright Side was
   added. What *Learn again* threw away does not come back; if you pressed it or
   *This is normal shade* before 0.1.0-beta.4, you may have to press it again
